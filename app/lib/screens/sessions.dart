@@ -18,7 +18,7 @@ class SessionsScreen extends StatefulWidget {
 }
 
 class _SessionsScreenState extends State<SessionsScreen> {
-  String _filter = 'all'; // all|claude|codex
+  String _filter = 'all'; // all | <provider id>
   bool _showHistory = true;
 
   @override
@@ -45,8 +45,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
                 onSelected: (v) => setState(() => _filter = v),
                 itemBuilder: (_) => [
                   CheckedPopupMenuItem(value: 'all', checked: _filter == 'all', child: const Text('All')),
-                  CheckedPopupMenuItem(value: 'claude', checked: _filter == 'claude', child: const Text('Claude only')),
-                  CheckedPopupMenuItem(value: 'codex', checked: _filter == 'codex', child: const Text('Codex only')),
+                  for (final p in filterProviders([client], selected: _filter == 'all' ? null : _filter))
+                    CheckedPopupMenuItem(value: p.id, checked: _filter == p.id, child: Text('${p.label} only')),
                 ],
               ),
             ],
@@ -68,14 +68,14 @@ class _SessionsScreenState extends State<SessionsScreen> {
                       if (running.isEmpty && client.state == ConnState.connected)
                         const Padding(padding: EdgeInsets.all(24), child: Text('No running sessions. Start one below, or run `porthole wrap claude` in a repo.', textAlign: TextAlign.center)),
                       if (running.isNotEmpty) _header(context, 'Running'),
-                      for (final s in running) SessionTile(s: s, onTap: () => _open(context, client, s)),
+                      for (final s in running) SessionTile(s: s, provider: client.provider(s.provider), onTap: () => _open(context, client, s)),
                       if (history.isNotEmpty)
                         ListTile(
                           title: Text('History (${history.length})', style: Theme.of(context).textTheme.labelLarge),
                           trailing: Icon(_showHistory ? Icons.expand_less : Icons.expand_more),
                           onTap: () => setState(() => _showHistory = !_showHistory),
                         ),
-                      if (_showHistory) for (final s in history.take(100)) SessionTile(s: s, onTap: () => _open(context, client, s)),
+                      if (_showHistory) for (final s in history.take(100)) SessionTile(s: s, provider: client.provider(s.provider), onTap: () => _open(context, client, s)),
                       const SizedBox(height: 80),
                     ],
                   ),

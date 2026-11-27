@@ -312,7 +312,7 @@ Future<void> showLegendSheet(BuildContext context) {
       initialChildSize: 0.7,
       builder: (context, ctl) => ListView(controller: ctl, children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('Sessions', style: Theme.of(context).textTheme.titleMedium)),
-        row(ring(workingBlue), 'Working', 'Claude or Codex is busy. With subagents the label counts them.'),
+        row(ring(workingBlue), 'Working', 'The agent is busy. With subagents the label counts them.'),
         row(const Icon(Icons.help, color: attentionAmber, size: 16), 'Needs your answer', 'A multiple-choice question is open. Tap Answer in the session.'),
         row(const Icon(Icons.security, color: attentionAmber, size: 16), 'Needs approval', 'A permission prompt is waiting. Answer it from the session.'),
         row(const Icon(Icons.checklist, color: attentionAmber, size: 16), 'Plan ready to approve', 'Plan mode finished a plan and asks how to proceed.'),
@@ -350,16 +350,4 @@ String statusLabel(String status) {
     default:
       return status;
   }
-}
-
-Widget providerBadge(BuildContext context, String provider) {
-  final isClaude = provider == 'claude';
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: isClaude ? const Color(0xFFD97757).withValues(alpha: 0.18) : const Color(0xFF10A37F).withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(isClaude ? 'Claude' : 'Codex', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isClaude ? const Color(0xFFD97757) : const Color(0xFF10A37F))),
-  );
 }

@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Where a chat opens.
 enum OpenAt {
   lastRead('last_read', 'Last read position', 'Where you left off, with new messages below.'),
-  lastMessage('last_message', 'Top of the last message', "The start of Claude's latest reply."),
+  lastMessage('last_message', 'Top of the last message', "The start of the agent's latest reply."),
   bottom('bottom', 'Bottom', 'The newest message.');
 
   const OpenAt(this.value, this.label, this.description);

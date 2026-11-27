@@ -89,6 +89,16 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
       'protocol': 1,
       'device': 'demo',
       'features': {'claude': true, 'codex': true, 'push': false, 'tmux': true},
+      'providers': [
+        {
+          'id': 'claude',
+          'label': 'Claude',
+          'enabled': true,
+          'installed': true,
+          'caps': {'hooks': true, 'approvals': true, 'questions': true, 'modes': ['default', 'plan', 'acceptEdits', 'auto'], 'mode_switch': true, 'queue': true, 'bang': true, 'subagents': true, 'images': true},
+        },
+        {'id': 'codex', 'label': 'Codex', 'enabled': true, 'installed': true, 'caps': {'hooks': true}},
+      ],
       'sessions': sessions(machine),
       'permissions': <Map<String, dynamic>>[],
       'accounts': accounts(machine),

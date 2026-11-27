@@ -61,17 +61,26 @@ class _AccountsBody extends StatelessWidget {
     } else {
       rows.add(const ListTile(title: Text('Claude accounts'), subtitle: Text('cswap not detected on this machine. Install claude-swap to see account usage here.')));
     }
-    if (codex != null) {
-      final rl = codex['rate_limits'] as Map<String, dynamic>?;
+    // Codex has its own key; every other agent's account is under
+    // `providers`, in the same shape.
+    final others = a['providers'] as Map<String, dynamic>? ?? const {};
+    final single = <(String, Map<String, dynamic>)>[
+      if (codex != null) (client.provider('codex').label, codex),
+      for (final e in others.entries)
+        if (e.value is Map<String, dynamic>) (client.provider(e.key).label, e.value as Map<String, dynamic>),
+    ];
+    for (final (label, acct) in single) {
+      final rl = acct['rate_limits'] as Map<String, dynamic>?;
+      final seen = DateTime.tryParse(acct['seen_at'] as String? ?? '');
       rows.add(const Divider());
       rows.add(_AccountCard(
-        title: codex['email'] as String? ?? 'Codex',
-        subtitle: 'Codex${rl?['plan'] != null ? ' · ${rl!['plan']}' : ''}${codex['seen_at'] != null ? ' · seen in a session ${relAgo(DateTime.tryParse(codex['seen_at'] as String))}' : ''}',
+        title: acct['email'] as String? ?? label,
+        subtitle: '$label${rl?['plan'] != null ? ' · ${rl!['plan']}' : ''}${seen != null && seen.year > 1 ? ' · seen in a session ${relAgo(seen)}' : ''}',
         active: true,
         status: '',
         windows: [
-          if (rl?['primary'] is Map) ('${((rl!['primary'] as Map)['window_minutes'] as num? ?? 300) ~/ 60}h', _codexWin(rl['primary'] as Map<String, dynamic>)),
-          if (rl?['secondary'] is Map) ('${((rl!['secondary'] as Map)['window_minutes'] as num? ?? 10080) ~/ 1440}d', _codexWin(rl['secondary'] as Map<String, dynamic>)),
+          if (rl?['primary'] is Map) ('${((rl!['primary'] as Map)['window_minutes'] as num? ?? 300) ~/ 60}h', _limitWin(rl['primary'] as Map<String, dynamic>)),
+          if (rl?['secondary'] is Map) ('${((rl!['secondary'] as Map)['window_minutes'] as num? ?? 10080) ~/ 1440}d', _limitWin(rl['secondary'] as Map<String, dynamic>)),
         ],
       ));
     }
@@ -86,7 +95,7 @@ class _AccountsBody extends StatelessWidget {
     );
   }
 
-  Map<String, dynamic> _codexWin(Map<String, dynamic> w) => {
+  Map<String, dynamic> _limitWin(Map<String, dynamic> w) => {
         'pct': w['used_percent'],
         'resetsAt': w['resets_at'],
       };

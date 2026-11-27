@@ -10,6 +10,7 @@ import '../client.dart';
 import '../main.dart';
 import '../models.dart';
 import '../prefs.dart';
+import '../providers.dart';
 import '../widgets/composer.dart';
 import '../widgets/event_tile.dart';
 import '../widgets/run_card.dart';
@@ -936,7 +937,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(s?.displayTitle ?? _key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
           Row(children: [
-            if (s != null) providerBadge(context, s.provider),
+            if (s != null) providerBadge(context, widget.client.provider(s.provider)),
             const SizedBox(width: 6),
             StatusGlyph(s, size: 12),
             const SizedBox(width: 4),
@@ -944,7 +945,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
           ]),
         ]),
         actions: [
-          if (s != null && s.provider == 'claude' && s.running)
+          if (s != null && s.running && widget.client.provider(s.provider).caps.modeSwitch)
             _ModeButton(mode: s.permissionMode, enabled: controllable, onTap: _pickMode),
           // Leaving the terminal is always allowed; entering it needs a pane.
           IconButton(tooltip: _terminal ? 'Chat view' : 'Terminal view', icon: Icon(_terminal ? Icons.chat_bubble_outline : Icons.terminal), onPressed: controllable || _terminal ? _toggleTerminal : null),
@@ -1002,7 +1003,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
             _QuestionStrip(
               key: ValueKey('question-$_key-${question.id}'),
               count: question.questions.length + question.remaining,
-              provider: s?.provider ?? 'claude',
+              who: _agentLabel(s),
               hasDraft: _draftFor(question) != null,
               recovered: question.recovered,
               onAnswer: () => _openQuestion(question),
@@ -1043,7 +1044,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               enabled: controllable,
               online: client.online,
               skills: _skills,
-              hint: s?.status == 'waiting_input' ? 'The session is waiting for you' : 'Message ${s?.provider == 'codex' ? 'Codex' : 'Claude'}',
+              hint: s?.status == 'waiting_input' ? 'The session is waiting for you' : 'Message ${_agentLabel(s)}',
               initialText: client.composerDrafts[_key] ?? '',
               onChanged: (t) => client.setComposerDraft(_key, t),
               onSend: _sendFromChat,
@@ -1067,6 +1068,10 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
           : null,
     );
   }
+
+  /// The name of the session's agent ("Claude"); before the session is
+  /// known, the first built-in one, which is what this screen always said.
+  String _agentLabel(Session? s) => s == null ? builtinProviders.first.label : widget.client.provider(s.provider).label;
 
   String _shortModel(String m) => m.replaceFirst('claude-', '').replaceAll(RegExp(r'-\d{8}$'), '');
 
@@ -1098,7 +1103,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   /// the daemon does not list. A message in both shows once.
   List<Widget> _pendingBubbles() {
     final s = _session;
-    final queuedLabel = 'Queued · sends when ${s?.provider == 'codex' ? 'Codex' : 'Claude'} finishes the current turn';
+    final queuedLabel = 'Queued · sends when ${_agentLabel(s)} finishes the current turn';
     final left = List.of(_outbox);
     final out = <Widget>[];
     final daemon = s?.queued ?? const <String>[];
@@ -1216,9 +1221,11 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
 /// One line for a question the session is waiting on, in both views; the
 /// answers are collected in [QuestionFlowScreen].
 class _QuestionStrip extends StatelessWidget {
-  const _QuestionStrip({super.key, required this.count, required this.provider, required this.hasDraft, required this.onAnswer, this.recovered = false});
+  const _QuestionStrip({super.key, required this.count, required this.who, required this.hasDraft, required this.onAnswer, this.recovered = false});
   final int count;
-  final String provider;
+
+  /// The agent's name, as in "Claude has a question".
+  final String who;
   final bool hasDraft;
   final bool recovered;
   final VoidCallback onAnswer;
@@ -1226,7 +1233,6 @@ class _QuestionStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final who = provider == 'codex' ? 'Codex' : 'Claude';
     return Material(
       color: cs.primaryContainer,
       child: Padding(

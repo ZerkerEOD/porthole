@@ -167,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Last read position'), findsOneWidget);
     expect(find.text('Where you left off, with new messages below.'), findsOneWidget);
-    expect(find.text("The start of Claude's latest reply."), findsOneWidget);
+    expect(find.text("The start of the agent's latest reply."), findsOneWidget);
     expect(find.text('The newest message.'), findsOneWidget);
     await tester.tap(find.text('Top of the last message'));
     await tester.pumpAndSettle();

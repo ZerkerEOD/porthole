@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+
+/// What sessions of one agent CLI support. The daemon reports these in
+/// `hello.providers`; a capability it does not mention is off.
+class ProviderCaps {
+  const ProviderCaps({
+    this.hooks = false,
+    this.approvals = false,
+    this.questions = false,
+    this.modes = const [],
+    this.modeSwitch = false,
+    this.queue = false,
+    this.bang = false,
+    this.subagents = false,
+    this.images = false,
+  });
+
+  ProviderCaps.fromJson(Map<String, dynamic> j)
+      : hooks = j['hooks'] == true,
+        approvals = j['approvals'] == true,
+        questions = j['questions'] == true,
+        modes = [for (final m in (j['modes'] as List? ?? const [])) if (m is String) m],
+        modeSwitch = j['mode_switch'] == true,
+        queue = j['queue'] == true,
+        bang = j['bang'] == true,
+        subagents = j['subagents'] == true,
+        images = j['images'] == true;
+
+  final bool hooks, approvals, questions, modeSwitch, queue, bang, subagents, images;
+
+  /// Permission modes a session can be started in; empty when the CLI has none.
+  final List<String> modes;
+}
+
+/// One agent CLI as the app presents it.
+class ProviderInfo {
+  const ProviderInfo({
+    required this.id,
+    required this.label,
+    required this.color,
+    String? product,
+    this.enabled = true,
+    this.installed = true,
+    this.caps = const ProviderCaps(),
+    this.known = true,
+  }) : product = product ?? label;
+
+  /// The value of `Session.provider` and the prefix of session keys.
+  final String id;
+
+  /// Short name for badges, filters and "Message …" ("Claude").
+  final String label;
+
+  /// The product's own name, where the user picks what to start ("Claude Code").
+  final String product;
+
+  final Color color;
+
+  /// Enabled in the daemon's configuration, and its binary found there.
+  final bool enabled, installed;
+
+  final ProviderCaps caps;
+
+  /// False for a provider this build has no entry for.
+  final bool known;
+
+  /// Whether a session of this provider can be started on the daemon.
+  bool get canStart => enabled && installed;
+
+  ProviderInfo copyWith({String? label, bool? enabled, bool? installed, ProviderCaps? caps}) => ProviderInfo(
+        id: id,
+        label: label ?? this.label,
+        // A daemon may know a better short label; the product name is ours.
+        product: product,
+        color: color,
+        enabled: enabled ?? this.enabled,
+        installed: installed ?? this.installed,
+        caps: caps ?? this.caps,
+        known: known,
+      );
+}
+
+/// The agents this build knows by name, in the order they are offered. The
+/// capabilities here are what a daemon from before `hello.providers` gave
+/// each one; a newer daemon's own list replaces them.
+const builtinProviders = <ProviderInfo>[
+  ProviderInfo(
+    id: 'claude',
+    label: 'Claude',
+    product: 'Claude Code',
+    color: Color(0xFFD97757),
+    caps: ProviderCaps(hooks: true, approvals: true, questions: true, modes: ['default', 'plan', 'acceptEdits', 'auto'], modeSwitch: true, queue: true, bang: true, subagents: true, images: true),
+  ),
+  ProviderInfo(id: 'codex', label: 'Codex', color: Color(0xFF10A37F), caps: ProviderCaps(hooks: true)),
+  ProviderInfo(id: 'antigravity', label: 'Antigravity', color: Color(0xFFA78BFA)),
+  ProviderInfo(id: 'copilot', label: 'Copilot', color: Color(0xFFE3B341)),
+];
+
+/// The providers a daemon from before `hello.providers` handles.
+const legacyProviderIds = ['claude', 'codex'];
+
+ProviderInfo? _builtin(String id) {
+  for (final p in builtinProviders) {
+    if (p.id == id) return p;
+  }
+  return null;
+}
+
+/// The entry for [id] when no daemon has described it: the built-in one, or
+/// for an id this build has never heard of a neutral entry that shows the id
+/// itself and offers nothing beyond what every session has.
+ProviderInfo providerFallback(String id) {
+  final b = _builtin(id);
+  if (b != null) return b;
+  final name = id.isEmpty ? 'Agent' : id[0].toUpperCase() + id.substring(1);
+  return ProviderInfo(id: id, label: name, color: const Color(0xFF9AA0A6), known: false);
+}
+
+/// Position of a provider among the built-in ones; unknown ids sort last.
+int providerRank(String id) {
+  final i = builtinProviders.indexWhere((p) => p.id == id);
+  return i < 0 ? builtinProviders.length : i;
+}
+
+/// Parses `hello.providers`, keeping the daemon's order. With a daemon that
+/// sends none, the two providers such a daemon has are built from
+/// `hello.features` (a missing switch counts as on, as it always did).
+Map<String, ProviderInfo> providersFromHello(Map<String, dynamic> hello) {
+  final out = <String, ProviderInfo>{};
+  final list = hello['providers'];
+  if (list is List && list.isNotEmpty) {
+    for (final e in list) {
+      if (e is! Map<String, dynamic>) continue;
+      final id = e['id'] as String? ?? '';
+      if (id.isEmpty) continue;
+      final label = e['label'] as String?;
+      out[id] = providerFallback(id).copyWith(
+        label: label != null && label.isNotEmpty ? label : null,
+        enabled: e['enabled'] != false,
+        installed: e['installed'] != false,
+        caps: ProviderCaps.fromJson(e['caps'] as Map<String, dynamic>? ?? const {}),
+      );
+    }
+    return out;
+  }
+  final features = hello['features'] as Map<String, dynamic>? ?? const {};
+  for (final id in legacyProviderIds) {
+    out[id] = providerFallback(id).copyWith(enabled: features[id] != false);
+  }
+  return out;
+}
+
+/// The small coloured label that names a session's agent.
+Widget providerBadge(BuildContext context, ProviderInfo p) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(color: p.color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(6)),
+    child: Text(p.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.color)),
+  );
+}

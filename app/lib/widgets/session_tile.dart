@@ -3,11 +3,16 @@ import 'package:flutter/material.dart';
 import '../client.dart';
 import '../main.dart';
 import '../models.dart';
+import '../providers.dart';
 
 /// One session row, shared by the unified home and the per-machine list.
 class SessionTile extends StatelessWidget {
-  const SessionTile({super.key, required this.s, required this.onTap, this.machine});
+  const SessionTile({super.key, required this.s, required this.onTap, this.machine, this.provider});
   final Session s;
+
+  /// How the session's machine presents its agent; the built-in entry for
+  /// the provider when the caller has none.
+  final ProviderInfo? provider;
   final VoidCallback onTap;
   /// Shown as a trailing hint when the list mixes machines.
   final String? machine;
@@ -20,7 +25,7 @@ class SessionTile extends StatelessWidget {
       leading: Padding(padding: const EdgeInsets.only(top: 4), child: StatusGlyph(s, size: 18)),
       title: Text(s.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Row(children: [
-        providerBadge(context, s.provider),
+        providerBadge(context, provider ?? providerFallback(s.provider)),
         const SizedBox(width: 6),
         Flexible(
           child: Text.rich(
@@ -48,9 +53,10 @@ class SessionTile extends StatelessWidget {
     return s.stale ? Opacity(opacity: 0.55, child: edged) : edged;
   }
 
-  /// " · ⏸ Plan" for a running Claude session whose mode is known.
+  /// " · ⏸ Plan" for a running session whose permission mode is known; the
+  /// daemon reports a mode only for agents that have them.
   static String _modeTag(Session s) {
-    if (s.stale || !s.running || s.provider != 'claude') return '';
+    if (s.stale || !s.running) return '';
     final m = PermissionMode.byValue(s.permissionMode);
     return m == null ? '' : ' · ${m.glyph} ${m.short}';
   }

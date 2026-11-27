@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../client.dart';
-import '../main.dart';
 import '../models.dart';
+import '../providers.dart';
 import '../store.dart';
 
 class NewSessionScreen extends StatefulWidget {
@@ -45,8 +45,11 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   late DaemonClient _client = widget.client;
   List<Repo>? _repos;
   Repo? _repo;
-  String _provider = 'claude';
-  String _mode = 'default';
+  /// The agent to start; '' until the machine's list is known.
+  String _provider = '';
+
+  /// The permission mode to start in; '' for the agent's own default.
+  String _mode = '';
   final _prompt = TextEditingController();
   String? _error;
   bool _busy = false;
@@ -71,9 +74,18 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
         if (widget.resume != null) {
           _provider = widget.resume!.provider;
           _repo = r.where((x) => x.path == widget.resume!.cwd).firstOrNull;
-        } else if (r.isNotEmpty) {
-          _repo = r.first;
-          if (r.first.lastProvider.isNotEmpty) _provider = r.first.lastProvider;
+        } else {
+          if (r.isNotEmpty) _repo = r.first;
+          // The agent last used in the repository, when this machine can
+          // start it; otherwise the first one it can.
+          final can = _client.startableProviders;
+          final last = r.isNotEmpty ? r.first.lastProvider : '';
+          if (can.any((p) => p.id == last)) {
+            _provider = last;
+          } else if (!can.any((p) => p.id == _provider)) {
+            _provider = can.isNotEmpty ? can.first.id : '';
+          }
+          _mode = '';
         }
       });
     } catch (e) {
@@ -93,7 +105,7 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
         dir: _repo!.path,
         resume: widget.resume?.id,
         prompt: _prompt.text.trim(),
-        permissionMode: _provider == 'claude' && _mode != 'default' ? _mode : null,
+        permissionMode: _startMode,
       );
       if (mounted) {
         context.read<AppStore>().markUsed(_client.info);
@@ -106,9 +118,53 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
     }
   }
 
+  /// The modes the chosen agent can start in; the first is its default.
+  List<String> get _modes => widget.resume != null ? const [] : _client.provider(_provider).caps.modes;
+
+  /// The mode to ask for, or null to let the agent start in its default.
+  String? get _startMode {
+    final modes = _modes;
+    if (_mode.isEmpty || !modes.contains(_mode) || _mode == modes.first) return null;
+    return _mode;
+  }
+
+  void _pick(String id) => setState(() {
+        _provider = id;
+        _mode = '';
+      });
+
+  /// The agent picker: the two-way switch while a machine offers one or two
+  /// agents, chips that wrap once it offers more.
+  Widget _providerPicker(List<ProviderInfo> can) {
+    if (can.isEmpty) {
+      return const Text('No agent CLI was found on this machine. Install one, or set its `binary` in the daemon config.');
+    }
+    final selected = can.any((p) => p.id == _provider) ? _provider : can.first.id;
+    if (can.length <= 2) {
+      return SegmentedButton<String>(
+        segments: [for (final p in can) ButtonSegment(value: p.id, label: Text(p.product))],
+        selected: {selected},
+        onSelectionChanged: (s) => _pick(s.first),
+      );
+    }
+    return Wrap(spacing: 8, runSpacing: 4, children: [
+      for (final p in can) ChoiceChip(key: ValueKey('provider-${p.id}'), label: Text(p.product), selected: p.id == selected, onSelected: (_) => _pick(p.id), showCheckmark: false),
+    ]);
+  }
+
+  /// What the mode list calls each mode when starting a session.
+  static String _modeLabel(String mode) => switch (mode) {
+        'default' => 'Manual (ask before each tool)',
+        'plan' => 'Plan mode',
+        'acceptEdits' => 'Accept edits',
+        'auto' => 'Auto mode',
+        _ => PermissionMode.byValue(mode)?.label ?? mode,
+      };
+
   @override
   Widget build(BuildContext context) {
-    final f = _client.features;
+    final can = _client.startableProviders;
+    final modes = _modes;
     return Scaffold(
       appBar: AppBar(title: Text(widget.resume != null ? 'Resume session' : 'New session')),
       body: _repos == null && _error == null
@@ -118,15 +174,7 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
               children: [
                 if (widget.allowMachinePick && widget.resume == null) _machinePicker(context),
                 if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                if (widget.resume == null)
-                  SegmentedButton<String>(
-                    segments: [
-                      if (f['claude'] != false) const ButtonSegment(value: 'claude', label: Text('Claude Code')),
-                      if (f['codex'] != false) const ButtonSegment(value: 'codex', label: Text('Codex')),
-                    ],
-                    selected: {_provider},
-                    onSelectionChanged: (s) => setState(() => _provider = s.first),
-                  ),
+                if (widget.resume == null) _providerPicker(can),
                 const SizedBox(height: 16),
                 if (_repos != null && _repos!.isEmpty) const Text('No repositories found. Set `workspaces` in the daemon config.'),
                 DropdownButtonFormField<Repo>(
@@ -139,29 +187,25 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                 ),
                 if (_repo != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_repo!.path, style: Theme.of(context).textTheme.bodySmall)),
                 const SizedBox(height: 16),
-                if (_provider == 'claude' && widget.resume == null)
+                if (modes.isNotEmpty)
                   DropdownButtonFormField<String>(
-                    initialValue: _mode,
+                    key: ValueKey('mode-$_provider'),
+                    initialValue: modes.contains(_mode) ? _mode : modes.first,
                     decoration: const InputDecoration(labelText: 'Permission mode'),
-                    items: const [
-                      DropdownMenuItem(value: 'default', child: Text('Manual (ask before each tool)')),
-                      DropdownMenuItem(value: 'plan', child: Text('Plan mode')),
-                      DropdownMenuItem(value: 'acceptEdits', child: Text('Accept edits')),
-                      DropdownMenuItem(value: 'auto', child: Text('Auto mode')),
-                    ],
-                    onChanged: (v) => setState(() => _mode = v ?? 'default'),
+                    items: [for (final m in modes) DropdownMenuItem(value: m, child: Text(_modeLabel(m)))],
+                    onChanged: (v) => setState(() => _mode = v ?? ''),
                   ),
                 const SizedBox(height: 16),
                 TextField(controller: _prompt, minLines: 2, maxLines: 6, decoration: const InputDecoration(labelText: 'First prompt (optional)', border: OutlineInputBorder())),
                 const SizedBox(height: 24),
                 FilledButton.icon(
-                  onPressed: _busy || _repo == null ? null : _start,
+                  onPressed: _busy || _repo == null || (widget.resume == null && !can.any((p) => p.id == _provider)) ? null : _start,
                   icon: const Icon(Icons.play_arrow),
                   label: Text(widget.resume != null ? 'Resume in tmux' : 'Start in tmux'),
                 ),
                 const SizedBox(height: 8),
                 Text('Runs on ${_client.info.displayName} inside a tmux session you can also attach to from a terminal.', style: Theme.of(context).textTheme.bodySmall),
-                if (widget.resume != null) Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [providerBadge(context, widget.resume!.provider), const SizedBox(width: 8), Expanded(child: Text(widget.resume!.displayTitle, overflow: TextOverflow.ellipsis))])),
+                if (widget.resume != null) Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [providerBadge(context, _client.provider(widget.resume!.provider)), const SizedBox(width: 8), Expanded(child: Text(widget.resume!.displayTitle, overflow: TextOverflow.ellipsis))])),
               ],
             ),
     );

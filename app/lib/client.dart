@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'providers.dart';
 import 'push.dart';
 import 'push_crypto.dart';
 
@@ -344,6 +345,16 @@ class DaemonClient extends ChangeNotifier {
   String daemonName = '';
   String daemonVersion = '';
   Map<String, bool> features = {};
+
+  /// The agent CLIs this daemon handles, in the order it lists them. Empty
+  /// until the first hello.
+  Map<String, ProviderInfo> providers = {};
+
+  /// How to present sessions of provider [id] on this machine.
+  ProviderInfo provider(String id) => providers[id] ?? providerFallback(id);
+
+  /// The providers a session can be started with on this machine.
+  List<ProviderInfo> get startableProviders => [for (final p in providers.values) if (p.canStart) p];
   final Map<String, Session> sessions = {};
   final Map<String, PermissionRequest> permissions = {};
 
@@ -642,6 +653,7 @@ class DaemonClient extends ChangeNotifier {
         daemonName = p['name'] as String? ?? info.name;
         daemonVersion = p['version'] as String? ?? '';
         features = (p['features'] as Map<String, dynamic>? ?? {}).map((k, v) => MapEntry(k, v == true));
+        providers = providersFromHello(p);
         final before = Map.of(sessions);
         sessions.clear();
         for (final s in (p['sessions'] as List? ?? [])) {
@@ -1267,4 +1279,27 @@ class ReadMark {
   bool sameSpot(ReadMark o) => seq == o.seq && id == o.id && (align - o.align).abs() < 0.005 && newestSeq == o.newestSeq;
 
   Map<String, dynamic> toJson() => {'seq': seq, 'id': id, 'align': align, 'newest_seq': newestSeq, 'at': at.toIso8601String()};
+}
+
+/// The providers worth offering as a filter over the sessions of [clients]:
+/// every provider a session there belongs to or a machine can start, plus
+/// [selected] so a filter chosen earlier stays visible, in the built-in
+/// order. Empty when there would be nothing to choose between.
+List<ProviderInfo> filterProviders(Iterable<DaemonClient> clients, {String? selected}) {
+  final seen = <String, ProviderInfo>{};
+  for (final c in clients) {
+    for (final p in c.startableProviders) {
+      seen.putIfAbsent(p.id, () => p);
+    }
+    for (final s in c.sessions.values) {
+      seen.putIfAbsent(s.provider, () => c.provider(s.provider));
+    }
+  }
+  if (selected != null) seen.putIfAbsent(selected, () => providerFallback(selected));
+  if (seen.length < 2 && selected == null) return const [];
+  return seen.values.toList()
+    ..sort((a, b) {
+      final r = providerRank(a.id).compareTo(providerRank(b.id));
+      return r != 0 ? r : a.id.compareTo(b.id);
+    });
 }

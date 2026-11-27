@@ -23,7 +23,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String _filter = 'all'; // all | claude | codex | machine:<id>
+  String _filter = 'all'; // all | machine:<id> | <provider id>
   final Set<String> _historyOpen = {};
 
   @override
@@ -72,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!store.loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final clients = store.daemons.map(store.clientFor).toList()..sort(machineOrder);
     final visible = clients.where((c) => !_filter.startsWith('machine:') || _filter == 'machine:${c.info.id}').toList();
-    final prov = _filter == 'claude' || _filter == 'codex' ? _filter : null;
+    final prov = _filter == 'all' || _filter.startsWith('machine:') ? null : _filter;
     final attention = store.attentionCount;
     return Scaffold(
       appBar: AppBar(
@@ -131,8 +131,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(c.info.displayName),
             if (c.permissions.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 6), child: Badge(label: Text('${c.permissions.length}'))),
           ])),
-        chip('claude', const Text('Claude')),
-        chip('codex', const Text('Codex')),
+        for (final p in filterProviders(clients, selected: _filter == 'all' || _filter.startsWith('machine:') ? null : _filter)) chip(p.id, Text(p.label)),
       ]),
     );
   }
@@ -191,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
           trailing: Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
           onTap: () => setState(() => open ? _historyOpen.remove(c.info.id) : _historyOpen.add(c.info.id)),
         ),
-      if (open) for (final s in history.take(60)) SessionTile(s: s, onTap: () => _open(c, s)),
+      if (open) for (final s in history.take(60)) SessionTile(s: s, provider: c.provider(s.provider), onTap: () => _open(c, s)),
       const Divider(height: 8),
     ];
   }
@@ -202,7 +201,7 @@ extension on _HomeScreenState {
   /// groups once a machine has more than three, so the amber rows are found
   /// without reading every line.
   List<Widget> _runningRows(DaemonClient c, List<Session> running) {
-    if (running.length <= 3) return [for (final s in running) SessionTile(s: s, onTap: () => _open(c, s))];
+    if (running.length <= 3) return [for (final s in running) SessionTile(s: s, provider: c.provider(s.provider), onTap: () => _open(c, s))];
     final groups = <(String, List<Session>)>[
       ('Needs you', running.where((s) => s.needsAttention && !s.stale).toList()),
       ('Working', running.where((s) => s.status == 'busy' && !s.stale).toList()),
@@ -216,7 +215,7 @@ extension on _HomeScreenState {
         child: Text('$label (${items.length})', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ));
       for (final s in items) {
-        out.add(SessionTile(s: s, onTap: () => _open(c, s)));
+        out.add(SessionTile(s: s, provider: c.provider(s.provider), onTap: () => _open(c, s)));
       }
     }
     return out;

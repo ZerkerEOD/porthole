@@ -35,10 +35,11 @@ func (Provider) DefaultProfileDir() string { return DefaultProfileDir() }
 
 func (Provider) Caps() provider.Caps {
 	return provider.Caps{
-		Hooks:      true,
-		Approvals:  true,
-		Questions:  true,
-		Modes:      []string{"default", "acceptEdits", "plan", "auto"},
+		Hooks:     true,
+		Approvals: true,
+		Questions: true,
+		// The order the app offers them in when starting a session.
+		Modes:      []string{"default", "plan", "acceptEdits", "auto"},
 		ModeSwitch: true,
 		Queue:      true,
 		Bang:       true,
