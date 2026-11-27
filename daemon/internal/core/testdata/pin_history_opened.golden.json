@@ -1,0 +1,45 @@
+[
+  {
+    "key": "claude:11111111-2222-3333-4444-555555555555",
+    "id": "11111111-2222-3333-4444-555555555555",
+    "provider": "claude",
+    "title": "fix-login-bug",
+    "cwd": "/home/me/proj",
+    "repo": "proj",
+    "branch": "main",
+    "profile": "$HOME/.claude",
+    "status": "exited",
+    "running": false,
+    "controllable": false,
+    "model": "claude-fable-5-1",
+    "started_at": "2026-10-11T09:00:00Z",
+    "updated_at": "2026-10-11T09:00:04Z",
+    "size": 2344,
+    "usage": {
+      "input_tokens": 3,
+      "output_tokens": 11,
+      "cache_read_tokens": 100,
+      "cache_creation_tokens": 50
+    },
+    "transcript": "$HOME/.claude/projects/-home-me-proj/11111111-2222-3333-4444-555555555555.jsonl"
+  },
+  {
+    "key": "codex:019e0738-fdee-7f73-8499-2f32eb007778",
+    "id": "019e0738-fdee-7f73-8499-2f32eb007778",
+    "provider": "codex",
+    "title": "list files",
+    "cwd": "/home/me/proj",
+    "repo": "proj",
+    "branch": "main",
+    "profile": "$HOME/.codex",
+    "status": "exited",
+    "running": false,
+    "controllable": false,
+    "model": "gpt-5.5",
+    "last_prompt": "list files",
+    "started_at": "2026-05-08T10:54:00.101Z",
+    "updated_at": "2026-05-08T10:54:04.3Z",
+    "size": 2136,
+    "transcript": "$HOME/.codex/sessions/2026/05/08/rollout-2026-05-08T10-53-56-019e0738-fdee-7f73-8499-2f32eb007778.jsonl"
+  }
+]

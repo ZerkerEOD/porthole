@@ -1,0 +1,30 @@
+[
+  {
+    "key": "claude:11111111-2222-3333-4444-555555555555",
+    "id": "11111111-2222-3333-4444-555555555555",
+    "provider": "claude",
+    "title": "fix-login-bug",
+    "cwd": "/home/me/proj",
+    "repo": "proj",
+    "branch": "main",
+    "profile": "$HOME/.claude",
+    "status": "unknown",
+    "running": true,
+    "controllable": true,
+    "pane_id": "%1",
+    "tmux_session": "work",
+    "pid": 101,
+    "kind": "interactive",
+    "model": "claude-fable-5-1",
+    "started_at": "2000-01-01T00:00:00Z",
+    "updated_at": "2026-10-11T09:00:04Z",
+    "size": 2344,
+    "usage": {
+      "input_tokens": 3,
+      "output_tokens": 11,
+      "cache_read_tokens": 100,
+      "cache_creation_tokens": 50
+    },
+    "transcript": "$HOME/.claude/projects/-home-me-proj/11111111-2222-3333-4444-555555555555.jsonl"
+  }
+]

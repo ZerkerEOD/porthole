@@ -357,14 +357,28 @@ func (r *Registry) scan(ctx context.Context) {
 	if err != nil && !errors.Is(err, tmux.ErrNoServer) {
 		r.log.Debug("tmux list-panes", "err", err)
 	}
-	byPID := mapCLIProcs(panes, procs, r.cfg.Claude.On(), r.cfg.Codex.On())
+	r.scanWith(ctx, procs, panes)
+}
 
-	seen := map[string]bool{}
+// discoverProfiles refreshes the profile directories of every provider from
+// the configuration and the environment of the running CLI processes.
+func (r *Registry) discoverProfiles(procs map[int]tmux.Process) {
 	r.mu.Lock()
 	r.claudeProfiles = claude.Profiles(r.cfg.Profiles, procs)
 	r.codexProfiles = codex.Profiles(r.cfg.Profiles, procs)
-	cps, xps := r.claudeProfiles, r.codexProfiles
 	r.mu.Unlock()
+}
+
+// scanWith maps one snapshot of the process table and the tmux panes to the
+// running sessions, and marks sessions that are gone as exited.
+func (r *Registry) scanWith(ctx context.Context, procs map[int]tmux.Process, panes []tmux.Pane) {
+	byPID := mapCLIProcs(panes, procs, r.cfg.Claude.On(), r.cfg.Codex.On())
+
+	seen := map[string]bool{}
+	r.discoverProfiles(procs)
+	r.mu.RLock()
+	cps, xps := r.claudeProfiles, r.codexProfiles
+	r.mu.RUnlock()
 
 	if r.cfg.Claude.On() {
 		claimed := map[int]bool{}
