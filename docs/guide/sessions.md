@@ -104,7 +104,7 @@ type the change in the message box.
 
 Hooks take effect for sessions started after they were installed; running
 sessions keep their old hook set. `porthole uninstall-hooks` removes them
-(remove Codex's `notify` line by hand).
+from both Claude Code and Codex.
 
 ## Permission mode
 

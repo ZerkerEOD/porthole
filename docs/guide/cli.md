@@ -52,7 +52,7 @@ opens the daemon's port in it.
 ### `install-hooks`
 
 ```
-porthole install-hooks [--profile <dir>] [--codex-home <dir>] [--no-claude] [--no-codex]
+porthole install-hooks [--claude-home <dir>] [--codex-home <dir>] [--no-claude] [--no-codex]
 ```
 
 Adds the Porthole hooks to Claude Code's `settings.json` and sets Codex's
@@ -61,19 +61,25 @@ sessions keep their old hook set.
 
 | Flag | Meaning |
 |---|---|
-| `--profile <dir>` | `CLAUDE_CONFIG_DIR` to install into (default `~/.claude`) |
+| `--claude-home <dir>` | `CLAUDE_CONFIG_DIR` to install into (default `~/.claude`). `--profile` is the older name of this flag. |
 | `--codex-home <dir>` | `CODEX_HOME` to install into (default `~/.codex`) |
 | `--no-claude` | skip Claude Code |
 | `--no-codex` | skip Codex |
 
+Each agent is handled on its own: a problem with one is reported and the
+others are still installed. Codex has a single `notify` setting. If yours
+already runs another program, Porthole leaves it alone and prints the line
+to merge by hand.
+
 ### `uninstall-hooks`
 
 ```
-porthole uninstall-hooks [--profile <dir>]
+porthole uninstall-hooks [--claude-home <dir>] [--codex-home <dir>]
 ```
 
-Removes the hooks from Claude Code's settings. Codex's `notify = [...]` line
-is removed by hand.
+Removes the hooks from Claude Code's settings and the `notify` line Porthole
+added to Codex's `config.toml`. Everything else in both files is kept,
+including a `notify` line that runs another program.
 
 ### `config`
 
