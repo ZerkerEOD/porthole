@@ -113,13 +113,13 @@ func capQueued(m string) string {
 
 // SetQueued records the queued messages read off a session's screen and
 // publishes the session when they changed. Only running, controllable
-// Claude sessions hold a queue.
+// sessions of a provider with a message queue hold one.
 func (r *Registry) SetQueued(key string, q []string) {
 	s, ok := r.Get(key)
 	if !ok {
 		return
 	}
-	if s.Provider != "claude" || !s.Running || !s.Controllable {
+	if !r.caps(s.Provider).Queue || !s.Running || !s.Controllable {
 		q = nil
 	}
 	// The submitted prompt is drawn directly above the queue until Claude

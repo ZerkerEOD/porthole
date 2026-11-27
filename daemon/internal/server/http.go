@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,6 +57,26 @@ func New(cfg *config.Config, reg *core.Registry, store *Store, log *slog.Logger,
 		}
 	}
 	return &Server{cfg: cfg, reg: reg, store: store, hub: h, log: log, allowPublic: allowPublic, conns: newConnLog(connLogSize), listeners: map[netip.Addr]net.Listener{}}
+}
+
+// features is hello.features: one switch per provider, plus what the
+// daemon itself can do.
+func (s *Server) features(ctx context.Context) map[string]bool {
+	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": s.reg.Tmux().Available(ctx)}
+	for _, p := range s.reg.Providers() {
+		f[p.Name()] = s.reg.Enabled(p.Name())
+	}
+	return f
+}
+
+// providers is hello.providers.
+func (s *Server) providers() []ProviderInfo {
+	out := []ProviderInfo{}
+	for _, p := range s.reg.Providers() {
+		_, err := exec.LookPath(s.reg.Binary(p))
+		out = append(out, ProviderInfo{ID: p.Name(), Label: p.Label(), Enabled: s.reg.Enabled(p.Name()), Installed: err == nil, Caps: p.Caps()})
+	}
+	return out
 }
 
 // Notify forwards an attention event to the push path.
@@ -289,7 +310,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	s.conns.add(ConnAttempt{From: remoteHost(r.RemoteAddr), Path: PathWebSocket, Result: ResultAccepted, Device: d.ID, Name: d.Name})
 	c.log.Info("connected", "from", r.RemoteAddr)
 	hello := Hello{Name: s.cfg.Name, Version: version.Version, Protocol: version.Protocol, Device: d.ID, Hosts: AdvertiseAddrs(s.BoundAddrs()), Sessions: s.reg.Sessions(), Accounts: s.reg.Accounts(), Permissions: s.reg.Permissions().Pending(), Runs: s.reg.AllRuns(),
-		Features: map[string]bool{"claude": s.cfg.Claude.On(), "codex": s.cfg.Codex.On(), "push": s.cfg.Push.RelayURL != "", "tmux": s.reg.Tmux().Available(ctx)}}
+		Features: s.features(ctx), Providers: s.providers()}
 	c.push("hello", hello)
 	for {
 		_, data, err := ws.Read(ctx)

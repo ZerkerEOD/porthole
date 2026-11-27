@@ -18,8 +18,6 @@ import (
 	"github.com/ZerkerEOD/porthole/daemon/internal/accounts/cswap"
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/codex"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -47,9 +45,11 @@ type Registry struct {
 	accts  AccountsSnapshot
 	acctMu sync.RWMutex
 
-	claudeProfiles []claude.Profile
-	codexProfiles  []codex.Profile
-	summaries      map[string]summaryEntry
+	// provs are the agent CLIs this registry handles, in matching order.
+	// profiles holds each one's home directories, by provider name.
+	provs     []provider.Provider
+	profiles  map[string][]provider.Profile
+	summaries map[string]summaryEntry
 
 	// runsMu guards runs: commands started in their own window, by session
 	// key and run id. runDir, runPoll and runKillAfter override the log
@@ -84,8 +84,14 @@ type summaryEntry struct {
 	sess  Session
 }
 
-// New creates a registry. Call Run to start scanning.
+// New creates a registry over every registered provider. Call Run to start
+// scanning.
 func New(cfg *config.Config, log *slog.Logger) *Registry {
+	return NewWith(cfg, log, provider.All())
+}
+
+// NewWith creates a registry over the given providers, in matching order.
+func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *Registry {
 	r := &Registry{
 		cfg:        cfg,
 		tm:         &tmux.Client{Binary: cfg.Tmux.Binary},
@@ -97,6 +103,8 @@ func New(cfg *config.Config, log *slog.Logger) *Registry {
 		paneHash:   map[string]uint64{},
 		spawned:    map[string]spawnInfo{},
 		answering:  map[string]bool{},
+		provs:      provs,
+		profiles:   map[string][]provider.Profile{},
 		summaries:  map[string]summaryEntry{},
 		runs:       map[string]map[string]*runState{},
 		cs:         &cswap.Client{Binary: cfg.Cswap.Binary},
@@ -112,6 +120,43 @@ func New(cfg *config.Config, log *slog.Logger) *Registry {
 		return ok && s.Running && backgroundWork(s)
 	})
 	return r
+}
+
+// Providers returns the agent CLIs this registry handles.
+func (r *Registry) Providers() []provider.Provider { return r.provs }
+
+// Provider returns the provider called name.
+func (r *Registry) Provider(name string) (provider.Provider, bool) {
+	for _, p := range r.provs {
+		if p.Name() == name {
+			return p, true
+		}
+	}
+	return nil, false
+}
+
+// caps returns what sessions of a provider support; nothing for a name no
+// provider has.
+func (r *Registry) caps(name string) provider.Caps {
+	if p, ok := r.Provider(name); ok {
+		return p.Caps()
+	}
+	return provider.Caps{}
+}
+
+// Enabled reports whether the provider called name is switched on.
+func (r *Registry) Enabled(name string) bool { return r.cfg.Provider(name).On() }
+
+// Binary returns the command that starts a provider's CLI.
+func (r *Registry) Binary(p provider.Provider) string {
+	return firstNonEmpty(r.cfg.Provider(p.Name()).Binary, p.DefaultBinary())
+}
+
+// profilesOf returns the home directories last discovered for a provider.
+func (r *Registry) profilesOf(name string) []provider.Profile {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.profiles[name]
 }
 
 // Dirs returns the configured workspaces and repositories.
@@ -250,12 +295,14 @@ func (r *Registry) upsert(s Session) {
 	cp := s
 	r.sessions[s.Key] = &cp
 	r.mu.Unlock()
-	if had && s.Provider == "codex" && old.Status != s.Status && s.Status == transcript.StatusBusy {
-		// Codex has no prompt hook: its transcript turning busy is the only
-		// sign of a new prompt. Claude sessions reset on UserPromptSubmit
-		// and on answers, since a Claude session in auto mode resumes on
-		// its own and each resume must not make the next turn end news.
-		r.gate.Reset(s.Key)
+	if had && old.Status != s.Status && s.Status == transcript.StatusBusy {
+		// A CLI without a prompt hook: its transcript turning busy is the
+		// only sign of a new prompt. Sessions with one reset on the hook
+		// and on answers, since a session in auto mode resumes on its own
+		// and each resume must not make the next turn end news.
+		if p, ok := r.Provider(s.Provider); ok && !p.Caps().PromptHook {
+			r.gate.Reset(s.Key)
+		}
 	}
 	if changed {
 		r.each(func(l Listener) { l.SessionUpserted(s) })
@@ -290,31 +337,23 @@ type liveProc struct {
 	provider string
 }
 
-func isClaude(p tmux.Process) bool {
-	if p.Name == "claude" {
-		return true
-	}
-	// Native install may run via node: "node /path/claude ..." or "claude-code".
-	f := strings.Fields(p.Args)
-	return len(f) >= 2 && (p.Name == "node" || p.Name == "bun") && strings.HasSuffix(f[1], "/claude")
-}
-
-func isCodex(p tmux.Process) bool {
-	if p.Name == "codex" {
-		return true
-	}
-	f := strings.Fields(p.Args)
-	return len(f) >= 2 && p.Name == "node" && strings.HasSuffix(f[1], "/codex")
-}
-
 // runWindowPrefix names the windows of commands started from the app.
 const runWindowPrefix = "ph-run-"
 
-// mapCLIProcs maps the pid of every Claude and Codex process to the pane
-// it runs under. Run windows never host a session, so their panes are
-// skipped even while the command runs; a CLI started inside one shows as
-// running outside tmux. Processes in no pane are listed without one.
-func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, claudeOn, codexOn bool) map[int]liveProc {
+// mapCLIProcs maps the pid of every process of one of provs to the pane it
+// runs under; when two providers match a process the earlier one has it.
+// Run windows never host a session, so their panes are skipped even while
+// the command runs; a CLI started inside one shows as running outside tmux.
+// Processes in no pane are listed without one.
+func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider.Provider) map[int]liveProc {
+	match := func(p tmux.Process) string {
+		for _, pv := range provs {
+			if pv.Match(p) {
+				return pv.Name()
+			}
+		}
+		return ""
+	}
 	byPID := map[int]liveProc{}
 	for _, pn := range panes {
 		if pn.Dead || pn.PID <= 0 || strings.HasPrefix(pn.WindowName, runWindowPrefix) {
@@ -326,11 +365,8 @@ func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, claudeOn, codexO
 			cands = append(cands, own)
 		}
 		for _, d := range cands {
-			switch {
-			case claudeOn && isClaude(d):
-				byPID[d.PID] = liveProc{pane: pn, proc: d, provider: "claude"}
-			case codexOn && isCodex(d):
-				byPID[d.PID] = liveProc{pane: pn, proc: d, provider: "codex"}
+			if name := match(d); name != "" {
+				byPID[d.PID] = liveProc{pane: pn, proc: d, provider: name}
 			}
 		}
 	}
@@ -338,10 +374,8 @@ func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, claudeOn, codexO
 		if _, ok := byPID[pid]; ok {
 			continue
 		}
-		if claudeOn && isClaude(p) {
-			byPID[pid] = liveProc{proc: p, provider: "claude"}
-		} else if codexOn && isCodex(p) {
-			byPID[pid] = liveProc{proc: p, provider: "codex"}
+		if name := match(p); name != "" {
+			byPID[pid] = liveProc{proc: p, provider: name}
 		}
 	}
 	return byPID
@@ -363,124 +397,51 @@ func (r *Registry) scan(ctx context.Context) {
 // discoverProfiles refreshes the profile directories of every provider from
 // the configuration and the environment of the running CLI processes.
 func (r *Registry) discoverProfiles(procs map[int]tmux.Process) {
+	found := make(map[string][]provider.Profile, len(r.provs))
+	for _, p := range r.provs {
+		found[p.Name()] = p.Profiles(r.cfg.Profiles, procs)
+	}
 	r.mu.Lock()
-	r.claudeProfiles = claude.Profiles(r.cfg.Profiles, procs)
-	r.codexProfiles = codex.Profiles(r.cfg.Profiles, procs)
+	r.profiles = found
 	r.mu.Unlock()
+}
+
+// enabledProviders returns the providers switched on in the configuration.
+func (r *Registry) enabledProviders() []provider.Provider {
+	var out []provider.Provider
+	for _, p := range r.provs {
+		if r.Enabled(p.Name()) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // scanWith maps one snapshot of the process table and the tmux panes to the
 // running sessions, and marks sessions that are gone as exited.
 func (r *Registry) scanWith(ctx context.Context, procs map[int]tmux.Process, panes []tmux.Pane) {
-	byPID := mapCLIProcs(panes, procs, r.cfg.Claude.On(), r.cfg.Codex.On())
+	enabled := r.enabledProviders()
+	byPID := mapCLIProcs(panes, procs, enabled)
 
 	seen := map[string]bool{}
 	r.discoverProfiles(procs)
-	r.mu.RLock()
-	cps, xps := r.claudeProfiles, r.codexProfiles
-	r.mu.RUnlock()
-
-	if r.cfg.Claude.On() {
-		claimed := map[int]bool{}
-		for _, prof := range cps {
-			agents, err := claude.Agents(ctx, r.cfg.Claude.Binary, prof.Dir)
-			if err != nil {
-				r.log.Debug("claude agents --json", "profile", prof.Dir, "err", err)
-				continue
-			}
-			for _, a := range agents {
-				if a.SessionID == "" {
-					continue
-				}
-				path := claude.TranscriptPath(prof, a.Cwd, a.SessionID)
-				s := Session{Key: "claude:" + a.SessionID, ID: a.SessionID, Provider: "claude", Cwd: a.Cwd, Repo: filepath.Base(a.Cwd), Profile: prof.Dir, TranscriptPath: path, Running: true, PID: a.PID, Kind: a.Kind, Title: a.Name}
-				if a.StartedAt > 0 {
-					s.StartedAt = time.UnixMilli(a.StartedAt)
-				}
-				switch a.Status {
-				case "busy":
-					s.Status = transcript.StatusBusy
-				case "idle":
-					s.Status = transcript.StatusIdle
-				case "waiting":
-					s.Status = transcript.StatusWaitingInput
-				default:
-					s.Status = transcript.StatusUnknown
-				}
-				if lp, ok := byPID[a.PID]; ok && lp.pane.PaneID != "" {
-					s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
-				}
-				claimed[a.PID] = true
-				r.finishLive(&s, path)
-				seen[s.Key] = true
+	for _, p := range enabled {
+		name := p.Name()
+		var own []provider.Proc
+		for pid, lp := range byPID {
+			if lp.provider == name {
+				own = append(own, provider.Proc{PID: pid, PaneCwd: lp.pane.Path})
 			}
 		}
-		// Claude processes not reported by `agents` (older builds): newest
-		// transcript in the cwd's project dir modified after process start.
-		for pid, lp := range byPID {
-			if lp.provider != "claude" || claimed[pid] {
-				continue
+		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
+		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Debug: r.log.Debug}
+		for _, l := range p.Live(ctx, env) {
+			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, StartedAt: l.StartedAt}
+			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
+				s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
 			}
-			cwd := lp.pane.Path
-			if cwd == "" {
-				cwd = tmux.Cwd(pid)
-			}
-			started := tmux.StartTime(pid)
-			for _, prof := range cps {
-				dir := filepath.Join(prof.Projects, claude.EscapeCwd(cwd))
-				m, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
-				var best string
-				var bestT time.Time
-				for _, p := range m {
-					st, err := os.Stat(p)
-					if err != nil || st.ModTime().Before(started.Add(-5*time.Second)) {
-						continue
-					}
-					if st.ModTime().After(bestT) {
-						best, bestT = p, st.ModTime()
-					}
-				}
-				if best == "" {
-					continue
-				}
-				id := strings.TrimSuffix(filepath.Base(best), ".jsonl")
-				if seen["claude:"+id] {
-					break
-				}
-				s := Session{Key: "claude:" + id, ID: id, Provider: "claude", Cwd: cwd, Repo: filepath.Base(cwd), Profile: prof.Dir, TranscriptPath: best, Running: true, PID: pid, Kind: "interactive", Status: transcript.StatusUnknown, StartedAt: started}
-				if lp.pane.PaneID != "" {
-					s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
-				}
-				r.finishLive(&s, best)
-				seen[s.Key] = true
-				break
-			}
-		}
-	}
-	if r.cfg.Codex.On() {
-		for pid, lp := range byPID {
-			if lp.provider != "codex" {
-				continue
-			}
-			cwd := lp.pane.Path
-			if cwd == "" {
-				cwd = tmux.Cwd(pid)
-			}
-			started := tmux.StartTime(pid)
-			for _, prof := range xps {
-				path := codex.RolloutForPID(prof, pid, cwd, started)
-				if path == "" {
-					continue
-				}
-				id := codex.SessionIDFromFilename(filepath.Base(path))
-				s := Session{Key: "codex:" + id, ID: id, Provider: "codex", Cwd: cwd, Repo: filepath.Base(cwd), Profile: prof.Dir, TranscriptPath: path, Running: true, PID: pid, Kind: "interactive", Status: transcript.StatusUnknown, StartedAt: started}
-				if lp.pane.PaneID != "" {
-					s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
-				}
-				r.finishLive(&s, path)
-				seen[s.Key] = true
-				break
-			}
+			r.finishLive(&s, l.Path)
+			seen[s.Key] = true
 		}
 	}
 	// Sessions that were running and are gone: mark exited (keep in history).
@@ -518,9 +479,9 @@ func (r *Registry) finishLive(s *Session, path string) {
 	r.mu.RLock()
 	prev := r.sessions[s.Key]
 	sp, spawnedHere := r.spawned[s.PaneID]
-	acct := r.accts
 	fl := r.followers[s.Key]
 	r.mu.RUnlock()
+	acct := r.Accounts()
 	if prev != nil {
 		s.Account, s.Title = prev.Account, firstNonEmpty(s.Title, prev.Title)
 		s.Model, s.LastPrompt, s.Branch = prev.Model, prev.LastPrompt, prev.Branch
@@ -530,7 +491,7 @@ func (r *Registry) finishLive(s *Session, path string) {
 		s.Spawned, s.PermissionMode, s.LastDenied = prev.Spawned, prev.PermissionMode, prev.LastDenied
 		// The queue is read off the screen between scans; keep it while the
 		// session can still hold one.
-		if s.Provider == "claude" && s.Running && s.Controllable {
+		if r.caps(s.Provider).Queue && s.Running && s.Controllable {
 			s.Queued = prev.Queued
 		}
 		// The dialog stays until a hook or the transcript says it closed;
@@ -568,11 +529,9 @@ func (r *Registry) finishLive(s *Session, path string) {
 			}
 		}
 	}
-	if s.Provider == "claude" {
-		r.claudeExtras(s, prev)
-	}
+	r.sessionExtras(s, prev)
 	if fl != nil {
-		if s.Provider == "codex" && (s.Status == transcript.StatusUnknown) {
+		if r.caps(s.Provider).TranscriptStatus && s.Status == transcript.StatusUnknown {
 			s.Status = fl.status
 		}
 		if fl.model != "" {
@@ -598,20 +557,6 @@ func (r *Registry) finishLive(s *Session, path string) {
 	}
 }
 
-func (r *Registry) accountFor(prov string, a AccountsSnapshot) string {
-	switch prov {
-	case "claude":
-		if cs, ok := a.Claude.(*cswap.Snapshot); ok && cs != nil {
-			return cs.Active
-		}
-	case "codex":
-		if a.Codex != nil {
-			return a.Codex.Email
-		}
-	}
-	return ""
-}
-
 func firstNonEmpty(ss ...string) string {
 	for _, s := range ss {
 		if s != "" {
@@ -633,20 +578,15 @@ func (r *Registry) summarize(prov, path string) (Session, bool) {
 	if ok && e.size == st.Size() && e.mtime.Equal(st.ModTime()) {
 		return e.sess, true
 	}
-	var s Session
-	if prov == "codex" {
-		in, err := codex.Summarize(path)
-		if err != nil {
-			return Session{}, false
-		}
-		s = Session{ID: in.SessionID, Provider: "codex", Title: in.Title, Cwd: in.Cwd, Branch: in.GitBranch, LastPrompt: in.LastPrompt, Model: in.Model, StartedAt: in.StartedAt, UpdatedAt: in.UpdatedAt, Size: in.Size}
-	} else {
-		in, err := claude.Summarize(path)
-		if err != nil {
-			return Session{}, false
-		}
-		s = Session{ID: in.SessionID, Provider: "claude", Title: in.Title, Cwd: in.Cwd, Branch: in.GitBranch, LastPrompt: in.LastPrompt, Model: in.Model, StartedAt: in.StartedAt, UpdatedAt: in.UpdatedAt, Size: in.Size, Sidechain: in.Sidechain}
+	p, ok := r.Provider(prov)
+	if !ok {
+		return Session{}, false
 	}
+	in, err := p.Summarize(path)
+	if err != nil {
+		return Session{}, false
+	}
+	s := Session{ID: in.SessionID, Provider: prov, Title: in.Title, Cwd: in.Cwd, Branch: in.GitBranch, LastPrompt: in.LastPrompt, Model: in.Model, StartedAt: in.StartedAt, UpdatedAt: in.UpdatedAt, Size: in.Size, Sidechain: in.Sidechain}
 	s.Key = s.Provider + ":" + s.ID
 	s.Repo = filepath.Base(s.Cwd)
 	s.TranscriptPath = path
@@ -659,58 +599,33 @@ func (r *Registry) summarize(prov, path string) (Session, bool) {
 // indexHistory lists past transcripts (bounded) so the app can browse them.
 func (r *Registry) indexHistory() {
 	const maxPerProfile = 300
-	r.mu.RLock()
-	cps, xps := r.claudeProfiles, r.codexProfiles
-	r.mu.RUnlock()
-	for _, prof := range cps {
-		infos, err := claude.ListTranscripts(prof, 2048)
-		if err != nil {
-			continue
-		}
-		if len(infos) > maxPerProfile {
-			infos = infos[:maxPerProfile]
-		}
-		for _, in := range infos {
-			key := "claude:" + in.SessionID
-			if cur, ok := r.Get(key); ok && cur.Running {
+	for _, p := range r.provs {
+		name := p.Name()
+		for _, prof := range r.profilesOf(name) {
+			infos, err := p.List(prof, 2048)
+			if err != nil {
 				continue
 			}
-			s, ok := r.summarize("claude", in.Path)
-			if !ok || s.Sidechain {
-				continue
+			if len(infos) > maxPerProfile {
+				infos = infos[:maxPerProfile]
 			}
-			s.Profile = prof.Dir
-			s.Status = transcript.StatusExited
-			if prev, ok := r.Get(key); ok {
-				s.Account, s.Spawned = prev.Account, prev.Spawned
-				s.Agents, s.Usage = stopAgents(prev.Agents), prev.Usage
+			for _, in := range infos {
+				key := name + ":" + in.SessionID
+				if cur, ok := r.Get(key); ok && cur.Running {
+					continue
+				}
+				s, ok := r.summarize(name, in.Path)
+				if !ok || s.Sidechain {
+					continue
+				}
+				s.Profile = prof.Dir
+				s.Status = transcript.StatusExited
+				if prev, ok := r.Get(key); ok {
+					s.Account, s.Spawned = prev.Account, prev.Spawned
+					s.Agents, s.Usage = stopAgents(prev.Agents), prev.Usage
+				}
+				r.upsert(s)
 			}
-			r.upsert(s)
-		}
-	}
-	for _, prof := range xps {
-		infos, err := codex.ListRollouts(prof, 2048)
-		if err != nil {
-			continue
-		}
-		if len(infos) > maxPerProfile {
-			infos = infos[:maxPerProfile]
-		}
-		for _, in := range infos {
-			key := "codex:" + in.SessionID
-			if cur, ok := r.Get(key); ok && cur.Running {
-				continue
-			}
-			s, ok := r.summarize("codex", in.Path)
-			if !ok {
-				continue
-			}
-			s.Profile = prof.Dir
-			s.Status = transcript.StatusExited
-			if prev, ok := r.Get(key); ok {
-				s.Account, s.Spawned = prev.Account, prev.Spawned
-			}
-			r.upsert(s)
 		}
 	}
 }
@@ -727,17 +642,21 @@ func (r *Registry) Subscribe(key string, before int64, limit int) ([]transcript.
 	if s.TranscriptPath == "" {
 		return nil, false, errors.New("session has no transcript yet")
 	}
-	if s.Provider == "claude" {
+	p, ok := r.Provider(s.Provider)
+	if !ok {
+		return nil, false, errors.New("unknown provider " + s.Provider)
+	}
+	if _, ok := p.(provider.SessionExtras); ok {
 		// Sessions outside the live scan (history) get their subagents and
 		// usage when opened.
 		cp := s
-		r.claudeExtras(&cp, &s)
+		r.sessionExtras(&cp, &s)
 		r.upsert(cp)
 	}
 	r.mu.Lock()
 	f := r.followers[key]
 	if f == nil {
-		f = newFollower(key, s.Provider, s.TranscriptPath)
+		f = newFollower(key, p.NewParser(), s.TranscriptPath)
 		r.followers[key] = f
 	}
 	r.subs[key]++
@@ -764,10 +683,14 @@ func (r *Registry) History(key string, before int64, limit int) ([]transcript.Ev
 	if !ok || s.TranscriptPath == "" {
 		return nil, false, errors.New("unknown session")
 	}
+	p, ok := r.Provider(s.Provider)
+	if !ok {
+		return nil, false, errors.New("unknown provider " + s.Provider)
+	}
 	r.mu.Lock()
 	f := r.followers[key]
 	if f == nil {
-		f = newFollower(key, s.Provider, s.TranscriptPath)
+		f = newFollower(key, p.NewParser(), s.TranscriptPath)
 		r.followers[key] = f
 	}
 	r.mu.Unlock()
@@ -803,11 +726,12 @@ func (r *Registry) pumpAll() {
 		}
 		// Reflect transcript-derived state on the session card.
 		if s, ok := r.Get(f.key); ok {
+			caps := r.caps(s.Provider)
 			changed := false
 			for _, ev := range fresh {
 				switch ev.Type {
 				case transcript.TypeStatus:
-					if s.Provider == "codex" && s.Running && ev.Status != "" {
+					if caps.TranscriptStatus && s.Running && ev.Status != "" {
 						s.Status, changed = ev.Status, true
 					}
 				case transcript.TypeMeta:
@@ -822,8 +746,8 @@ func (r *Registry) pumpAll() {
 				case transcript.TypeModelSwitch:
 					s.Model, changed = ev.Model, true
 				case transcript.TypeUsage:
-					if ev.Usage != nil && ev.Usage.RateLimits != nil && s.Provider == "codex" {
-						r.setCodexLimits(ev.Usage.RateLimits, ev.TS)
+					if ev.Usage != nil && ev.Usage.RateLimits != nil && caps.RateLimits {
+						r.setRateLimits(s.Provider, ev.Usage.RateLimits, ev.TS)
 					}
 				}
 				if ev.Model != "" && ev.Model != s.Model {
@@ -1033,6 +957,9 @@ func (r *Registry) pollPanes(ctx context.Context) {
 			if t.run {
 				continue
 			}
+			if s, ok := r.Get(t.key); !ok || !r.caps(s.Provider).Screen {
+				continue
+			}
 			if m, ok := parseModeLine(scr.Lines); ok {
 				r.SetPermissionMode(t.key, m)
 			}
@@ -1049,7 +976,7 @@ func (r *Registry) SendText(ctx context.Context, key, text string, enter bool) e
 		return errors.New("session is not controllable")
 	}
 	r.log.Info("input", "session", key, "bytes", len(text), "enter", enter)
-	if enter && s.Provider == "claude" && strings.HasPrefix(text, "!") && len(text) > 1 && !strings.ContainsAny(text, "\n\r") {
+	if enter && r.caps(s.Provider).Bang && strings.HasPrefix(text, "!") && len(text) > 1 && !strings.ContainsAny(text, "\n\r") {
 		return r.sendBang(ctx, key, s.PaneID, text[1:])
 	}
 	return r.tm.SendText(ctx, s.PaneID, text, enter)
@@ -1067,7 +994,7 @@ func (r *Registry) SendKeys(ctx context.Context, key string, keys []string) erro
 
 // SpawnRequest describes a new or resumed session.
 type SpawnRequest struct {
-	Provider string `json:"provider"` // claude|codex
+	Provider string `json:"provider"` // a provider name
 	Dir      string `json:"dir"`
 	Resume   string `json:"resume,omitempty"` // session id to resume
 	Prompt   string `json:"prompt,omitempty"`
@@ -1076,73 +1003,23 @@ type SpawnRequest struct {
 	Model          string `json:"model,omitempty"`
 }
 
-var safeArg = func(s string) bool {
-	if s == "" || len(s) > 64 {
-		return false
-	}
-	for _, c := range s {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == ':' || c == '[' || c == ']') {
-			return false
-		}
-	}
-	return true
-}
-
 // Spawn starts a CLI inside a new tmux session in a workspace directory and
 // returns the placeholder session the app can subscribe to.
 func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error) {
-	if req.Provider != "claude" && req.Provider != "codex" {
-		return Session{}, errors.New("provider must be claude or codex")
+	p, ok := r.Provider(req.Provider)
+	if !ok {
+		return Session{}, errors.New("unknown provider")
 	}
-	if req.Provider == "claude" && !r.cfg.Claude.On() || req.Provider == "codex" && !r.cfg.Codex.On() {
+	if !r.Enabled(req.Provider) {
 		return Session{}, errors.New("provider disabled")
 	}
 	dir, err := r.insideWorkspace(req.Dir)
 	if err != nil {
 		return Session{}, err
 	}
-	var argv []string
-	if req.Provider == "claude" {
-		argv = []string{firstNonEmpty(r.cfg.Claude.Binary, "claude")}
-		if req.Resume != "" {
-			if !safeArg(req.Resume) {
-				return Session{}, errors.New("bad resume id")
-			}
-			argv = append(argv, "--resume", req.Resume)
-		}
-		if req.PermissionMode != "" {
-			if !safeArg(req.PermissionMode) {
-				return Session{}, errors.New("bad permission mode")
-			}
-			argv = append(argv, "--permission-mode", req.PermissionMode)
-		}
-		if req.Model != "" {
-			if !safeArg(req.Model) {
-				return Session{}, errors.New("bad model")
-			}
-			argv = append(argv, "--model", req.Model)
-		}
-		if req.Prompt != "" {
-			argv = append(argv, "--", req.Prompt)
-		}
-	} else {
-		argv = []string{firstNonEmpty(r.cfg.Codex.Binary, "codex")}
-		if req.Resume != "" {
-			if !safeArg(req.Resume) {
-				return Session{}, errors.New("bad resume id")
-			}
-			argv = append(argv, "resume", req.Resume)
-		} else {
-			if req.Model != "" {
-				if !safeArg(req.Model) {
-					return Session{}, errors.New("bad model")
-				}
-				argv = append(argv, "--model", req.Model)
-			}
-			if req.Prompt != "" {
-				argv = append(argv, "--", req.Prompt)
-			}
-		}
+	argv, err := p.SpawnArgv(r.Binary(p), provider.SpawnRequest{Resume: req.Resume, Prompt: req.Prompt, PermissionMode: req.PermissionMode, Model: req.Model})
+	if err != nil {
+		return Session{}, err
 	}
 	var rnd [4]byte
 	_, _ = rand.Read(rnd[:])
@@ -1153,7 +1030,7 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	}
 	r.log.Info("spawned", "provider", req.Provider, "dir", dir, "tmux", name, "pane", pane)
 	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…"}
-	if req.Provider == "claude" {
+	if p.Caps().HasModes() {
 		ph.PermissionMode = firstNonEmpty(req.PermissionMode, ModeDefault)
 	}
 	r.mu.Lock()
@@ -1311,9 +1188,6 @@ func gitBranch(dir string) string {
 
 // Skills lists slash commands for a provider, merged across profiles.
 func (r *Registry) Skills(prov, repo string) []provider.Skill {
-	r.mu.RLock()
-	cps, xps := r.claudeProfiles, r.codexProfiles
-	r.mu.RUnlock()
 	if repo != "" {
 		if real, err := r.insideWorkspace(repo); err == nil {
 			repo = real
@@ -1322,110 +1196,15 @@ func (r *Registry) Skills(prov, repo string) []provider.Skill {
 		}
 	}
 	var out []provider.Skill
-	if prov == "" || prov == "claude" {
-		for _, p := range cps {
-			out = append(out, claude.Skills(p.Dir, repo)...)
+	for _, p := range r.provs {
+		if prov != "" && prov != p.Name() {
+			continue
 		}
-	}
-	if prov == "" || prov == "codex" {
-		for _, p := range xps {
-			out = append(out, codex.Skills(p.Dir, repo)...)
+		for _, prof := range r.profilesOf(p.Name()) {
+			out = append(out, p.Skills(prof.Dir, repo)...)
 		}
 	}
 	return provider.Dedupe(out)
-}
-
-// ---- accounts ----
-
-// Accounts returns the latest account snapshot.
-func (r *Registry) Accounts() AccountsSnapshot {
-	r.acctMu.RLock()
-	defer r.acctMu.RUnlock()
-	return r.accts
-}
-
-func (r *Registry) setCodexLimits(rl *transcript.RateLimits, at time.Time) {
-	r.acctMu.Lock()
-	if r.accts.Codex == nil {
-		r.accts.Codex = &Codex{}
-	}
-	if at.IsZero() {
-		at = time.Now()
-	}
-	if r.accts.Codex.SeenAt.After(at) {
-		r.acctMu.Unlock()
-		return
-	}
-	r.accts.Codex.RateLimits, r.accts.Codex.SeenAt = rl, at
-	snap := r.accts
-	r.acctMu.Unlock()
-	r.each(func(l Listener) { l.AccountsUpdated(snap) })
-}
-
-func (r *Registry) accountsLoop(ctx context.Context) {
-	interval := time.Duration(r.cfg.Cswap.PollIntervalS) * time.Second
-	if interval < 60*time.Second {
-		interval = 60 * time.Second
-	}
-	refresh := func() {
-		changed := false
-		r.acctMu.Lock()
-		if r.cfg.Cswap.On() && r.cs.Available() {
-			if snap, err := r.cs.List(ctx); err == nil {
-				r.accts.Claude = snap
-				changed = true
-			} else {
-				r.log.Debug("cswap list", "err", err)
-			}
-		}
-		r.mu.RLock()
-		xps := r.codexProfiles
-		r.mu.RUnlock()
-		if len(xps) > 0 {
-			if r.accts.Codex == nil {
-				r.accts.Codex = &Codex{}
-			}
-			if e := codex.AccountEmail(xps[0].Dir); e != "" && e != r.accts.Codex.Email {
-				r.accts.Codex.Email = e
-				changed = true
-			}
-		}
-		r.accts.FetchedAt = time.Now()
-		snap := r.accts
-		r.acctMu.Unlock()
-		if changed {
-			r.each(func(l Listener) { l.AccountsUpdated(snap) })
-		}
-	}
-	refresh()
-	t := time.NewTicker(interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			refresh()
-		}
-	}
-}
-
-// RefreshAccounts triggers an out-of-band account refresh (e.g. on a model
-// switch hook). cswap itself rate-limits the network, so this is cheap.
-func (r *Registry) RefreshAccounts(ctx context.Context) {
-	if !(r.cfg.Cswap.On() && r.cs.Available()) {
-		return
-	}
-	snap, err := r.cs.List(ctx)
-	if err != nil {
-		return
-	}
-	r.acctMu.Lock()
-	r.accts.Claude = snap
-	r.accts.FetchedAt = time.Now()
-	cp := r.accts
-	r.acctMu.Unlock()
-	r.each(func(l Listener) { l.AccountsUpdated(cp) })
 }
 
 // SetStatus overrides a session's status (used by hooks). A status other

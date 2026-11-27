@@ -1,0 +1,230 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+	// Registers the built-in providers.
+	_ "github.com/ZerkerEOD/porthole/daemon/internal/provider/all"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
+	"github.com/ZerkerEOD/porthole/daemon/internal/server"
+)
+
+// binaryOf is the command that starts a provider's CLI under cfg.
+func binaryOf(cfg *config.Config, p provider.Provider) string {
+	return firstNonEmpty(cfg.Provider(p.Name()).Binary, p.DefaultBinary())
+}
+
+// providerNames lists the registered providers, for usage and error text.
+func providerNames() string {
+	var names []string
+	for _, p := range provider.All() {
+		names = append(names, p.Name())
+	}
+	return strings.Join(names, "|")
+}
+
+// hookTargets holds the per-provider flags of install-hooks and
+// uninstall-hooks: --no-<name> skips a provider and --<name>-home names the
+// CLI home to work on in place of the default.
+type hookTargets struct {
+	skip map[string]*bool
+	home map[string]*string
+}
+
+func addHookFlags(c *cobra.Command, withSkip bool) *hookTargets {
+	t := &hookTargets{skip: map[string]*bool{}, home: map[string]*string{}}
+	for _, p := range provider.All() {
+		if _, ok := p.(provider.HookInstaller); !ok {
+			continue
+		}
+		name := p.Name()
+		t.home[name] = c.Flags().String(name+"-home", "", p.Label()+" home directory (default "+p.DefaultProfileDir()+")")
+		if withSkip {
+			t.skip[name] = c.Flags().Bool("no-"+name, false, "skip "+p.Label())
+		}
+	}
+	// --profile is the older name of the Claude Code home flag.
+	if h := t.home[claude.Name]; h != nil {
+		c.Flags().StringVar(h, "profile", "", "same as --"+claude.Name+"-home")
+	}
+	return t
+}
+
+// each calls fn for every provider with hooks that is not skipped, with the
+// home directory to work on.
+func (t *hookTargets) each(fn func(p provider.Provider, hi provider.HookInstaller, dir string)) {
+	for _, p := range provider.All() {
+		hi, ok := p.(provider.HookInstaller)
+		if !ok {
+			continue
+		}
+		if s := t.skip[p.Name()]; s != nil && *s {
+			continue
+		}
+		dir := p.DefaultProfileDir()
+		if h := t.home[p.Name()]; h != nil && *h != "" {
+			dir = *h
+		}
+		fn(p, hi, dir)
+	}
+}
+
+func installHooksCmd() *cobra.Command {
+	var t *hookTargets
+	c := &cobra.Command{
+		Use:   "install-hooks",
+		Short: "Make the agent CLIs report their events to Porthole",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load(flagConfig)
+			if err != nil {
+				return err
+			}
+			bin := binaryPath()
+			var failed []string
+			t.each(func(p provider.Provider, hi provider.HookInstaller, dir string) {
+				changed, file, err := hi.InstallHooks(dir, bin, provider.HookOptions{PermissionTimeoutS: cfg.Hooks.PermissionTimeoutS})
+				switch {
+				case errors.Is(err, provider.ErrHookConflict):
+					// The CLI's one slot runs something else: say how to
+					// merge and carry on with the other providers.
+					fmt.Fprintln(os.Stderr, p.Name()+":", err)
+				case err != nil:
+					fmt.Fprintln(os.Stderr, p.Name()+":", err)
+					failed = append(failed, p.Name())
+				case changed:
+					fmt.Printf("%s: hooks installed in %s\n", p.Name(), file)
+				default:
+					fmt.Printf("%s: hooks already installed\n", p.Name())
+				}
+			})
+			fmt.Println("Hooks take effect for new sessions. Running sessions keep their old hook set.")
+			if len(failed) > 0 {
+				return fmt.Errorf("hooks not installed for %s", strings.Join(failed, ", "))
+			}
+			return nil
+		},
+	}
+	t = addHookFlags(c, true)
+	return c
+}
+
+func uninstallHooksCmd() *cobra.Command {
+	var t *hookTargets
+	c := &cobra.Command{
+		Use:   "uninstall-hooks",
+		Short: "Remove what install-hooks added to the agent CLIs' configuration",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var failed []string
+			t.each(func(p provider.Provider, hi provider.HookInstaller, dir string) {
+				changed, err := hi.UninstallHooks(dir)
+				switch {
+				case err != nil:
+					fmt.Fprintln(os.Stderr, p.Name()+":", err)
+					failed = append(failed, p.Name())
+				case changed:
+					fmt.Printf("%s: hooks removed\n", p.Name())
+				default:
+					fmt.Printf("%s: nothing to remove\n", p.Name())
+				}
+			})
+			if len(failed) > 0 {
+				return fmt.Errorf("hooks not removed for %s", strings.Join(failed, ", "))
+			}
+			return nil
+		},
+	}
+	t = addHookFlags(c, false)
+	return c
+}
+
+// hookCmd is what an agent CLI runs on a hook event. It forwards stdin to
+// the daemon and prints the daemon's JSON (possibly a permission decision).
+// It never fails loudly: if the daemon is down it prints {} and exits 0 so
+// the CLI proceeds.
+//
+// Without --provider it posts to /hook, the route of the hooks Claude Code
+// had installed before providers had their own.
+func hookCmd() *cobra.Command {
+	var prov string
+	c := &cobra.Command{
+		Use:    "hook",
+		Hidden: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			in, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+			if err != nil || len(in) == 0 {
+				fmt.Println("{}")
+				return nil
+			}
+			path := "/hook"
+			if prov != "" {
+				if _, ok := provider.Get(prov); !ok {
+					fmt.Println("{}")
+					return nil
+				}
+				path = "/hook/" + prov
+			}
+			var raw json.RawMessage = in
+			var out json.RawMessage
+			cfg, _ := config.Load(flagConfig)
+			timeout := 30 * time.Second
+			if cfg != nil && strings.Contains(string(in), `"PermissionRequest"`) {
+				timeout = time.Duration(cfg.Hooks.PermissionTimeoutS+5) * time.Second
+			}
+			if err := server.NewLocalClient().Call(cmd.Context(), "POST", path, raw, &out, timeout); err != nil {
+				fmt.Println("{}")
+				return nil
+			}
+			fmt.Println(string(out))
+			return nil
+		},
+	}
+	c.Flags().StringVar(&prov, "provider", "", "provider whose hook this is")
+	return c
+}
+
+// wrapCmd runs a CLI inside tmux in the current directory so the daemon can
+// control it, attaching the terminal to it.
+func wrapCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "wrap <" + providerNames() + "> [args...]",
+		Short: "Start an agent CLI inside tmux here (controllable from the app)",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load(flagConfig)
+			if err != nil {
+				return err
+			}
+			p, ok := provider.Get(args[0])
+			if !ok {
+				return errors.New("first argument must be one of " + providerNames())
+			}
+			bin := binaryOf(cfg, p)
+			cwd, _ := os.Getwd()
+			name := fmt.Sprintf("%s-%s-%d", cfg.Tmux.SessionPrefix, p.Name(), os.Getpid())
+			tmuxBin, err := exec.LookPath(firstNonEmpty(cfg.Tmux.Binary, "tmux"))
+			if err != nil {
+				return errors.New("tmux is not installed")
+			}
+			targv := []string{"tmux", "new-session", "-s", name, "-c", cwd, "--", bin}
+			targv = append(targv, args[1:]...)
+			if os.Getenv("TMUX") != "" {
+				// Already inside tmux: open a new window instead of nesting.
+				targv = []string{"tmux", "new-window", "-c", cwd, "--", bin}
+				targv = append(targv, args[1:]...)
+			}
+			return syscall.Exec(tmuxBin, targv, os.Environ())
+		},
+	}
+}

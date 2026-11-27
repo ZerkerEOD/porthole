@@ -3,6 +3,7 @@ package core
 import (
 	"testing"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 )
 
@@ -23,7 +24,7 @@ func TestMapCLIProcsIgnoresDeadAndRunPanes(t *testing.T) {
 		{PaneID: "%18", PID: 0, SessionName: "main", WindowName: "other"},
 		{PaneID: "%19", PID: 200, SessionName: "main", WindowName: "ph-run-ffff0000"},
 	}
-	got := mapCLIProcs(panes, procs, true, true)
+	got := mapCLIProcs(panes, procs, provider.All())
 	if len(got) != 3 {
 		t.Fatalf("mapped %+v", got)
 	}

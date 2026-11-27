@@ -395,3 +395,51 @@ func TestPinCodexNotify(t *testing.T) {
 		t.Fatalf("malformed body: code %d", code)
 	}
 }
+
+// hello.features keeps one switch per provider next to the daemon's own.
+func TestPinHelloFeatures(t *testing.T) {
+	e := newHookEnv(t, nil)
+	got := e.l.srv.features(t.Context())
+	want := map[string]bool{"claude": true, "codex": true, "push": false, "tmux": false}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("features = %v, want %v", got, want)
+	}
+	off := false
+	e = newHookEnv(t, func(c *config.Config) { c.Codex.Enabled = &off; c.Push.RelayURL = "https://relay.example" })
+	got = e.l.srv.features(t.Context())
+	want = map[string]bool{"claude": true, "codex": false, "push": true, "tmux": false}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("features = %v, want %v", got, want)
+	}
+}
+
+func TestHelloProviders(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	e := newHookEnv(t, func(c *config.Config) {
+		c.Claude.Binary = bin
+		c.Codex.Binary = filepath.Join(t.TempDir(), "missing-codex")
+		c.Codex.Enabled = &off
+	})
+	got := e.l.srv.providers()
+	if len(got) != 2 || got[0].ID != "claude" || got[1].ID != "codex" {
+		t.Fatalf("providers = %+v", got)
+	}
+	c, x := got[0], got[1]
+	if c.Label != "Claude" || !c.Enabled || !c.Installed || !c.Caps.Approvals || !c.Caps.Questions || !c.Caps.ModeSwitch || len(c.Caps.Modes) == 0 {
+		t.Fatalf("claude = %+v", c)
+	}
+	if x.Label != "Codex" || x.Enabled || x.Installed || x.Caps.Approvals || x.Caps.Questions || len(x.Caps.Modes) != 0 || !x.Caps.Hooks {
+		t.Fatalf("codex = %+v", x)
+	}
+	b, err := json.Marshal(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"id":"codex","label":"Codex","enabled":false,"installed":false,"caps":{"hooks":true}}`; string(b) != want {
+		t.Fatalf("wire form = %s, want %s", b, want)
+	}
+}

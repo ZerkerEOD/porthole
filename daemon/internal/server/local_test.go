@@ -8,6 +8,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
 )
 
 func TestResolveExisting(t *testing.T) {
@@ -62,7 +63,7 @@ func TestTranscriptAllowed(t *testing.T) {
 		{"projects dir itself", filepath.Join(profile, "projects"), false},
 	}
 	for _, c := range cases {
-		if got := l.transcriptAllowed(c.path); got != c.want {
+		if got := l.transcriptAllowed(claude.Provider{}, c.path); got != c.want {
 			t.Errorf("%s: %s -> %v, want %v", c.name, c.path, got, c.want)
 		}
 	}

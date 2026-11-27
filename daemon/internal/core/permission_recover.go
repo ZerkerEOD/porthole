@@ -374,8 +374,8 @@ func (r *Registry) RecoverPermissionSoon(key string) {
 	}()
 }
 
-// scanScreens runs from the scan tick for running controllable Claude
-// sessions: one capture each feeds the mode bar, question recovery and
+// scanScreens runs from the scan tick for running controllable sessions of
+// providers whose screen the daemon reads: one capture each feeds the mode bar, question recovery and
 // permission dialog recovery.
 func (r *Registry) scanScreens(ctx context.Context) {
 	r.mu.RLock()
@@ -385,7 +385,7 @@ func (r *Registry) scanScreens(ctx context.Context) {
 	}
 	var ts []target
 	for k, s := range r.sessions {
-		if s.Provider != "claude" || !s.Running || !s.Controllable || s.PaneID == "" || r.answering[k] {
+		if !r.caps(s.Provider).Screen || !s.Running || !s.Controllable || s.PaneID == "" || r.answering[k] {
 			continue
 		}
 		ts = append(ts, target{k, s.PaneID, s.Question == nil && s.Status == transcript.StatusWaitingInput})

@@ -17,12 +17,13 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 	"github.com/ZerkerEOD/porthole/daemon/internal/version"
 )
 
 // Local is the control API on a unix socket (0600) used by the porthole CLI
-// and by the Claude/Codex hook subcommands. Any process of the same user may
+// and by the hook subcommands the agent CLIs run. Any process of the same user may
 // call it; that is equivalent to that user's shell access, see threat model.
 type Local struct {
 	cfg   *config.Config
@@ -150,8 +151,20 @@ func (l *Local) routes() http.Handler {
 		l.noteMu.Unlock()
 		writeJSON(w, notes)
 	})
-	mux.HandleFunc("POST /hook", l.handleClaudeHook)
-	mux.HandleFunc("POST /codex-notify", l.handleCodexNotify)
+	// Every provider that posts events has POST /hook/<name>. A provider
+	// whose hooks were installed before these routes existed also keeps
+	// the path its installed hook command posts to.
+	for _, p := range l.reg.Providers() {
+		dec, ok := p.(provider.HookDecoder)
+		if !ok {
+			continue
+		}
+		h := l.handleHook(p, dec)
+		mux.HandleFunc("POST /hook/"+p.Name(), h)
+		if lr, ok := p.(provider.LegacyHookRoute); ok {
+			mux.HandleFunc("POST "+lr.LegacyHookRoute(), h)
+		}
+	}
 	return mux
 }
 
@@ -173,122 +186,108 @@ func (l *Local) note(n Note) {
 	}
 }
 
-// claudeHook is the common hook input (docs: code.claude.com/docs/en/hooks).
-type claudeHook struct {
-	SessionID        string         `json:"session_id"`
-	TranscriptPath   string         `json:"transcript_path"`
-	Cwd              string         `json:"cwd"`
-	HookEventName    string         `json:"hook_event_name"`
-	PermissionMode   string         `json:"permission_mode"`
-	ToolName         string         `json:"tool_name"`
-	ToolInput        map[string]any `json:"tool_input"`
-	NotificationType string         `json:"notification_type"`
-	Message          string         `json:"message"`
-	Prompt           string         `json:"prompt"`
-	Source           string         `json:"source"`
-	Reason           string         `json:"reason"`
-}
-
-func (l *Local) handleClaudeHook(w http.ResponseWriter, r *http.Request) {
-	var h claudeHook
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil || json.Unmarshal(body, &h) != nil {
-		http.Error(w, "bad hook payload", 400)
-		return
-	}
-	l.log.Debug("hook payload", "body", string(body))
-	if h.SessionID == "" || h.TranscriptPath == "" {
-		http.Error(w, "missing session", 400)
-		return
-	}
-	if !l.transcriptAllowed(h.TranscriptPath) {
-		l.log.Warn("hook for transcript outside watched profiles", "path", h.TranscriptPath)
-		writeJSON(w, map[string]any{})
-		return
-	}
-	sess := l.reg.RegisterFromHook("claude", h.SessionID, h.TranscriptPath, h.Cwd)
-	key := sess.Key
-	l.log.Info("hook", "event", h.HookEventName, "notification_type", h.NotificationType, "tool_name", h.ToolName, "mode", h.PermissionMode, "session", h.SessionID)
-	if h.PermissionMode != "" {
-		l.reg.SetPermissionMode(key, h.PermissionMode)
-	}
-	switch h.HookEventName {
-	case "SessionStart":
-		l.reg.SetStatus(key, transcript.StatusIdle)
-		go l.reg.RefreshAccounts(context.Background())
-	case "SessionEnd":
-		l.reg.SetStatus(key, transcript.StatusExited)
-	case "UserPromptSubmit":
-		l.reg.SetStatus(key, transcript.StatusBusy)
-		l.reg.Attention().Reset(key)
-	case "Stop":
-		l.reg.SetStatus(key, transcript.StatusIdle)
-		l.reg.Attention().Stop(key, sess.Title)
-	case "PostModelSwitch":
-		go l.reg.RefreshAccounts(context.Background())
-	case "PermissionDenied":
-		// Auto mode refused the call without a dialog; nothing to answer.
-		l.reg.SetDenied(key, h.ToolName)
-	case "PostToolUse":
-		if h.ToolName == askTool {
-			l.reg.ClearQuestion(key, "")
+// handleHook serves one provider's hook endpoint. The provider reduces its
+// payload to a provider.HookEvent; what the event does to the session, the
+// notices and the permission broker is the same for every provider.
+func (l *Local) handleHook(p provider.Provider, dec provider.HookDecoder) http.HandlerFunc {
+	name := p.Name()
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, provider.ErrHookPayload.Error(), 400)
+			return
 		}
-	case "Notification":
-		switch h.NotificationType {
-		case "permission_prompt":
+		ev, err := dec.DecodeHook(body)
+		if err != nil {
+			msg := provider.ErrHookPayload.Error()
+			if errors.Is(err, provider.ErrHookSession) {
+				msg = provider.ErrHookSession.Error()
+			}
+			http.Error(w, msg, 400)
+			return
+		}
+		l.log.Debug("hook payload", "provider", name, "body", string(body))
+		if ev.SessionID == "" {
+			l.log.Debug("hook without a session id", "provider", name, "event", ev.Name)
+			writeJSON(w, map[string]any{})
+			return
+		}
+		key := name + ":" + ev.SessionID
+		var sess core.Session
+		if ev.TranscriptPath != "" {
+			if !l.transcriptAllowed(p, ev.TranscriptPath) {
+				l.log.Warn("hook for transcript outside watched profiles", "provider", name, "path", ev.TranscriptPath)
+				writeJSON(w, map[string]any{})
+				return
+			}
+			sess = l.reg.RegisterFromHook(name, ev.SessionID, ev.TranscriptPath, ev.Cwd)
+			key = sess.Key
+		} else {
+			// The payload names no transcript: it can only update a session
+			// the scanner already knows.
+			sess, _ = l.reg.Get(key)
+		}
+		l.log.Info("hook", "provider", name, "event", ev.Name, "detail", ev.Detail, "tool_name", ev.Tool, "mode", ev.Mode, "session", ev.SessionID)
+		if ev.Mode != "" {
+			l.reg.SetPermissionMode(key, ev.Mode)
+		}
+		switch ev.Kind {
+		case provider.HookSessionStart:
+			l.reg.SetStatus(key, transcript.StatusIdle)
+			go l.reg.RefreshAccountsFor(context.Background(), name)
+		case provider.HookSessionEnd:
+			l.reg.SetStatus(key, transcript.StatusExited)
+		case provider.HookPrompt:
+			l.reg.SetStatus(key, transcript.StatusBusy)
+			l.reg.Attention().Reset(key)
+		case provider.HookStop:
+			// The turn is over now, whatever the last scan read, so the
+			// delayed done notice sees an idle session.
+			l.reg.SetStatus(key, transcript.StatusIdle)
+			text := ev.Message
+			if text == "" {
+				text = sess.Title
+			}
+			l.reg.Attention().Stop(key, text)
+		case provider.HookModelSwitch:
+			go l.reg.RefreshAccountsFor(context.Background(), name)
+		case provider.HookDenied:
+			l.reg.SetDenied(key, ev.Tool)
+		case provider.HookQuestionClosed:
+			l.reg.ClearQuestion(key, "")
+		case provider.HookWaitingPermission:
 			if cur, ok := l.reg.Get(key); ok && cur.Question != nil {
 				// The question dialog counts as a permission prompt to the CLI.
 				break
 			}
-			// The PermissionRequest hook already raised the notice.
+			// The permission request already raised the notice.
 			l.reg.SetStatus(key, transcript.StatusWaitingPermission)
-		case "idle_prompt", "agent_needs_input", "elicitation_dialog":
+		case provider.HookWaitingInput:
 			l.reg.SetStatus(key, transcript.StatusWaitingInput)
-			l.reg.Attention().Input(key, h.Message)
-		}
-	case "PermissionRequest":
-		if h.ToolName == askTool {
-			// The CLI asks permission before it opens the question dialog;
-			// the input carries the questions. No decision: let it open.
-			l.reg.SetQuestion(key, questionItems(h.ToolInput))
-			writeJSON(w, map[string]any{})
-			return
-		}
-		l.reg.Attention().Permission(key, h.ToolName)
-		if h.ToolName == exitPlanTool {
-			// The plan dialog offers three choices and shows the plan; a hook
-			// decision could only say yes or no. Let the terminal draw it and
-			// read it back for the phone.
+			l.reg.Attention().Input(key, ev.Message)
+		case provider.HookQuestion:
+			// No decision: let the dialog open.
+			l.reg.SetQuestion(key, questionItems(ev.ToolInput))
+		case provider.HookPlanRequest:
+			// Let the terminal draw the plan dialog and read it back for the
+			// phone.
+			l.reg.Attention().Permission(key, ev.Tool)
 			l.reg.SetStatus(key, transcript.StatusWaitingPermission)
 			l.reg.RecoverPermissionSoon(key)
-			writeJSON(w, map[string]any{})
-			return
+		case provider.HookPermissionRequest:
+			l.reg.Attention().Permission(key, ev.Tool)
+			timeout := time.Duration(l.cfg.Hooks.PermissionTimeoutS) * time.Second
+			if timeout <= 0 {
+				timeout = 60 * time.Second
+			}
+			if ans := l.reg.Permissions().Ask(r.Context(), key, ev.Tool, ev.ToolInput, ev.Cwd, timeout); ans != "" {
+				writeJSON(w, dec.EncodeDecision(ev, ans))
+				return
+			}
 		}
-		timeout := time.Duration(l.cfg.Hooks.PermissionTimeoutS) * time.Second
-		if timeout <= 0 {
-			timeout = 60 * time.Second
-		}
-		ans := l.reg.Permissions().Ask(r.Context(), key, h.ToolName, h.ToolInput, h.Cwd, timeout)
-		if ans == "" {
-			writeJSON(w, map[string]any{})
-			return
-		}
-		writeJSON(w, map[string]any{
-			"hookSpecificOutput": map[string]any{
-				"hookEventName": "PermissionRequest",
-				"decision":      map[string]any{"behavior": ans},
-			},
-		})
-		return
+		writeJSON(w, map[string]any{})
 	}
-	writeJSON(w, map[string]any{})
 }
-
-// askTool is the Claude Code tool whose dialog question.answer drives.
-const askTool = "AskUserQuestion"
-
-// exitPlanTool opens the plan approval dialog.
-const exitPlanTool = "ExitPlanMode"
 
 // questionItems decodes the AskUserQuestion tool input.
 func questionItems(input map[string]any) []core.QuestionItem {
@@ -305,12 +304,13 @@ func questionItems(input map[string]any) []core.QuestionItem {
 	return in.Questions
 }
 
-// transcriptAllowed checks the hook's transcript lives under a known
-// profile's projects directory. The file may not exist yet (SessionStart in
-// a new project directory), so symlinks are resolved on the deepest existing
-// ancestor and the rest of the path is appended.
-func (l *Local) transcriptAllowed(p string) bool {
-	real, err := resolveExisting(p)
+// transcriptAllowed checks the hook's transcript lives in the session store
+// of a profile the provider owns: one a known session runs under, a
+// configured extra, or the provider's default home. The file may not exist
+// yet (a session start in a new project directory), so symlinks are resolved
+// on the deepest existing ancestor and the rest of the path is appended.
+func (l *Local) transcriptAllowed(p provider.Provider, path string) bool {
+	real, err := resolveExisting(path)
 	if err != nil {
 		return false
 	}
@@ -320,28 +320,8 @@ func (l *Local) transcriptAllowed(p string) bool {
 			cands = append(cands, s.Profile)
 		}
 	}
-	// No sessions yet: accept the default profile and configured extras.
-	cands = append(cands, config.Expand("~/.claude"))
 	cands = append(cands, l.cfg.Profiles...)
-	if v := os.Getenv("CLAUDE_CONFIG_DIR"); v != "" {
-		cands = append(cands, v)
-	}
-	return underProjects(real, cands)
-}
-
-// underProjects reports whether real (a resolved path) is inside the
-// projects directory of one of the profile dirs.
-func underProjects(real string, profiles []string) bool {
-	for _, c := range profiles {
-		proj, err := filepath.EvalSymlinks(filepath.Join(c, "projects"))
-		if err != nil {
-			continue
-		}
-		if strings.HasPrefix(real, proj+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
+	return p.OwnsTranscript(cands, real)
 }
 
 // resolveExisting evaluates symlinks on the longest existing prefix of p and
@@ -369,44 +349,6 @@ func resolveExisting(p string) (string, error) {
 		rest = append(rest, base)
 		p = parent
 	}
-}
-
-func (l *Local) handleCodexNotify(w http.ResponseWriter, r *http.Request) {
-	var n struct {
-		Type                 string   `json:"type"`
-		TurnID               string   `json:"turn-id"`
-		ThreadID             string   `json:"thread-id"`
-		InputMessages        []string `json:"input-messages"`
-		LastAssistantMessage string   `json:"last-assistant-message"`
-		Cwd                  string   `json:"cwd"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&n); err != nil {
-		http.Error(w, "bad payload", 400)
-		return
-	}
-	if n.ThreadID == "" {
-		l.log.Debug("codex notify without thread id", "type", n.Type)
-		writeJSON(w, map[string]any{})
-		return
-	}
-	key := "codex:" + n.ThreadID
-	// Like Claude's Stop hook: the turn is over now, whatever the 3 s scan
-	// last read, so the delayed done sees an idle session.
-	l.reg.SetStatus(key, transcript.StatusIdle)
-	l.reg.Attention().Stop(key, firstLine(n.LastAssistantMessage, 140))
-	writeJSON(w, map[string]any{})
-}
-
-func firstLine(s string, max int) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	rs := []rune(s)
-	if len(rs) > max {
-		return string(rs[:max]) + "…"
-	}
-	return s
 }
 
 // Run serves the unix socket until ctx ends.

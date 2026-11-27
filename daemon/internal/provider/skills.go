@@ -1,4 +1,6 @@
-// Package provider holds types shared by the Claude and Codex integrations.
+// Package provider defines what an agent CLI integration provides (Provider
+// and its optional interfaces), the registry of integrations, and the helpers
+// they share.
 package provider
 
 import (

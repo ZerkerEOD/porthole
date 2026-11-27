@@ -15,7 +15,7 @@ import (
 type Session struct {
 	Key            string    `json:"key"`
 	ID             string    `json:"id"`
-	Provider       string    `json:"provider"` // claude|codex
+	Provider       string    `json:"provider"` // a provider name, e.g. claude
 	Title          string    `json:"title,omitempty"`
 	Cwd            string    `json:"cwd,omitempty"`
 	Repo           string    `json:"repo,omitempty"` // basename of cwd
@@ -147,16 +147,15 @@ type PermissionRequest struct {
 	Options     []string `json:"options,omitempty"`
 }
 
-// AccountsSnapshot is the current view from the optional account providers.
+// AccountsSnapshot is the current view of the signed-in accounts. Claude
+// and Codex keep the keys they had before providers were pluggable; any
+// other provider's account is under Providers, by provider name.
 type AccountsSnapshot struct {
-	FetchedAt time.Time `json:"fetched_at"`
-	Claude    any       `json:"claude,omitempty"` // cswap JSON as-is (schemaVersion 1)
-	Codex     *Codex    `json:"codex,omitempty"`
+	FetchedAt time.Time                   `json:"fetched_at"`
+	Claude    any                         `json:"claude,omitempty"` // cswap JSON as-is (schemaVersion 1)
+	Codex     *Codex                      `json:"codex,omitempty"`
+	Providers map[string]*ProviderAccount `json:"providers,omitempty"`
 }
 
 // Codex is the Codex account view assembled from auth.json and rollouts.
-type Codex struct {
-	Email      string                 `json:"email,omitempty"`
-	RateLimits *transcript.RateLimits `json:"rate_limits,omitempty"`
-	SeenAt     time.Time              `json:"seen_at,omitempty"`
-}
+type Codex = ProviderAccount

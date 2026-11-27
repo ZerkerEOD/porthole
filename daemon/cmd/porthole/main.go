@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -24,9 +23,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
-	"github.com/ZerkerEOD/porthole/daemon/internal/hooks"
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/codex"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/server"
 	"github.com/ZerkerEOD/porthole/daemon/internal/version"
 )
@@ -365,112 +362,6 @@ func binaryPath() string {
 	return p
 }
 
-func installHooksCmd() *cobra.Command {
-	var profile, codexHome string
-	var skipClaude, skipCodex bool
-	c := &cobra.Command{
-		Use:   "install-hooks",
-		Short: "Add Porthole hooks to Claude Code settings and Codex notify",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
-			if err != nil {
-				return err
-			}
-			bin := binaryPath()
-			if !skipClaude {
-				if profile == "" {
-					profile = claude.DefaultProfileDir()
-				}
-				ch, err := hooks.InstallClaude(profile, bin, cfg.Hooks.PermissionTimeoutS)
-				if err != nil {
-					return err
-				}
-				if ch {
-					fmt.Printf("claude: hooks installed in %s\n", filepath.Join(profile, "settings.json"))
-				} else {
-					fmt.Println("claude: hooks already installed")
-				}
-			}
-			if !skipCodex {
-				if codexHome == "" {
-					codexHome = codex.DefaultProfileDir()
-				}
-				ch, err := hooks.InstallCodex(codexHome, bin)
-				if err != nil {
-					fmt.Fprintln(os.Stderr, "codex:", err)
-				} else if ch {
-					fmt.Printf("codex: notify set in %s\n", filepath.Join(codexHome, "config.toml"))
-				} else {
-					fmt.Println("codex: notify already set")
-				}
-			}
-			fmt.Println("Hooks take effect for new sessions. Running sessions keep their old hook set.")
-			return nil
-		},
-	}
-	c.Flags().StringVar(&profile, "profile", "", "CLAUDE_CONFIG_DIR to install into (default ~/.claude)")
-	c.Flags().StringVar(&codexHome, "codex-home", "", "CODEX_HOME to install into (default ~/.codex)")
-	c.Flags().BoolVar(&skipClaude, "no-claude", false, "skip Claude Code")
-	c.Flags().BoolVar(&skipCodex, "no-codex", false, "skip Codex")
-	return c
-}
-
-func uninstallHooksCmd() *cobra.Command {
-	var profile string
-	c := &cobra.Command{
-		Use:   "uninstall-hooks",
-		Short: "Remove Porthole hooks from Claude Code settings",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if profile == "" {
-				profile = claude.DefaultProfileDir()
-			}
-			ch, err := hooks.UninstallClaude(profile)
-			if err != nil {
-				return err
-			}
-			if ch {
-				fmt.Println("claude: hooks removed")
-			} else {
-				fmt.Println("claude: nothing to remove")
-			}
-			fmt.Println("codex: remove the `notify = [...]` line from config.toml by hand if present")
-			return nil
-		},
-	}
-	c.Flags().StringVar(&profile, "profile", "", "CLAUDE_CONFIG_DIR (default ~/.claude)")
-	return c
-}
-
-// hookCmd is what Claude Code runs. It forwards stdin to the daemon and
-// prints the daemon's JSON (possibly a permission decision). It never fails
-// loudly: if the daemon is down it prints {} and exits 0 so the CLI proceeds.
-func hookCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:    "hook",
-		Hidden: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			in, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
-			if err != nil || len(in) == 0 {
-				fmt.Println("{}")
-				return nil
-			}
-			var raw json.RawMessage = in
-			var out json.RawMessage
-			cfg, _ := config.Load(flagConfig)
-			timeout := 30 * time.Second
-			if cfg != nil && strings.Contains(string(in), `"PermissionRequest"`) {
-				timeout = time.Duration(cfg.Hooks.PermissionTimeoutS+5) * time.Second
-			}
-			if err := server.NewLocalClient().Call(cmd.Context(), "POST", "/hook", raw, &out, timeout); err != nil {
-				fmt.Println("{}")
-				return nil
-			}
-			fmt.Println(string(out))
-			return nil
-		},
-	}
-}
-
 // codexNotifyCmd is what Codex runs: `porthole codex-notify '<json>'`.
 func codexNotifyCmd() *cobra.Command {
 	return &cobra.Command{
@@ -486,40 +377,6 @@ func codexNotifyCmd() *cobra.Command {
 			}
 			_ = server.NewLocalClient().Call(cmd.Context(), "POST", "/codex-notify", raw, nil, 5*time.Second)
 			return nil
-		},
-	}
-}
-
-// wrapCmd runs a CLI inside tmux in the current directory so the daemon can
-// control it, attaching the terminal to it.
-func wrapCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "wrap <claude|codex> [args...]",
-		Short: "Start claude or codex inside tmux here (controllable from the app)",
-		Args:  cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
-			if err != nil {
-				return err
-			}
-			prov := args[0]
-			if prov != "claude" && prov != "codex" {
-				return errors.New("first argument must be claude or codex")
-			}
-			cwd, _ := os.Getwd()
-			name := fmt.Sprintf("%s-%s-%d", cfg.Tmux.SessionPrefix, prov, os.Getpid())
-			tmuxBin, err := exec.LookPath(firstNonEmpty(cfg.Tmux.Binary, "tmux"))
-			if err != nil {
-				return errors.New("tmux is not installed")
-			}
-			targv := []string{"tmux", "new-session", "-s", name, "-c", cwd, "--", prov}
-			targv = append(targv, args[1:]...)
-			if os.Getenv("TMUX") != "" {
-				// Already inside tmux: open a new window instead of nesting.
-				targv = []string{"tmux", "new-window", "-c", cwd, "--", prov}
-				targv = append(targv, args[1:]...)
-			}
-			return syscall.Exec(tmuxBin, targv, os.Environ())
 		},
 	}
 }
@@ -558,20 +415,23 @@ func doctor(ctx context.Context) error {
 		return "NOT FOUND"
 	}
 	fmt.Println("tmux:", check("tmux"))
-	fmt.Println("claude:", check("claude"))
-	fmt.Println("codex:", check("codex"))
-	fmt.Println("cswap:", check("cswap"), "(optional)")
-	for _, p := range claude.Profiles(cfg.Profiles, nil) {
-		fmt.Println("claude profile:", p.Dir, "->", p.Projects)
-		b, _ := os.ReadFile(filepath.Join(p.Dir, "settings.json"))
-		if strings.Contains(string(b), "porthole hook") {
-			fmt.Println("  hooks: installed")
-		} else {
-			fmt.Println("  hooks: not installed (run `porthole install-hooks`)")
-		}
+	for _, p := range provider.All() {
+		fmt.Println(p.Name()+":", check(binaryOf(cfg, p)))
 	}
-	for _, p := range codex.Profiles(cfg.Profiles, nil) {
-		fmt.Println("codex profile:", p.Dir, "->", p.Sessions)
+	fmt.Println("cswap:", check("cswap"), "(optional)")
+	for _, p := range provider.All() {
+		hi, hasHooks := p.(provider.HookInstaller)
+		for _, prof := range p.Profiles(cfg.Profiles, nil) {
+			fmt.Println(p.Name()+" profile:", prof.Dir, "->", prof.Store)
+			if !hasHooks {
+				continue
+			}
+			if hi.HooksInstalled(prof.Dir) {
+				fmt.Println("  hooks: installed")
+			} else {
+				fmt.Println("  hooks: not installed (run `porthole install-hooks`)")
+			}
+		}
 	}
 	var st server.Status
 	if err := server.NewLocalClient().Call(ctx, "GET", "/status", nil, &st, 3*time.Second); err != nil {

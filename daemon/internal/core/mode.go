@@ -115,8 +115,8 @@ func (r *Registry) SetMode(ctx context.Context, key, target string) (string, err
 	if !ok || !s.Controllable {
 		return "", errors.New("session is not controllable")
 	}
-	if s.Provider != "claude" {
-		return "", errors.New("only Claude sessions have permission modes")
+	if !r.caps(s.Provider).ModeSwitch {
+		return "", errors.New("this session's mode cannot be changed while it runs")
 	}
 	if s.Question != nil || s.Status == transcript.StatusWaitingPermission || r.perm.HasPending(key) {
 		return "", errors.New("answer the open dialog first")

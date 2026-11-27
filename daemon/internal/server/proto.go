@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -121,6 +122,21 @@ type (
 		Permissions []core.PermissionRequest `json:"permissions"`
 		Runs        []core.Run               `json:"runs"`
 		Features    map[string]bool          `json:"features"`
+		// Providers lists the agent CLIs this daemon handles, in the order
+		// the app should offer them. Features also carries one key per
+		// provider, which is all that apps older than this list read.
+		Providers []ProviderInfo `json:"providers"`
+	}
+	// ProviderInfo tells the app how to present one agent CLI and what its
+	// sessions support.
+	ProviderInfo struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+		// Enabled is the configuration switch; Installed is whether the
+		// CLI's binary was found, so a session can be started.
+		Enabled   bool          `json:"enabled"`
+		Installed bool          `json:"installed"`
+		Caps      provider.Caps `json:"caps"`
 	}
 	EventsMsg struct {
 		Key    string             `json:"key"`

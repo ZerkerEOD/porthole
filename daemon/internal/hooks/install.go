@@ -190,3 +190,79 @@ func InstallCodex(profileDir, binary string) (changed bool, err error) {
 
 // ErrNotifyTaken means Codex already has a notify program configured.
 var ErrNotifyTaken = errors.New("codex notify already configured")
+
+// ClaudeInstalled reports whether <profile>/settings.json holds a Porthole
+// hook entry.
+func ClaudeInstalled(profileDir string) bool {
+	b, err := os.ReadFile(filepath.Join(profileDir, "settings.json"))
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		return false
+	}
+	for _, list := range doc.Hooks {
+		for _, entry := range list {
+			for _, h := range entry.Hooks {
+				if isOurs(h.Command) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// isCodexNotify recognises the notify line InstallCodex writes.
+func isCodexNotify(line string) bool {
+	t := strings.TrimSpace(line)
+	return strings.HasPrefix(t, "notify") && strings.Contains(t, "=") && strings.Contains(t, "codex-notify")
+}
+
+// CodexInstalled reports whether <profile>/config.toml routes notify to
+// Porthole.
+func CodexInstalled(profileDir string) bool {
+	b, err := os.ReadFile(filepath.Join(profileDir, "config.toml"))
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if isCodexNotify(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// UninstallCodex removes the notify line InstallCodex wrote from
+// <profile>/config.toml. A notify line that runs something else is kept.
+func UninstallCodex(profileDir string) (changed bool, err error) {
+	path := filepath.Join(profileDir, "config.toml")
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	lines := strings.Split(string(b), "\n")
+	keep := lines[:0:0]
+	for _, l := range lines {
+		if isCodexNotify(l) {
+			changed = true
+			continue
+		}
+		keep = append(keep, l)
+	}
+	if !changed {
+		return false, nil
+	}
+	return true, os.WriteFile(path, []byte(strings.Join(keep, "\n")), 0o600)
+}

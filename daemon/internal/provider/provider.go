@@ -1,0 +1,312 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
+)
+
+// Provider is one agent CLI the daemon can watch and drive. Everything the
+// registry, the hook endpoint and the command line need to know about a CLI
+// goes through this interface; nothing outside a provider's own package
+// names the CLI.
+//
+// A provider that offers more than the baseline also implements the optional
+// interfaces below (HookInstaller, HookDecoder, SessionExtras,
+// AccountReader, LegacyHookRoute), which callers find by type assertion.
+type Provider interface {
+	// Name is the stable id: the prefix of session keys ("<name>:<id>"), the
+	// configuration section and the key in hello.features.
+	Name() string
+	// Label is the name shown to people.
+	Label() string
+	// DefaultBinary is the command run when the configuration names none.
+	DefaultBinary() string
+	// DefaultProfileDir is the CLI's home directory for this user.
+	DefaultProfileDir() string
+	// Caps says what sessions of this provider support.
+	Caps() Caps
+
+	// Match reports whether a process is this CLI.
+	Match(p tmux.Process) bool
+	// Profiles unions the default home, homes named in the environment of
+	// running CLI processes and the extra directories, without duplicates.
+	Profiles(extra []string, procs map[int]tmux.Process) []Profile
+	// Live returns the sessions that are running now.
+	Live(ctx context.Context, env LiveEnv) []Live
+	// List returns the transcripts under a profile, newest first, skipping
+	// files smaller than minSize. Only Path, SessionID, Size and UpdatedAt
+	// need to be set.
+	List(p Profile, minSize int64) ([]Info, error)
+	// Summarize reads what a session card shows from one transcript.
+	Summarize(path string) (*Info, error)
+	// NewParser returns a parser for one transcript of this provider.
+	NewParser() transcript.Parser
+
+	// SpawnArgv builds the command line that starts or resumes a session.
+	// It must refuse any request value that could be read as another flag.
+	SpawnArgv(binary string, req SpawnRequest) ([]string, error)
+	// Skills lists the slash commands available under a profile and, when
+	// repo is not empty, in that repository.
+	Skills(profileDir, repo string) []Skill
+	// OwnsTranscript reports whether path (symlinks already resolved) lies
+	// inside the session store of one of profileDirs or of the default home.
+	OwnsTranscript(profileDirs []string, path string) bool
+}
+
+// Caps describes what sessions of a provider support. The exported JSON
+// fields are sent to the app in hello.providers.
+type Caps struct {
+	// Hooks: the CLI reports lifecycle events to the daemon.
+	Hooks bool `json:"hooks,omitempty"`
+	// Approvals: a permission request can be answered from the app.
+	Approvals bool `json:"approvals,omitempty"`
+	// Questions: a question dialog can be answered from the app.
+	Questions bool `json:"questions,omitempty"`
+	// Modes lists the permission modes a session can be started in.
+	Modes []string `json:"modes,omitempty"`
+	// ModeSwitch: the mode of a running session can be changed.
+	ModeSwitch bool `json:"mode_switch,omitempty"`
+	// Queue: messages typed during a turn are queued and shown.
+	Queue bool `json:"queue,omitempty"`
+	// Bang: "!command" runs a shell command in the session.
+	Bang bool `json:"bang,omitempty"`
+	// Subagents: sessions have subagent transcripts.
+	Subagents bool `json:"subagents,omitempty"`
+	// Images: transcripts carry images.
+	Images bool `json:"images,omitempty"`
+
+	// PromptHook: a hook reports each submitted prompt. Without one, the
+	// transcript turning busy is what starts a new wait for notices.
+	PromptHook bool `json:"-"`
+	// TranscriptStatus: busy and idle are read from transcript events.
+	TranscriptStatus bool `json:"-"`
+	// RateLimits: transcript usage events carry the account's rate limits.
+	RateLimits bool `json:"-"`
+	// Screen: the daemon reads this CLI's terminal screen for dialogs, the
+	// mode bar and the message queue.
+	Screen bool `json:"-"`
+}
+
+// HasModes reports whether sessions have permission modes at all.
+func (c Caps) HasModes() bool { return len(c.Modes) > 0 }
+
+// Profile is one home directory of a CLI.
+type Profile struct {
+	Dir   string // as configured or seen in a process environment
+	Store string // real path of the directory that holds its sessions
+}
+
+// Info is what a session card shows, read from a transcript.
+type Info struct {
+	SessionID  string
+	Path       string
+	Cwd        string
+	GitBranch  string
+	Title      string
+	LastPrompt string
+	Model      string
+	StartedAt  time.Time
+	UpdatedAt  time.Time
+	Size       int64
+	// Sidechain marks a transcript that belongs to a subagent, not a session.
+	Sidechain bool
+}
+
+// Proc is a running process of the CLI.
+type Proc struct {
+	PID int
+	// PaneCwd is the working directory of the tmux pane it runs in, if any.
+	PaneCwd string
+}
+
+// LiveEnv is what Live works from.
+type LiveEnv struct {
+	Binary   string
+	Profiles []Profile
+	Procs    []Proc
+	// Debug logs a message that is only useful when investigating.
+	Debug func(msg string, args ...any)
+}
+
+// Live is one running session.
+type Live struct {
+	SessionID  string
+	Cwd        string
+	ProfileDir string
+	Path       string // transcript; may not exist yet
+	PID        int
+	Kind       string // interactive|background
+	Title      string
+	Status     string // a transcript.Status* value
+	StartedAt  time.Time
+}
+
+// SpawnRequest is what the app may ask for when starting a session.
+type SpawnRequest struct {
+	Resume         string // session id to resume
+	Prompt         string
+	PermissionMode string
+	Model          string
+}
+
+// SafeArg reports whether s can be passed as the value of a flag: short,
+// not starting with a dash (which a CLI would read as another flag), and
+// made of characters that mean nothing to a shell.
+func SafeArg(s string) bool {
+	if s == "" || len(s) > 64 || s[0] == '-' {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == ':' || c == '[' || c == ']') {
+			return false
+		}
+	}
+	return true
+}
+
+// HookOptions tune what InstallHooks writes.
+type HookOptions struct {
+	// PermissionTimeoutS is how long the daemon may hold a permission
+	// request; the CLI's own hook timeout is set a little above it.
+	PermissionTimeoutS int
+}
+
+// HookInstaller is implemented by providers whose CLI can be configured to
+// report events to the daemon.
+type HookInstaller interface {
+	// InstallHooks adds the daemon's entries to the CLI's configuration under
+	// profileDir, keeping everything else in it. file is what was written.
+	InstallHooks(profileDir, binary string, opt HookOptions) (changed bool, file string, err error)
+	// UninstallHooks removes only the entries InstallHooks wrote.
+	UninstallHooks(profileDir string) (changed bool, err error)
+	// HooksInstalled reports whether the entries are present.
+	HooksInstalled(profileDir string) bool
+}
+
+// ErrHookConflict is wrapped by InstallHooks when the CLI's configuration
+// already uses the one slot the daemon needs; the user has to merge by hand.
+var ErrHookConflict = errors.New("hook slot already in use")
+
+// Hook event kinds, the provider-neutral meaning of a hook payload.
+const (
+	HookSessionStart      = "session_start"      // a session started or resumed
+	HookSessionEnd        = "session_end"        // the CLI exited
+	HookPrompt            = "prompt"             // the user submitted a prompt
+	HookStop              = "stop"               // the turn ended
+	HookWaitingPermission = "waiting_permission" // a permission dialog is on screen
+	HookWaitingInput      = "waiting_input"      // the CLI waits for the user
+	HookPermissionRequest = "permission_request" // a decision is requested; the reply may carry it
+	HookQuestion          = "question"           // a question dialog is about to open; ToolInput holds it
+	HookQuestionClosed    = "question_closed"    // the question dialog was answered
+	HookPlanRequest       = "plan_request"       // a plan awaits approval in the terminal
+	HookDenied            = "denied"             // the CLI refused a tool call on its own
+	HookModelSwitch       = "model_switch"       // the model or account changed
+)
+
+// HookEvent is a hook payload reduced to what the daemon acts on.
+type HookEvent struct {
+	Kind string // one of the Hook* kinds; "" for an event the daemon ignores
+	Name string // the CLI's own name for the event, for the log
+	// Detail refines Name (a notification type, for example), for the log.
+	Detail string
+
+	SessionID string
+	// TranscriptPath, when set, registers a session the scanner has not
+	// seen yet. It is checked against the provider's session stores first.
+	TranscriptPath string
+	Cwd            string
+	// Mode is the session's permission mode, when the payload carries it.
+	Mode      string
+	Tool      string
+	ToolInput map[string]any
+	// Message is the notice text: what the CLI is waiting for, or the end
+	// of the reply on HookStop.
+	Message string
+}
+
+// Errors DecodeHook returns for a payload the endpoint answers with 400.
+var (
+	ErrHookPayload = errors.New("bad hook payload")
+	ErrHookSession = errors.New("missing session")
+)
+
+// HookDecoder is implemented by providers whose CLI posts events to the
+// daemon.
+type HookDecoder interface {
+	// DecodeHook reduces a payload to a HookEvent. An event without a
+	// SessionID is acknowledged and ignored.
+	DecodeHook(body []byte) (HookEvent, error)
+	// EncodeDecision renders the answer ("allow" or "deny") to a
+	// HookPermissionRequest in the form the CLI expects.
+	EncodeDecision(ev HookEvent, behavior string) any
+}
+
+// LegacyHookRoute is implemented by providers whose installed hooks post to
+// a path older than /hook/<name>; the endpoint keeps serving it.
+type LegacyHookRoute interface {
+	LegacyHookRoute() string
+}
+
+// SessionExtras is implemented by providers whose transcripts record
+// subagents, background tasks and token usage.
+type SessionExtras interface {
+	// ListAgents returns the subagent runs of a session, oldest first.
+	ListAgents(transcriptPath string) ([]transcript.AgentInfo, error)
+	// PendingTasks returns the launch times of the background tasks that
+	// have not reported completion.
+	PendingTasks(transcriptPath string) ([]time.Time, error)
+	// TranscriptUsage sums the session's own token usage.
+	TranscriptUsage(transcriptPath string) (transcript.Usage, error)
+}
+
+// AccountReader is implemented by providers that can name the signed-in
+// account from files under the profile, without touching credentials.
+type AccountReader interface {
+	AccountEmail(profileDir string) string
+}
+
+// ---- registry ----
+
+var (
+	regMu  sync.RWMutex
+	regAll []Provider
+)
+
+// Register adds a provider. Order is kept: when two providers match the same
+// process, the one registered first wins. Registering a name twice replaces
+// the earlier entry in place.
+func Register(p Provider) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	for i, old := range regAll {
+		if old.Name() == p.Name() {
+			regAll[i] = p
+			return
+		}
+	}
+	regAll = append(regAll, p)
+}
+
+// All returns the registered providers in registration order.
+func All() []Provider {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	return append([]Provider(nil), regAll...)
+}
+
+// Get returns the provider registered under name.
+func Get(name string) (Provider, bool) {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	for _, p := range regAll {
+		if p.Name() == name {
+			return p, true
+		}
+	}
+	return nil, false
+}

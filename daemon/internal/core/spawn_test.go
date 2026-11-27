@@ -170,6 +170,10 @@ func TestSpawnRefusals(t *testing.T) {
 		{"claude resume with a space", SpawnRequest{Provider: "claude", Resume: "abc def"}, nil},
 		{"claude resume with a shell character", SpawnRequest{Provider: "claude", Resume: "abc;id"}, nil},
 		{"claude mode with a flag", SpawnRequest{Provider: "claude", PermissionMode: "plan --dangerously-skip-permissions"}, nil},
+		// A value that starts with a dash would be read as another flag.
+		{"claude resume that is a flag", SpawnRequest{Provider: "claude", Resume: "--dangerously-skip-permissions"}, nil},
+		{"claude model that is a flag", SpawnRequest{Provider: "claude", Model: "-p"}, nil},
+		{"codex resume that is a flag", SpawnRequest{Provider: "codex", Resume: "--yolo"}, nil},
 		{"claude model too long", SpawnRequest{Provider: "claude", Model: strings.Repeat("m", 65)}, nil},
 		{"codex resume with a slash", SpawnRequest{Provider: "codex", Resume: "../x"}, nil},
 		{"codex model with a quote", SpawnRequest{Provider: "codex", Model: "gpt'5"}, nil},

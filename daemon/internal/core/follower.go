@@ -4,8 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/codex"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -23,18 +21,13 @@ type follower struct {
 	events  []transcript.Event
 	nextSeq int64
 	lastUse time.Time
-	// status derived from the transcript (Codex) when no better source exists.
+	// status derived from the transcript, for providers that report busy and
+	// idle only there.
 	status string
 	model  string
 }
 
-func newFollower(key, provider, path string) *follower {
-	var p transcript.Parser
-	if provider == "codex" {
-		p = codex.NewParser()
-	} else {
-		p = claude.NewParser()
-	}
+func newFollower(key string, p transcript.Parser, path string) *follower {
 	return &follower{key: key, path: path, parser: p, tailer: &transcript.Tailer{Path: path}, lastUse: time.Now(), status: transcript.StatusUnknown}
 }
 

@@ -2,14 +2,16 @@ package core
 
 import (
 	"errors"
+	"strings"
 	"time"
 
-	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
-// claudeExtras refreshes a Claude session's subagent list and token usage
-// from its transcript. Both reads are cached by file size and mtime, so an
+// sessionExtras refreshes a session's subagent list, pending background
+// tasks and token usage from its transcript, for providers that record them
+// (provider.SessionExtras); for any other provider it does nothing. Both reads are cached by file size and mtime, so an
 // unchanged session costs a few stat calls. On a read error the values from
 // prev are kept.
 //
@@ -18,11 +20,12 @@ import (
 // is running and its meta.json is of the kind that records completion (so
 // a long tool call inside the subagent does not make it look stopped). No
 // subagent runs once the parent has exited.
-func (r *Registry) claudeExtras(s *Session, prev *Session) {
-	if s.TranscriptPath == "" {
+func (r *Registry) sessionExtras(s *Session, prev *Session) {
+	x, ok := r.extras(s.Provider)
+	if !ok || s.TranscriptPath == "" {
 		return
 	}
-	if agents, err := claude.ListAgents(s.TranscriptPath); err == nil {
+	if agents, err := x.ListAgents(s.TranscriptPath); err == nil {
 		for i := range agents {
 			a := &agents[i]
 			if !s.Running {
@@ -38,10 +41,10 @@ func (r *Registry) claudeExtras(s *Session, prev *Session) {
 	}
 	s.PendingTasks = 0
 	if s.Running {
-		if tasks, err := claude.PendingTasks(s.TranscriptPath); err == nil {
+		if tasks, err := x.PendingTasks(s.TranscriptPath); err == nil {
 			cutoff := time.Now().Add(-pendingTaskMaxAge)
-			for _, t := range tasks {
-				if t.LaunchedAt.IsZero() || t.LaunchedAt.After(cutoff) {
+			for _, launched := range tasks {
+				if launched.IsZero() || launched.After(cutoff) {
 					s.PendingTasks++
 				}
 			}
@@ -49,7 +52,7 @@ func (r *Registry) claudeExtras(s *Session, prev *Session) {
 			s.PendingTasks = prev.PendingTasks
 		}
 	}
-	if u, err := claude.TranscriptUsage(s.TranscriptPath); err == nil {
+	if u, err := x.TranscriptUsage(s.TranscriptPath); err == nil {
 		if u != (transcript.Usage{}) {
 			s.Usage = &u
 		} else {
@@ -58,6 +61,17 @@ func (r *Registry) claudeExtras(s *Session, prev *Session) {
 	} else if prev != nil {
 		s.Usage = prev.Usage
 	}
+}
+
+// extras returns the subagent, task and usage reader of a provider, if its
+// transcripts record those.
+func (r *Registry) extras(name string) (provider.SessionExtras, bool) {
+	p, ok := r.Provider(name)
+	if !ok {
+		return nil, false
+	}
+	x, ok := p.(provider.SessionExtras)
+	return x, ok
 }
 
 // pendingTaskMaxAge bounds how long a background task without a completion
@@ -154,7 +168,8 @@ func (r *Registry) agentPath(key, agentID string) (string, error) {
 	if !ok {
 		return "", errors.New("unknown session")
 	}
-	if s.Provider != "claude" || s.TranscriptPath == "" {
+	x, ok := r.extras(s.Provider)
+	if !ok || s.TranscriptPath == "" {
 		return "", errors.New("session has no subagents")
 	}
 	if !validAgentID(agentID) {
@@ -166,7 +181,7 @@ func (r *Registry) agentPath(key, agentID string) (string, error) {
 		}
 	}
 	// The list on the card may predate the agent: look again.
-	agents, err := claude.ListAgents(s.TranscriptPath)
+	agents, err := x.ListAgents(s.TranscriptPath)
 	if err != nil {
 		return "", err
 	}
@@ -184,11 +199,17 @@ func (r *Registry) agentFollower(key, agentID string, subscribe bool) (*follower
 	if err != nil {
 		return nil, err
 	}
+	// A subagent's transcript is in its session's format.
+	prov, _, _ := strings.Cut(key, ":")
+	p, ok := r.Provider(prov)
+	if !ok {
+		return nil, errors.New("unknown provider " + prov)
+	}
 	k := AgentKey(key, agentID)
 	r.mu.Lock()
 	f := r.followers[k]
 	if f == nil {
-		f = newFollower(k, "claude", path)
+		f = newFollower(k, p.NewParser(), path)
 		r.followers[k] = f
 	}
 	if subscribe {

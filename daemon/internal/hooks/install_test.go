@@ -82,3 +82,74 @@ func TestShellQuote(t *testing.T) {
 		t.Fatal("isOurs")
 	}
 }
+
+func TestClaudeInstalled(t *testing.T) {
+	dir := t.TempDir()
+	if ClaudeInstalled(dir) {
+		t.Fatal("installed with no settings.json")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"other-tool hook"}]}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ClaudeInstalled(dir) {
+		t.Fatal("another tool's hook counted as ours")
+	}
+	// A binary path that needs quoting is still recognised.
+	if _, err := InstallClaude(dir, "/opt/my tools/porthole", 60); err != nil {
+		t.Fatal(err)
+	}
+	if !ClaudeInstalled(dir) {
+		t.Fatal("not installed after InstallClaude")
+	}
+	if _, err := UninstallClaude(dir); err != nil {
+		t.Fatal(err)
+	}
+	if ClaudeInstalled(dir) {
+		t.Fatal("still installed after UninstallClaude")
+	}
+}
+
+func TestUninstallCodex(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if ch, err := UninstallCodex(dir); err != nil || ch {
+		t.Fatalf("no config.toml: changed=%v err=%v", ch, err)
+	}
+	const before = "model = \"gpt-5\"\n\n[tui]\nnotifications = true\n"
+	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if CodexInstalled(dir) {
+		t.Fatal("installed before InstallCodex")
+	}
+	if ch, err := InstallCodex(dir, "/usr/local/bin/porthole"); err != nil || !ch {
+		t.Fatalf("install: changed=%v err=%v", ch, err)
+	}
+	if !CodexInstalled(dir) {
+		t.Fatal("not installed after InstallCodex")
+	}
+	if ch, err := UninstallCodex(dir); err != nil || !ch {
+		t.Fatalf("uninstall: changed=%v err=%v", ch, err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != before {
+		t.Fatalf("config.toml after install+uninstall:\n%q\nwant\n%q", b, before)
+	}
+	if ch, err := UninstallCodex(dir); err != nil || ch {
+		t.Fatalf("second uninstall: changed=%v err=%v", ch, err)
+	}
+
+	// Someone else's notify program is left alone.
+	const theirs = "notify = [\"terminal-notifier\", \"-message\"]\nmodel = \"gpt-5\"\n"
+	if err := os.WriteFile(path, []byte(theirs), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if CodexInstalled(dir) {
+		t.Fatal("another notify program counted as ours")
+	}
+	if ch, err := UninstallCodex(dir); err != nil || ch {
+		t.Fatalf("foreign notify: changed=%v err=%v", ch, err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != theirs {
+		t.Fatalf("foreign notify line was changed: %q", b)
+	}
+}

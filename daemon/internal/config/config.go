@@ -51,6 +51,18 @@ type ProviderConfig struct {
 // On reports whether the provider is enabled (default true).
 func (p ProviderConfig) On() bool { return p.Enabled == nil || *p.Enabled }
 
+// Provider returns the configuration section of the provider called name.
+// A provider without a section is enabled and runs its default binary.
+func (c *Config) Provider(name string) ProviderConfig {
+	switch name {
+	case "claude":
+		return c.Claude
+	case "codex":
+		return c.Codex
+	}
+	return ProviderConfig{}
+}
+
 // TmuxConfig controls how spawned sessions are named.
 type TmuxConfig struct {
 	Binary        string `toml:"binary"`
