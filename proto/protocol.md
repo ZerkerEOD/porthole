@@ -27,7 +27,7 @@ that source out for a minute.
 
 | type | payload |
 |---|---|
-| `hello` | `{name, version, protocol, device, hosts?:[string], sessions:[Session], accounts, permissions:[PermissionRequest], runs:[Run], features:{claude,codex,push,tmux}}` sent once after connect. `hosts` is optional: the daemon's current advertised addresses, VPN first, in the same form as the pairing payload, so the app can refresh the addresses it stored at pairing |
+| `hello` | `{name, version, protocol, device, hosts?:[string], sessions:[Session], accounts, permissions:[PermissionRequest], runs:[Run], features:{<provider id>…,push,tmux}, providers:[Provider]}` sent once after connect. `features` has one boolean per provider (`claude`, `codex`, …): whether it is enabled. `providers` lists the same agents in the order to offer them, with what their sessions support; a daemon from before this list existed sends no `providers`, and the app then assumes Claude and Codex. `hosts` is optional: the daemon's current advertised addresses, VPN first, in the same form as the pairing payload, so the app can refresh the addresses it stored at pairing |
 | `session.upsert` | `Session` |
 | `session.replaced` | `{old, new}` when a spawn placeholder (`<provider>:pending:<pane>`) becomes a real session: sent after the real session's `session.upsert` and before the placeholder's `session.removed` |
 | `session.removed` | `{key}` |
@@ -74,7 +74,7 @@ that source out for a minute.
 
 ## Types
 
-**Session** `{key, id, provider: claude|codex, title, cwd, repo, branch, profile, status, running, controllable, pane_id?, tmux_session?, pid?, kind?, model?, account?, last_prompt?, started_at, updated_at, size?, spawned?, pending?, question?, permission_mode?, queued?:[string], last_denied?, agents?:[AgentInfo], agents_total?, usage?:Usage}`
+**Session** `{key, id, provider: <provider id>, title, cwd, repo, branch, profile, status, running, controllable, pane_id?, tmux_session?, pid?, kind?, model?, account?, last_prompt?, started_at, updated_at, size?, spawned?, pending?, question?, permission_mode?, queued?:[string], last_denied?, agents?:[AgentInfo], agents_total?, usage?:Usage}`
 
 `permission_mode` is the Claude Code mode (`default acceptEdits plan auto dontAsk bypassPermissions`) from the last hook or the status bar. `last_denied` `{tool, at}` is the last action auto mode refused. `queued` lists the messages the CLI holds until the current turn ends, in send order; it is read from the screen, only for controllable Claude sessions, and empties when the turn ends and the CLI submits them. `agents` lists the session's subagents (every running one and the 40 most recent finished; `agents_total` counts all), `usage` the session's own token totals without them. A session whose transcript is idle but has running subagents or pending background tasks reports `busy`.
 
@@ -104,7 +104,9 @@ Event types include `user`, `assistant.text`, `assistant.thinking`, `tool.use`, 
 
 **PermissionRequest** `{id, session_key, tool_name, tool_input, cwd, created_at, expires_at}`
 
-**AccountsSnapshot** `{fetched_at, claude?: {fetched_at, raw: <cswap list --json document>, active_email, schema_version}, codex?: {email, rate_limits:{plan, primary:{used_percent, window_minutes, resets_at}, secondary:{...}}, seen_at}}`
+**AccountsSnapshot** `{fetched_at, claude?: {fetched_at, raw: <cswap list --json document>, active_email, schema_version}, codex?: {email, rate_limits:{plan, primary:{used_percent, window_minutes, resets_at}, secondary:{...}}, seen_at}, providers?: {<provider id>: {email?, rate_limits?, seen_at?}}}`. `claude` and `codex` keep their own keys; the account of any other provider is under `providers`.
+
+**Provider** `{id, label, enabled, installed, caps: {hooks?, approvals?, questions?, modes?:[string], mode_switch?, queue?, bang?, subagents?, images?}}`. `id` is the value of `Session.provider` and the prefix of session keys. `enabled` is the daemon's configuration switch and `installed` whether the CLI's binary was found, so a session can be started. `caps` says what the app may offer for a session of this provider: `approvals` and `questions` (answer permission requests and question dialogs), `modes` (the permission modes `session.spawn` accepts) and `mode_switch` (`session.mode` works on a running session), `queue` (`Session.queued`), `bang` (`!command` input), `subagents` (`Session.agents`, `agent.subscribe`), `images` (events carry images), `hooks` (the CLI reports status changes as they happen). A missing capability is false. An app that meets a `Session.provider` it has no entry for shows the id as the label and offers only what every session has: the transcript, text input and the terminal.
 
 **Repo** `{name, path, workspace?, source: workspace|repo|recent, branch?, last_used?, last_provider?}` · **Skill** `{name, description, source: user|project|plugin|builtin, provider, path?}`
 
