@@ -1,9 +1,10 @@
 # Sessions
 
-A session is one conversation with an agent CLI: Claude Code, Codex or
-Antigravity CLI. The daemon finds sessions by reading the transcript files
-the CLIs write (`~/.claude/projects`, `~/.codex/sessions` and
-`~/.gemini/antigravity-cli/brain`, plus any `profiles` you configure). Every
+A session is one conversation with an agent CLI: Claude Code, Codex,
+Antigravity CLI or GitHub Copilot CLI. The daemon finds sessions by reading
+the transcript files the CLIs write (`~/.claude/projects`,
+`~/.codex/sessions`, `~/.gemini/antigravity-cli/brain` and
+`~/.copilot/session-state`, plus any `profiles` you configure). Every
 session the CLIs record appears in the app, whether or not Porthole started
 it.
 
@@ -14,14 +15,14 @@ the app, typing into a session that runs in tmux, the terminal view, its
 slash commands, and a notification when a turn ends. The rest depends on
 what the CLI reports:
 
-| | Claude Code | Codex | Antigravity CLI |
-|---|---|---|---|
-| Working and ready status | hooks | the transcript, once you have opened the session | hooks and the terminal screen |
-| Permission prompts on the phone | yes | in the terminal view | yes, for sessions in tmux |
-| Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux |
-| Permission mode | chosen at start, changed while running | none | chosen at start, changed while running |
-| Queued messages, **Run with !**, subagents, images | yes | no | no |
-| Account and usage | with claude-swap | rate limits | no |
+| | Claude Code | Codex | Antigravity CLI | Copilot CLI |
+|---|---|---|---|---|
+| Working and ready status | hooks | the transcript, once you have opened the session | hooks and the terminal screen | hooks and the terminal screen |
+| Permission prompts on the phone | yes | in the terminal view | yes, for sessions in tmux | yes |
+| Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux | in the terminal view |
+| Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
+| Queued messages, **Run with !**, subagents, images | yes | no | no | no |
+| Account and usage | with claude-swap | rate limits | no | no |
 
 The sections below that describe prompts, modes, queued messages, commands,
 images and subagents are about Claude Code unless they say otherwise.
@@ -37,7 +38,7 @@ controllable session:
 
     ```sh
     cd ~/code/my-project
-    porthole wrap claude            # or: porthole wrap codex, porthole wrap antigravity
+    porthole wrap claude            # or: codex, antigravity, copilot
     porthole wrap claude --resume   # extra arguments go to the CLI
     ```
 
@@ -112,6 +113,20 @@ or ended on a declined command, because Antigravity runs no hook then. A
 session outside tmux has no screen to read: it can show as working after you
 cancel a turn at the keyboard, until its next turn ends.
 
+For Copilot CLI it writes one file of its own, `~/.copilot/hooks/porthole.json`,
+for `sessionStart`, `userPromptSubmitted`, `agentStop`, `sessionEnd`,
+`notification` and `permissionRequest`. A permission request is handled the
+same way as Claude Code's: held for the phone while one is watching, or for a
+push when you opened the session from a phone, and answered with **Allow** or
+**Deny**. When nobody answers in time the hook gives no answer and Copilot
+draws its own prompt in the terminal, which the daemon then reads and shows
+with the terminal's choices; **Deny** there presses Esc, which stops the
+turn. The same goes for the "Do you trust the files in this folder?" check
+when a session starts in a folder Copilot has not seen. Copilot runs no hook
+when you interrupt a turn, so for a session in tmux the daemon takes that
+from the screen as well. Porthole installs no `preToolUse` hook: Copilot
+treats a failing one as a refusal of the tool call.
+
 An Antigravity conversation does not exist until its first message. A session
 started from the app without a prompt therefore shows as "New Antigravity
 session", ready for that message, and becomes the conversation once you send
@@ -169,6 +184,12 @@ another mode. For a session in tmux the chip shows the mode the terminal's
 status bar names, and tapping it changes the mode the same way as for Claude
 Code. Auto exists only on some accounts. Plan mode has no approval step: the
 agent writes its plan to a file and says so in the chat.
+
+A Copilot CLI session is **Interactive** (ask before each command or edit),
+**Plan** or **Autopilot**. One started from the app without a choice is
+Interactive, whatever `defaultMode` your Copilot settings name. In Autopilot,
+Copilot refuses anything that would need your approval and keeps going, so no
+prompt reaches the phone.
 
 In auto mode, actions the classifier blocks never open a prompt; the session
 header notes the last one ("Auto mode blocked Bash, 2m ago") and the terminal

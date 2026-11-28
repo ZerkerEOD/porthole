@@ -25,7 +25,7 @@ port = 7433
 workspaces = ["~/Programming"]   # parent dirs scanned two levels deep for git repos
 repos = []                  # single repos to offer; `porthole add` writes them to repos.toml instead
                             # (directories you have already run an agent in appear automatically)
-profiles = []               # extra agent home dirs to watch (CLAUDE_CONFIG_DIR, CODEX_HOME)
+profiles = []               # extra agent home dirs to watch (CLAUDE_CONFIG_DIR, CODEX_HOME, COPILOT_HOME)
 
 [claude]
 enabled = true
@@ -38,6 +38,10 @@ binary = "codex"
 [antigravity]
 enabled = true
 binary = "agy"
+
+[copilot]
+enabled = true
+binary = "copilot"
 
 [tmux]
 binary = "tmux"
@@ -69,12 +73,12 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | `repos` | none | Individual repositories offered in **New session** without scanning. `porthole add` records them in `repos.toml`; this key is for listing them by hand. |
 | `profiles` | none | Extra `CLAUDE_CONFIG_DIR` or `CODEX_HOME` directories to watch for transcripts, on top of `~/.claude`, `~/.codex` and anything a running process is using. |
 
-### `[claude]`, `[codex]` and `[antigravity]`
+### `[claude]`, `[codex]`, `[antigravity]` and `[copilot]`
 
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Turn the integration off. |
-| `binary` | `claude` / `codex` / `agy` | Name or path of the CLI used to start new sessions. |
+| `binary` | `claude` / `codex` / `agy` / `copilot` | Name or path of the CLI used to start new sessions. |
 
 ### `[tmux]`
 

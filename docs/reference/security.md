@@ -133,7 +133,10 @@ registers for the session, prompt, stop, notification and permission events,
 and through the Codex `notify` program `porthole codex-notify`, which only
 reports completed turns. Antigravity CLI calls `porthole hook` at the start
 of a conversation, at each prompt and at the end of a turn; none of those can
-approve anything. The daemon acts on a hook only when the transcript it
+approve anything. Copilot CLI's `permissionRequest` hook can: the daemon
+answers it only with a decision from a paired phone, and with nothing at all
+when no phone answered, which leaves the decision to Copilot's own prompt.
+The daemon acts on a hook only when the transcript it
 names, after symlink resolution, lies in the session folder of a watched
 profile of that agent; otherwise it logs a warning and returns no decision.
 

@@ -1,8 +1,9 @@
 # Porthole
 
-Follow and control Claude Code, Codex and Antigravity CLI sessions from a phone. A daemon on
-the machine where the agents run reads their transcript files and drives their
-tmux sessions; the app connects to it over your LAN or VPN.
+Follow and control Claude Code, Codex, Antigravity CLI and GitHub Copilot CLI
+sessions from a phone. A daemon on the machine where the agents run reads
+their transcript files and drives their tmux sessions; the app connects to it
+over your LAN or VPN.
 
 Documentation: <https://zerkersec.io/porthole/docs/>
 

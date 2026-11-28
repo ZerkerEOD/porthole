@@ -5,7 +5,7 @@ user. It needs:
 
 - Linux, macOS, or [Windows through WSL2](windows.md).
 - `tmux`, for sessions you want to control from the phone.
-- At least one agent CLI on your `PATH`: `claude`, `codex` or `agy` (Antigravity CLI).
+- At least one agent CLI on your `PATH`: `claude`, `codex`, `agy` (Antigravity CLI) or `copilot`.
 - A private address the phone can reach: the same Wi-Fi, or a VPN such as
   WireGuard, Tailscale or NetBird. The daemon never listens on a public address.
 

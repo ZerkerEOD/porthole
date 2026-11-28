@@ -42,7 +42,7 @@ porthole doctor
 ```
 
 Prints the config file in use, the workspaces, where `tmux`, each agent CLI
-(`claude`, `codex`, `agy`) and `cswap` were found, each agent profile the
+(`claude`, `codex`, `agy`, `copilot`) and `cswap` were found, each agent profile the
 daemon will watch and whether the hooks are installed in it, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
 vpn) of each. Checks for an active host firewall (ufw, firewalld, nftables,
@@ -56,9 +56,10 @@ porthole install-hooks [--<agent>-home <dir>] [--no-<agent>]
 ```
 
 Adds the Porthole hooks to Claude Code's `settings.json`, sets Codex's
-`notify` handler, and adds a `porthole` entry to Antigravity's
-`config/hooks.json`. `<agent>` is `claude`, `codex` or `antigravity`. Running
-it again changes nothing. Hooks take effect for new sessions; running
+`notify` handler, adds a `porthole` entry to Antigravity's
+`config/hooks.json`, and writes `hooks/porthole.json` for Copilot CLI.
+`<agent>` is `claude`, `codex`, `antigravity` or `copilot`. Running it again
+changes nothing. Hooks take effect for new sessions; running
 sessions keep their old hook set.
 
 | Flag | Meaning |
@@ -66,9 +67,11 @@ sessions keep their old hook set.
 | `--claude-home <dir>` | `CLAUDE_CONFIG_DIR` to install into (default `~/.claude`). `--profile` is the older name of this flag. |
 | `--codex-home <dir>` | `CODEX_HOME` to install into (default `~/.codex`) |
 | `--antigravity-home <dir>` | Antigravity home to install into (default `~/.gemini`) |
+| `--copilot-home <dir>` | `COPILOT_HOME` to install into (default `~/.copilot`) |
 | `--no-claude` | skip Claude Code |
 | `--no-codex` | skip Codex |
 | `--no-antigravity` | skip Antigravity CLI |
+| `--no-copilot` | skip Copilot CLI |
 
 Each agent is handled on its own: a problem with one is reported and the
 others are still installed. An agent that is not on this machine (its command
@@ -85,10 +88,14 @@ porthole uninstall-hooks [--<agent>-home <dir>]
 ```
 
 Removes the hooks from Claude Code's settings, the `notify` line Porthole
-added to Codex's `config.toml`, and the `porthole` entry from Antigravity's
-`hooks.json`. Everything else in those files is kept, including a `notify`
-line that runs another program. An Antigravity `hooks.json` that held nothing
-else is deleted.
+added to Codex's `config.toml`, the `porthole` entry from Antigravity's
+`hooks.json`, and Copilot's `hooks/porthole.json`. Everything else is kept,
+including a `notify` line that runs another program and hook files of your
+own. An Antigravity `hooks.json` that held nothing else is deleted.
+
+Remove the hooks before you delete the `porthole` binary. Copilot's hook line
+falls back to "no answer" when the binary is gone, so its prompts keep
+working, but the hooks then run for nothing on every turn.
 
 ### `config`
 
@@ -207,7 +214,7 @@ under workspaces, and recent directories.
 ### `wrap`
 
 ```
-porthole wrap <claude|codex|antigravity> [args...]
+porthole wrap <claude|codex|antigravity|copilot> [args...]
 ```
 
 Starts the CLI inside a tmux session in the current directory, so the app can
