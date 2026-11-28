@@ -16,10 +16,10 @@ what the CLI reports:
 
 | | Claude Code | Codex | Antigravity CLI |
 |---|---|---|---|
-| Working and ready status | hooks | the transcript, once you have opened the session | hooks |
-| Permission prompts on the phone | yes | in the terminal view | in the terminal view |
-| Multiple-choice questions | yes | in the terminal view | in the terminal view |
-| Permission mode | chosen at start, changed while running | none | chosen at start |
+| Working and ready status | hooks | the transcript, once you have opened the session | hooks and the terminal screen |
+| Permission prompts on the phone | yes | in the terminal view | yes, for sessions in tmux |
+| Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux |
+| Permission mode | chosen at start, changed while running | none | chosen at start, changed while running |
 | Queued messages, **Run with !**, subagents, images | yes | no | no |
 | Account and usage | with claude-swap | rate limits | no |
 
@@ -98,8 +98,24 @@ For Antigravity CLI it adds one entry named `porthole` to
 the start of a conversation, each prompt, and the end of a turn. A turn that
 ends while a background command is still running is not reported as finished
 until that command is done. The Antigravity app and IDE read the same file;
-the daemon ignores their events. Antigravity has no hook for a prompt that
-waits on screen, so its approval prompts are answered in the terminal view.
+the daemon ignores their events.
+
+Antigravity has no hook for a prompt that waits on screen, so for a session
+in tmux the daemon reads the terminal instead, every few seconds. A command
+that needs approval, a question from the model and the "Do you trust this
+folder?" check at the first start in a directory each appear in the app as a
+card with the choices the terminal offers; tapping one presses that choice's
+key. **Deny** presses Esc, which Antigravity treats as declining and which
+ends the turn. Antigravity's own menus (models, settings, conversations) are
+not read. The screen is also how the daemon learns that a turn was cancelled
+or ended on a declined command, because Antigravity runs no hook then. A
+session outside tmux has no screen to read: it can show as working after you
+cancel a turn at the keyboard, until its next turn ends.
+
+An Antigravity conversation does not exist until its first message. A session
+started from the app without a prompt therefore shows as "New Antigravity
+session", ready for that message, and becomes the conversation once you send
+it.
 
 When Claude Code asks for permission, the hook tells the daemon, which decides
 who should answer:
@@ -146,11 +162,13 @@ account has it; Bypass only when the session was started with it. The mode
 cannot be changed while a prompt or question is open, because Tab means
 something else inside a dialog.
 
-An Antigravity CLI session takes its mode when it starts: **Manual**,
-**Accept edits**, **Plan** or **Auto**, chosen under **New session**. The CLI
-does not report the mode afterwards, so the app shows no mode chip for it;
-Shift+Tab in the terminal view changes it. Auto exists only on some accounts,
-and the CLI starts in Manual when it is not available.
+An Antigravity CLI session has four modes: **Manual**, **Accept edits**,
+**Plan** and **Auto**. Choose one under **New session**; a session started
+without one runs in Manual, even where the CLI on its own would start in
+another mode. For a session in tmux the chip shows the mode the terminal's
+status bar names, and tapping it changes the mode the same way as for Claude
+Code. Auto exists only on some accounts. Plan mode has no approval step: the
+agent writes its plan to a file and says so in the chat.
 
 In auto mode, actions the classifier blocks never open a prompt; the session
 header notes the last one ("Auto mode blocked Bash, 2m ago") and the terminal
