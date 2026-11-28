@@ -1,6 +1,6 @@
 # Porthole
 
-Follow and control Claude Code and Codex sessions from a phone. A daemon on
+Follow and control Claude Code, Codex and Antigravity CLI sessions from a phone. A daemon on
 the machine where the agents run reads their transcript files and drives their
 tmux sessions; the app connects to it over your LAN or VPN.
 
@@ -23,8 +23,8 @@ From the phone you can:
 
 ## Install
 
-On the computer that runs Claude Code or Codex (Linux, macOS, or Windows
-through WSL2):
+On the computer that runs the agents (Linux, macOS, or Windows through
+WSL2):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ZerkerEOD/porthole/main/scripts/install.sh | sh
@@ -33,7 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/ZerkerEOD/porthole/main/scripts/ins
 The script fetches the latest release for your platform, verifies the
 checksum and runs `porthole install`, which copies the binary to
 `~/.local/bin`, sets up a user service (systemd or launchd), installs the
-Claude Code hooks and the Codex notify handler, and checks the environment.
+hooks of the agent CLIs it finds, and checks the environment.
 To build from source instead, run `go build -o ~/.local/bin/porthole ./cmd/porthole`
 in `daemon/`, then `porthole install`.
 

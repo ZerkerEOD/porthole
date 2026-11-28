@@ -1,9 +1,30 @@
 # Sessions
 
-A session is one Claude Code or Codex conversation. The daemon finds sessions
-by reading the transcript files the CLIs write (`~/.claude/projects` and
-`~/.codex/sessions`, plus any `profiles` you configure). Every session the
-CLIs record appears in the app, whether or not Porthole started it.
+A session is one conversation with an agent CLI: Claude Code, Codex or
+Antigravity CLI. The daemon finds sessions by reading the transcript files
+the CLIs write (`~/.claude/projects`, `~/.codex/sessions` and
+`~/.gemini/antigravity-cli/brain`, plus any `profiles` you configure). Every
+session the CLIs record appears in the app, whether or not Porthole started
+it.
+
+## What each agent supports
+
+Every agent gets the chat, live and from history, starting and resuming from
+the app, typing into a session that runs in tmux, the terminal view, its
+slash commands, and a notification when a turn ends. The rest depends on
+what the CLI reports:
+
+| | Claude Code | Codex | Antigravity CLI |
+|---|---|---|---|
+| Working and ready status | hooks | the transcript, once you have opened the session | hooks |
+| Permission prompts on the phone | yes | in the terminal view | in the terminal view |
+| Multiple-choice questions | yes | in the terminal view | in the terminal view |
+| Permission mode | chosen at start, changed while running | none | chosen at start |
+| Queued messages, **Run with !**, subagents, images | yes | no | no |
+| Account and usage | with claude-swap | rate limits | no |
+
+The sections below that describe prompts, modes, queued messages, commands,
+images and subagents are about Claude Code unless they say otherwise.
 
 ## Controllable or read-only
 
@@ -16,7 +37,7 @@ controllable session:
 
     ```sh
     cd ~/code/my-project
-    porthole wrap claude            # or: porthole wrap codex
+    porthole wrap claude            # or: porthole wrap codex, porthole wrap antigravity
     porthole wrap claude --resume   # extra arguments go to the CLI
     ```
 
@@ -37,9 +58,8 @@ it under tmux and makes it controllable.
 **New session** lists the repositories the daemon offers. `porthole repos`
 prints the same list, which comes from three sources:
 
-1. Recent directories: every directory the daemon has seen a Claude Code or
-   Codex session in, from the profiles it watches. These need no
-   configuration.
+1. Recent directories: every directory the daemon has seen an agent session
+   in, from the profiles it watches. These need no configuration.
 2. Repositories recorded with `porthole add`, or listed under `repos` in
    `config.toml`. Use this for a repository you have not run an agent in yet:
 
@@ -73,6 +93,14 @@ Claude Code hook for `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `Stop`,
 busy, waiting for permission, waiting for input, exited) without polling, and
 how a permission prompt reaches the phone.
 
+For Antigravity CLI it adds one entry named `porthole` to
+`~/.gemini/config/hooks.json`, for `SessionStart`, `PreInvocation` and `Stop`:
+the start of a conversation, each prompt, and the end of a turn. A turn that
+ends while a background command is still running is not reported as finished
+until that command is done. The Antigravity app and IDE read the same file;
+the daemon ignores their events. Antigravity has no hook for a prompt that
+waits on screen, so its approval prompts are answered in the terminal view.
+
 When Claude Code asks for permission, the hook tells the daemon, which decides
 who should answer:
 
@@ -104,7 +132,7 @@ type the change in the message box.
 
 Hooks take effect for sessions started after they were installed; running
 sessions keep their old hook set. `porthole uninstall-hooks` removes them
-from both Claude Code and Codex.
+from every agent.
 
 ## Permission mode
 
@@ -117,6 +145,12 @@ same thing you would do at the keyboard. Auto is offered only when the
 account has it; Bypass only when the session was started with it. The mode
 cannot be changed while a prompt or question is open, because Tab means
 something else inside a dialog.
+
+An Antigravity CLI session takes its mode when it starts: **Manual**,
+**Accept edits**, **Plan** or **Auto**, chosen under **New session**. The CLI
+does not report the mode afterwards, so the app shows no mode chip for it;
+Shift+Tab in the terminal view changes it. Auto exists only on some accounts,
+and the CLI starts in Manual when it is not available.
 
 In auto mode, actions the classifier blocks never open a prompt; the session
 header notes the last one ("Auto mode blocked Bash, 2m ago") and the terminal

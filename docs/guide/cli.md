@@ -41,9 +41,9 @@ checks and installs the hooks, then prints what to do next.
 porthole doctor
 ```
 
-Prints the config file in use, the workspaces, where `tmux`, `claude`, `codex`
-and `cswap` were found, each Claude Code and Codex profile the daemon will
-watch and whether the hooks are installed in it, and whether the daemon is
+Prints the config file in use, the workspaces, where `tmux`, each agent CLI
+(`claude`, `codex`, `agy`) and `cswap` were found, each agent profile the
+daemon will watch and whether the hooks are installed in it, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
 vpn) of each. Checks for an active host firewall (ufw, firewalld, nftables,
 iptables, or the macOS application firewall) and prints the command that
@@ -52,34 +52,43 @@ opens the daemon's port in it.
 ### `install-hooks`
 
 ```
-porthole install-hooks [--claude-home <dir>] [--codex-home <dir>] [--no-claude] [--no-codex]
+porthole install-hooks [--<agent>-home <dir>] [--no-<agent>]
 ```
 
-Adds the Porthole hooks to Claude Code's `settings.json` and sets Codex's
-`notify` handler. Running it again changes nothing. Hooks take effect for new sessions; running
+Adds the Porthole hooks to Claude Code's `settings.json`, sets Codex's
+`notify` handler, and adds a `porthole` entry to Antigravity's
+`config/hooks.json`. `<agent>` is `claude`, `codex` or `antigravity`. Running
+it again changes nothing. Hooks take effect for new sessions; running
 sessions keep their old hook set.
 
 | Flag | Meaning |
 |---|---|
 | `--claude-home <dir>` | `CLAUDE_CONFIG_DIR` to install into (default `~/.claude`). `--profile` is the older name of this flag. |
 | `--codex-home <dir>` | `CODEX_HOME` to install into (default `~/.codex`) |
+| `--antigravity-home <dir>` | Antigravity home to install into (default `~/.gemini`) |
 | `--no-claude` | skip Claude Code |
 | `--no-codex` | skip Codex |
+| `--no-antigravity` | skip Antigravity CLI |
 
 Each agent is handled on its own: a problem with one is reported and the
-others are still installed. Codex has a single `notify` setting. If yours
+others are still installed. An agent that is not on this machine (its command
+is not on `PATH` and its home holds no sessions) is skipped, so no
+configuration is created for a CLI you do not use; naming its home with
+`--<agent>-home` installs anyway. Codex has a single `notify` setting. If yours
 already runs another program, Porthole leaves it alone and prints the line
 to merge by hand.
 
 ### `uninstall-hooks`
 
 ```
-porthole uninstall-hooks [--claude-home <dir>] [--codex-home <dir>]
+porthole uninstall-hooks [--<agent>-home <dir>]
 ```
 
-Removes the hooks from Claude Code's settings and the `notify` line Porthole
-added to Codex's `config.toml`. Everything else in both files is kept,
-including a `notify` line that runs another program.
+Removes the hooks from Claude Code's settings, the `notify` line Porthole
+added to Codex's `config.toml`, and the `porthole` entry from Antigravity's
+`hooks.json`. Everything else in those files is kept, including a `notify`
+line that runs another program. An Antigravity `hooks.json` that held nothing
+else is deleted.
 
 ### `config`
 
@@ -198,7 +207,7 @@ under workspaces, and recent directories.
 ### `wrap`
 
 ```
-porthole wrap <claude|codex> [args...]
+porthole wrap <claude|codex|antigravity> [args...]
 ```
 
 Starts the CLI inside a tmux session in the current directory, so the app can

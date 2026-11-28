@@ -88,10 +88,11 @@ read-only notice; see [Sessions](../guide/sessions.md#controllable-or-read-only)
 
 ### New session
 
-Pick the machine, **Claude Code** or **Codex**, a repository (see
+Pick the machine, the agent (the ones that machine has installed: **Claude
+Code**, **Codex**, **Antigravity**), a repository (see
 [choosing where sessions start](../guide/sessions.md#choosing-where-sessions-start)),
-a permission mode for Claude Code (**Default (ask)**, **Plan mode**, **Accept
-edits**) and an optional first prompt. The session runs inside a tmux session
+a permission mode where the agent has them (**Manual**, **Plan mode**,
+**Accept edits**, **Auto mode**) and an optional first prompt. The session runs inside a tmux session
 you can also attach to from a terminal.
 
 ### Machines

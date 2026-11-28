@@ -1,6 +1,6 @@
 # Porthole
 
-Porthole lets you follow and control Claude Code and Codex sessions from a phone.
+Porthole lets you follow and control Claude Code, Codex and Antigravity CLI sessions from a phone.
 A daemon runs on the machine where the agents run. The app connects to it over
 your LAN or VPN on TCP port 7433, reads the agents' own transcript files, and
 sends input into the session's tmux window. From the phone you can read a
@@ -20,7 +20,7 @@ the [security page](reference/security.md).
 
 | Piece | Where it runs | What it does |
 |---|---|---|
-| Daemon (`porthole`) | the computer that runs Claude Code or Codex: Linux, macOS, or [Windows through WSL2](getting-started/windows.md) | watches transcript files, drives tmux, brokers permission prompts, serves the app over TLS on port 7433 |
+| Daemon (`porthole`) | the computer that runs the agent CLIs: Linux, macOS, or [Windows through WSL2](getting-started/windows.md) | watches transcript files, drives tmux, brokers permission prompts, serves the app over TLS on port 7433 |
 | App | Android or iOS | lists sessions, renders conversations, sends input, answers permission prompts |
 | Network | between the two | any private network the phone can reach the computer on: the same Wi-Fi, WireGuard, Tailscale, NetBird |
 | Push relay (optional) | a Cloudflare Worker, hosted by the project or by you | wakes the phone while the app is closed; receives only ciphertext |

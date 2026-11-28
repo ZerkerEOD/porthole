@@ -1,11 +1,11 @@
 # Install the daemon
 
-The daemon runs on the computer where Claude Code or Codex runs, as your own
+The daemon runs on the computer where your agent CLIs run, as your own
 user. It needs:
 
 - Linux, macOS, or [Windows through WSL2](windows.md).
 - `tmux`, for sessions you want to control from the phone.
-- `claude` and/or `codex` on your `PATH`.
+- At least one agent CLI on your `PATH`: `claude`, `codex` or `agy` (Antigravity CLI).
 - A private address the phone can reach: the same Wi-Fi, or a VPN such as
   WireGuard, Tailscale or NetBird. The daemon never listens on a public address.
 
@@ -40,7 +40,7 @@ porthole install
       and loads it.
 3. Runs the same checks as [`porthole doctor`](../guide/cli.md#doctor): tmux, the CLIs, the
    profiles it will watch, and whether the daemon answers.
-4. Installs the Claude Code hooks and the Codex notify handler, the same as
+4. Installs the hooks of the agent CLIs it finds, the same as
    [`porthole install-hooks`](../guide/cli.md#install-hooks). The hooks deliver
    permission prompts and session status to the daemon. They apply to sessions
    started after this point.

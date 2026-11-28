@@ -24,7 +24,7 @@ user.
                                                       [porthole daemon, runs as the user]
                                                         │        │           │
    transcript JSONL (read only) ◄───────────────────────┘        │           └──► [tmux] send-keys, paste-buffer, capture-pane
-   <profile>/projects, <codex home>/sessions                     │
+   the agents' own session folders                               │
                                                                  │
    [agent CLI hook process] ──unix socket, mode 0600────────────►┘
                                                                  │
@@ -131,10 +131,11 @@ within a second, and keeping the daemon reachable only over the VPN.
 Hook events arrive through `porthole hook`, which `porthole install-hooks`
 registers for the session, prompt, stop, notification and permission events,
 and through the Codex `notify` program `porthole codex-notify`, which only
-reports completed turns. The daemon acts on a hook only when its
-`transcript_path`, after symlink resolution, lies under the `projects`
-directory of a watched profile; otherwise it logs a warning and returns no
-decision.
+reports completed turns. Antigravity CLI calls `porthole hook` at the start
+of a conversation, at each prompt and at the end of a turn; none of those can
+approve anything. The daemon acts on a hook only when the transcript it
+names, after symlink resolution, lies in the session folder of a watched
+profile of that agent; otherwise it logs a warning and returns no decision.
 
 ## Push relay
 

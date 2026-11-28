@@ -54,8 +54,9 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     See [Sessions](../guide/sessions.md#controllable-or-read-only).
 
 **A session is missing**
-:   The daemon reads `~/.claude/projects` and `~/.codex/sessions`. A CLI
-    using another `CLAUDE_CONFIG_DIR` or `CODEX_HOME` is found while it runs;
+:   The daemon reads `~/.claude/projects`, `~/.codex/sessions` and
+    `~/.gemini/antigravity-cli/brain`. A CLI using another `CLAUDE_CONFIG_DIR`
+    or `CODEX_HOME` is found while it runs;
     add the directory to `profiles` in config.toml to watch it always. Check
     `porthole sessions`.
 
