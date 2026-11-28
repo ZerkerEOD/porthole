@@ -62,6 +62,21 @@ func addHookFlags(c *cobra.Command, withSkip bool) *hookTargets {
 	return t
 }
 
+// present reports whether a provider's CLI looks installed for this user:
+// its command is on PATH, or its default home already holds sessions.
+func present(cfg *config.Config, p provider.Provider) bool {
+	if _, err := exec.LookPath(binaryOf(cfg, p)); err == nil {
+		return true
+	}
+	return len(p.Profiles(nil, nil)) > 0
+}
+
+// named reports whether --<name>-home was given for a provider.
+func (t *hookTargets) named(name string) bool {
+	h := t.home[name]
+	return h != nil && *h != ""
+}
+
 // each calls fn for every provider with hooks that is not skipped, with the
 // home directory to work on.
 func (t *hookTargets) each(fn func(p provider.Provider, hi provider.HookInstaller, dir string)) {
@@ -94,6 +109,12 @@ func installHooksCmd() *cobra.Command {
 			bin := binaryPath()
 			var failed []string
 			t.each(func(p provider.Provider, hi provider.HookInstaller, dir string) {
+				// Do not create configuration for a CLI that is not here,
+				// unless its home was named or it already has our hooks.
+				if !t.named(p.Name()) && !present(cfg, p) && !hi.HooksInstalled(dir) {
+					fmt.Printf("%s: %s is not installed here, skipped (--%s-home installs anyway)\n", p.Name(), p.Label(), p.Name())
+					return
+				}
 				changed, file, err := hi.InstallHooks(dir, bin, provider.HookOptions{PermissionTimeoutS: cfg.Hooks.PermissionTimeoutS})
 				switch {
 				case errors.Is(err, provider.ErrHookConflict):

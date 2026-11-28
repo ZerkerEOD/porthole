@@ -68,7 +68,7 @@ func installCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&noService, "no-service", false, "do not register a user service")
-	c.Flags().BoolVar(&noHooks, "no-hooks", false, "do not install the Claude Code / Codex hooks")
+	c.Flags().BoolVar(&noHooks, "no-hooks", false, "do not install the agent CLI hooks")
 	return c
 }
 
