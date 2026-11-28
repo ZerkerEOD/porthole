@@ -274,13 +274,15 @@ func (b *permissionBroker) AnswerRecovered(ctx context.Context, id string, optio
 	if err != nil {
 		return err
 	}
-	d, shown := parsePermissionDialog(scr.Lines)
+	d, shown := b.r.dialogOn(s, scr.Lines)
 	if !shown || "screen:"+s.Key+":"+d.hash() != id {
 		b.dropRecovered(id, "gone")
 		return errors.New("the prompt on screen has changed; look again")
 	}
 	var keys []string
-	if option < 0 {
+	if sr, ok := b.r.screenReader(s.Provider); ok {
+		keys = sr.DialogKeys(d.neutral(), option)
+	} else if option < 0 {
 		keys = []string{"Escape"}
 	} else {
 		// The cursor starts on option 1.

@@ -21,6 +21,7 @@ var (
 	_ provider.Provider      = Provider{}
 	_ provider.HookInstaller = Provider{}
 	_ provider.HookDecoder   = Provider{}
+	_ provider.ScreenReader  = Provider{}
 )
 
 func (Provider) Name() string              { return Name }
@@ -38,15 +39,18 @@ const (
 )
 
 // Caps: hooks report the start and the end of a turn, and the transcript
-// says the same for a home without hooks. Nothing reports the mode of a
-// running session or a prompt that waits for an answer, so the mode is only
-// set at start and approvals are answered in the terminal view.
+// says the same for a home without hooks. No hook reports a prompt that
+// waits for an answer or the mode of a running session; both are read off
+// the terminal screen (screen.go), so they exist for sessions in tmux only.
 func (Provider) Caps() provider.Caps {
 	return provider.Caps{
 		Hooks:            true,
+		Approvals:        true,
 		Modes:            []string{modeDefault, modeAcceptEdits, modePlan, modeAuto},
+		ModeSwitch:       true,
 		PromptHook:       true,
 		TranscriptStatus: true,
+		Screen:           true,
 	}
 }
 
@@ -119,8 +123,18 @@ func neutral(in Info) provider.Info {
 
 func (Provider) NewParser() transcript.Parser { return NewParser() }
 
-// SpawnArgv builds `agy [--conversation id] [--mode m] [--model m]
-// [--prompt-interactive=prompt]`.
+// manualMode starts a session in the CLI's manual mode. --mode has no value
+// for it, and without the flag the CLI starts in whatever its settings or
+// the account default to, which can be auto. A session-only setting is the
+// way to ask for it.
+const manualMode = `--settings={"agentMode":""}`
+
+// SpawnArgv builds `agy [--conversation id] (--mode m | --settings=…)
+// [--model m] [--prompt-interactive=prompt]`.
+//
+// A request that names no mode gets the manual one: the app offers it as
+// "ask before each tool", and starting in a mode that approves on its own
+// instead would be a surprise.
 //
 // The prompt is attached to its flag: given as a separate argument, the CLI
 // reads one that starts with a dash as another flag. Attached, it still
@@ -136,6 +150,7 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 	}
 	switch req.PermissionMode {
 	case "", modeDefault:
+		argv = append(argv, manualMode)
 	case modeAcceptEdits, modePlan, modeAuto:
 		argv = append(argv, "--mode", req.PermissionMode)
 	default:

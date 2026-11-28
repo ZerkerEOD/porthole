@@ -430,8 +430,9 @@ func TestHelloProviders(t *testing.T) {
 		t.Fatalf("providers = %+v", got)
 	}
 	c, x, a := got[0], got[1], got[2]
-	// Started in a mode, but nothing answers its prompts from the app.
-	if a.Label != "Antigravity" || !a.Enabled || a.Installed || a.Caps.Approvals || a.Caps.ModeSwitch || len(a.Caps.Modes) != 4 || a.Caps.Modes[0] != "default" || !a.Caps.Hooks {
+	// Prompts and the mode are read off its terminal screen; it has no
+	// question flow, queue or subagents.
+	if a.Label != "Antigravity" || !a.Enabled || a.Installed || !a.Caps.Approvals || !a.Caps.ModeSwitch || a.Caps.Questions || a.Caps.Queue || len(a.Caps.Modes) != 4 || a.Caps.Modes[0] != "default" || !a.Caps.Hooks {
 		t.Fatalf("antigravity = %+v", a)
 	}
 	if c.Label != "Claude" || !c.Enabled || !c.Installed || !c.Caps.Approvals || !c.Caps.Questions || !c.Caps.ModeSwitch || len(c.Caps.Modes) == 0 {

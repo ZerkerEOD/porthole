@@ -1,0 +1,41 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.19
+     ▀▀▀▀▀▀       dev@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (High)
+   ▄▀▀    ▀▀▄     /home/me/proj
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch probe-a.txt   and then tell me it is done.
+
+● Ran (touch probe-a.txt) (ctrl+o to expand)
+
+  Done — created probe-a.txt.
+
+────────────────────────────────────────────────────────────
+> Append the line third to notes.txt using your edit tool.
+
+● Explored 1 file (notes.txt)
+● Edited 1 file (notes.txt) (ctrl+o to expand)
+
+  Done — appended third to notes.txt.
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch probe-b.txt   and then tell me whether it worked.
+
+● Ran (touch probe-b.txt) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   touch probe-b.txt
+
+Run this command?
+  1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'touch'
+  3. Yes, and always allow for commands that start with 'touch' (Persist to settings.json)
+> 4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                                                                               Gemini 4 Neon · high

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -308,6 +309,44 @@ func (d permDialog) hash() string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
+// screenReader returns the provider's own screen reader, if it has one.
+func (r *Registry) screenReader(prov string) (provider.ScreenReader, bool) {
+	p, ok := r.Provider(prov)
+	if !ok {
+		return nil, false
+	}
+	sr, ok := p.(provider.ScreenReader)
+	return sr, ok
+}
+
+// plainLines strips terminal escape sequences from captured pane lines.
+func plainLines(raw []string) []string {
+	out := make([]string, len(raw))
+	for i, l := range raw {
+		out[i] = stripANSI(l)
+	}
+	return out
+}
+
+// neutral is the dialog as a provider's screen reader describes one.
+func (d permDialog) neutral() provider.Dialog {
+	return provider.Dialog{Tool: d.Tool, Description: d.Description, Detail: d.Detail, Prompt: d.Prompt, Options: d.Options}
+}
+
+// dialogOn reads the prompt a session's pane shows, with the provider's own
+// screen reader when it has one.
+func (r *Registry) dialogOn(s Session, lines []string) (permDialog, bool) {
+	sr, ok := r.screenReader(s.Provider)
+	if !ok {
+		return parsePermissionDialog(lines)
+	}
+	d := sr.ReadScreen(plainLines(lines)).Dialog
+	if d == nil {
+		return permDialog{}, false
+	}
+	return permDialog{Tool: d.Tool, Description: d.Description, Detail: d.Detail, Prompt: d.Prompt, Options: d.Options}, true
+}
+
 // recoverPermission publishes the dialog drawn on scr as a recovered
 // permission request for the session, replacing an earlier recovered one
 // whose screen changed, and clears a recovered request whose dialog is gone.
@@ -316,7 +355,7 @@ func (r *Registry) recoverPermission(key string, scr *tmux.Screen) {
 	if !ok || !s.Controllable {
 		return
 	}
-	d, shown := parsePermissionDialog(scr.Lines)
+	d, shown := r.dialogOn(s, scr.Lines)
 	cur := r.perm.recoveredFor(key)
 	if !shown {
 		if cur != nil {
@@ -344,6 +383,10 @@ func (r *Registry) recoverPermission(key string, scr *tmux.Screen) {
 	r.perm.addRecovered(req)
 	if s.Status != transcript.StatusWaitingPermission {
 		r.SetStatus(key, transcript.StatusWaitingPermission)
+	}
+	if _, ok := r.screenReader(s.Provider); ok {
+		// No hook announced this prompt; the screen is the first to know.
+		r.gate.Permission(key, d.Tool)
 	}
 	r.log.Info("permission dialog recovered", "session", key, "id", id, "tool", d.Tool, "options", len(d.Options), "detail_bytes", len(req.Detail))
 }
@@ -402,6 +445,12 @@ func (r *Registry) scanScreens(ctx context.Context) {
 
 // readScreen applies what one capture of a session's pane shows.
 func (r *Registry) readScreen(key string, scr *tmux.Screen, question bool) {
+	if s, ok := r.Get(key); ok {
+		if sr, ok := r.screenReader(s.Provider); ok {
+			r.applyScreen(s, sr.ReadScreen(plainLines(scr.Lines)), scr)
+			return
+		}
+	}
 	if m, ok := parseModeLine(scr.Lines); ok {
 		r.SetPermissionMode(key, m)
 	}
@@ -414,3 +463,52 @@ func (r *Registry) readScreen(key string, scr *tmux.Screen, question bool) {
 		r.recoverFromScreen(key, "", scr)
 	}
 }
+
+// applyScreen applies what a provider's screen reader saw: the mode, a
+// prompt waiting for an answer, and whether the CLI is working.
+//
+// The status matters because not every turn end reaches a hook: a turn the
+// user cancels, or one that ends on a refused command, stops without one.
+// A hook and a capture can also cross (the CLI redraws a moment after its
+// hook returns), so a status is only taken from the screen when two captures
+// in a row agree on it and the session has been quiet for screenSettle; a
+// prompt that has closed is the exception, since the screen was the only
+// source for it.
+func (r *Registry) applyScreen(s Session, sc provider.Screen, scr *tmux.Screen) {
+	key := s.Key
+	if sc.Mode != "" && !s.Pending {
+		r.SetPermissionMode(key, sc.Mode)
+	}
+	if r.perm.hasHookPending(key) {
+		return
+	}
+	hadDialog := r.perm.recoveredFor(key) != nil
+	r.recoverPermission(key, scr)
+	r.mu.Lock()
+	prev := r.screenStatus[key]
+	r.screenStatus[key] = sc.Status
+	r.mu.Unlock()
+	if sc.Dialog != nil || sc.Status == "" {
+		return
+	}
+	cur, ok := r.Get(key)
+	if !ok || cur.Status == sc.Status || cur.Question != nil {
+		return
+	}
+	closed := hadDialog || cur.Status == transcript.StatusWaitingPermission
+	if !closed && (prev != sc.Status || time.Since(cur.UpdatedAt) < screenSettle) {
+		return
+	}
+	if cur.Pending && sc.Status == transcript.StatusIdle {
+		// The CLI is up and waits for its first prompt.
+		if p, ok := r.Provider(cur.Provider); ok {
+			cur.Title = "New " + p.Label() + " session"
+			r.upsert(cur)
+		}
+	}
+	r.SetStatus(key, sc.Status)
+}
+
+// screenSettle is how long after a session last changed a status read off
+// its screen is not yet believed.
+var screenSettle = 2 * time.Second

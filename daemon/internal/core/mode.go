@@ -64,13 +64,36 @@ func parseModeLine(raw []string) (mode string, ok bool) {
 	return "", false
 }
 
+// modeKnown reports whether mode is one a session of the provider can be in:
+// a Claude Code mode, or one the provider lists.
+func (r *Registry) modeKnown(prov, mode string) bool {
+	// A provider that reads its own screen names its own modes; the Claude
+	// Code names are for the screen drivers in this package.
+	if _, own := r.screenReader(prov); !own && ValidMode(mode) {
+		return true
+	}
+	for _, m := range r.caps(prov).Modes {
+		if m == mode {
+			return true
+		}
+	}
+	return false
+}
+
+// modeOn reads the permission mode a pane shows, with the provider's own
+// screen reader when it has one.
+func (r *Registry) modeOn(prov string, lines []string) (string, bool) {
+	if sr, ok := r.screenReader(prov); ok {
+		m := sr.ReadScreen(plainLines(lines)).Mode
+		return m, m != ""
+	}
+	return parseModeLine(lines)
+}
+
 // SetPermissionMode records the mode a hook or the screen reported.
 func (r *Registry) SetPermissionMode(key, mode string) {
-	if !ValidMode(mode) {
-		return
-	}
 	s, ok := r.Get(key)
-	if !ok || s.PermissionMode == mode {
+	if !ok || s.PermissionMode == mode || !r.modeKnown(s.Provider, mode) {
 		return
 	}
 	s.PermissionMode = mode
@@ -101,22 +124,34 @@ func walkMode(target string, step modeStep, limit int) (string, error) {
 	return last, fmt.Errorf("mode %s is not in this session's cycle (stopped at %s)", target, firstNonEmpty(last, "unknown"))
 }
 
-// SetMode switches a controllable Claude session to target by pressing
-// Shift+Tab until the status bar names it. It refuses while a dialog is open,
-// since Tab means something else there.
+// SetMode switches a controllable session to target by pressing Shift+Tab
+// until the status bar names it. It refuses while a dialog is open, since
+// Tab means something else there.
 func (r *Registry) SetMode(ctx context.Context, key, target string) (string, error) {
-	if !ValidMode(target) {
+	s, ok := r.Get(key)
+	if !ok {
+		// Kept for callers that tell an unknown mode from an unknown session.
+		if !ValidMode(target) {
+			return "", errors.New("unknown permission mode")
+		}
+		return "", errors.New("session is not controllable")
+	}
+	if !r.modeKnown(s.Provider, target) {
 		return "", errors.New("unknown permission mode")
 	}
 	if target == ModeDontAsk {
 		return "", errors.New("don't-ask mode can only be set when the session starts")
 	}
-	s, ok := r.Get(key)
-	if !ok || !s.Controllable {
+	if !s.Controllable {
 		return "", errors.New("session is not controllable")
 	}
 	if !r.caps(s.Provider).ModeSwitch {
 		return "", errors.New("this session's mode cannot be changed while it runs")
+	}
+	// One more press than the longest cycle the CLI could have.
+	limit := len(modeCycle) + 1
+	if n := len(r.caps(s.Provider).Modes) + 1; n > limit {
+		limit = n
 	}
 	if s.Question != nil || s.Status == transcript.StatusWaitingPermission || r.perm.HasPending(key) {
 		return "", errors.New("answer the open dialog first")
@@ -138,7 +173,7 @@ func (r *Registry) SetMode(ctx context.Context, key, target string) (string, err
 		if err != nil {
 			return "", err
 		}
-		m, _ := parseModeLine(scr.Lines)
+		m, _ := r.modeOn(s.Provider, scr.Lines)
 		return m, nil
 	}
 	start, err := read()
@@ -159,11 +194,11 @@ func (r *Registry) SetMode(ctx context.Context, key, target string) (string, err
 		time.Sleep(modeSettle)
 		return read()
 	}
-	got, err := walkMode(target, step, len(modeCycle)+1)
+	got, err := walkMode(target, step, limit)
 	if err != nil && got != "" && got != start {
 		// The target is not in this session's cycle: go back to where the
 		// session was rather than leave it in whatever mode the walk ended on.
-		if back, berr := walkMode(start, step, len(modeCycle)+1); berr == nil {
+		if back, berr := walkMode(start, step, limit); berr == nil {
 			got = back
 		}
 	}

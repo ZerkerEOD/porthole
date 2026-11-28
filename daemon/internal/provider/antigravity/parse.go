@@ -18,9 +18,10 @@ type step struct {
 	Index           *int   `json:"step_index"`
 	Source          string `json:"source"` // USER_EXPLICIT|MODEL|SYSTEM
 	Type            string `json:"type"`   // USER_INPUT|PLANNER_RESPONSE|GENERIC|SYSTEM_MESSAGE
-	Status          string `json:"status"` // DONE|RUNNING
+	Status          string `json:"status"` // DONE|RUNNING|ERROR
 	CreatedAt       string `json:"created_at"`
 	Content         string `json:"content"`
+	Error           string `json:"error"`
 	Thinking        string `json:"thinking"`
 	Model           string `json:"model"`
 	InputTokens     int64  `json:"input_tokens"`
@@ -39,6 +40,10 @@ const (
 	stepGeneric = "GENERIC"
 	stepSystem  = "SYSTEM_MESSAGE"
 )
+
+// deniedByUser is how the CLI words the error of a tool call the user
+// declined at its permission prompt.
+const deniedByUser = "user denied permission"
 
 type call struct{ id, name string }
 
@@ -211,10 +216,20 @@ func (p *Parser) ParseLine(raw []byte) ([]transcript.Event, error) {
 		ev.Result = &transcript.ToolResult{ToolUseID: c.id}
 		ev.Text, ev.Truncated = transcript.Clip(resultText(s.Content))
 		ev.Meta = map[string]any{"tool": c.name}
-		if s.Status == "RUNNING" {
+		switch s.Status {
+		case "RUNNING":
 			// The command went to the background; its outcome arrives later
 			// as a system message.
 			ev.Meta["background"] = true
+		case "ERROR":
+			ev.Result.IsError = true
+			if strings.TrimSpace(ev.Text) == "" {
+				ev.Text, ev.Truncated = transcript.Clip(s.Error)
+			}
+			if strings.Contains(s.Error, deniedByUser) {
+				// Declining a tool call ends the turn; no hook reports it.
+				return []transcript.Event{ev, status(transcript.StatusIdle)}, nil
+			}
 		}
 		return []transcript.Event{ev}, nil
 	}

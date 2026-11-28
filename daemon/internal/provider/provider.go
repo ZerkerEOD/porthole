@@ -88,7 +88,8 @@ type Caps struct {
 	// RateLimits: transcript usage events carry the account's rate limits.
 	RateLimits bool `json:"-"`
 	// Screen: the daemon reads this CLI's terminal screen for dialogs, the
-	// mode bar and the message queue.
+	// mode bar and the message queue. A provider other than Claude Code
+	// that sets it implements ScreenReader.
 	Screen bool `json:"-"`
 }
 
@@ -262,6 +263,40 @@ type SessionExtras interface {
 	PendingTasks(transcriptPath string) ([]time.Time, error)
 	// TranscriptUsage sums the session's own token usage.
 	TranscriptUsage(transcriptPath string) (transcript.Usage, error)
+}
+
+// ScreenReader is implemented by providers whose terminal screen tells the
+// daemon what neither a hook nor the transcript does: a prompt that waits
+// for an answer, the permission mode, and whether the CLI is working. It is
+// only consulted for sessions that run in tmux. (Claude Code's screen is
+// read by drivers in the registry that are older than this interface.)
+type ScreenReader interface {
+	// ReadScreen interprets the visible lines of a pane, top to bottom,
+	// with terminal escape sequences already removed.
+	ReadScreen(lines []string) Screen
+	// DialogKeys returns the tmux key names that choose option i (counted
+	// from 0) of a dialog ReadScreen returned; i < 0 dismisses the dialog.
+	DialogKeys(d Dialog, option int) []string
+}
+
+// Screen is what a pane shows. A zero field means the screen does not say.
+type Screen struct {
+	// Status is transcript.StatusBusy or transcript.StatusIdle.
+	Status string
+	// Mode is the permission mode the CLI names, one of Caps.Modes.
+	Mode string
+	// Dialog is the prompt waiting for an answer.
+	Dialog *Dialog
+}
+
+// Dialog is a prompt drawn in the terminal: what is asked and the choices,
+// in the order and wording the CLI shows them.
+type Dialog struct {
+	Tool        string // what kind of prompt it is: "Command", "Question"
+	Description string
+	Detail      string // the command, the file, the folder
+	Prompt      string // the question line above the options
+	Options     []string
 }
 
 // AccountReader is implemented by providers that can name the signed-in

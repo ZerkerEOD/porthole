@@ -50,6 +50,9 @@ type Registry struct {
 	provs     []provider.Provider
 	profiles  map[string][]provider.Profile
 	summaries map[string]summaryEntry
+	// screenStatus is what each session's pane last said the CLI is doing,
+	// for providers with a screen reader (guarded by mu).
+	screenStatus map[string]string
 
 	// runsMu guards runs: commands started in their own window, by session
 	// key and run id. runDir, runPoll and runKillAfter override the log
@@ -93,23 +96,24 @@ func New(cfg *config.Config, log *slog.Logger) *Registry {
 // NewWith creates a registry over the given providers, in matching order.
 func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *Registry {
 	r := &Registry{
-		cfg:        cfg,
-		tm:         &tmux.Client{Binary: cfg.Tmux.Binary},
-		log:        log,
-		sessions:   map[string]*Session{},
-		followers:  map[string]*follower{},
-		subs:       map[string]int{},
-		paneSubs:   map[string]int{},
-		paneHash:   map[string]uint64{},
-		spawned:    map[string]spawnInfo{},
-		answering:  map[string]bool{},
-		provs:      provs,
-		profiles:   map[string][]provider.Profile{},
-		summaries:  map[string]summaryEntry{},
-		runs:       map[string]map[string]*runState{},
-		cs:         &cswap.Client{Binary: cfg.Cswap.Binary},
-		workspaces: append([]string(nil), cfg.Workspaces...),
-		repos:      append([]string(nil), cfg.Repos...),
+		cfg:          cfg,
+		tm:           &tmux.Client{Binary: cfg.Tmux.Binary},
+		log:          log,
+		sessions:     map[string]*Session{},
+		followers:    map[string]*follower{},
+		subs:         map[string]int{},
+		paneSubs:     map[string]int{},
+		paneHash:     map[string]uint64{},
+		spawned:      map[string]spawnInfo{},
+		answering:    map[string]bool{},
+		provs:        provs,
+		profiles:     map[string][]provider.Profile{},
+		summaries:    map[string]summaryEntry{},
+		screenStatus: map[string]string{},
+		runs:         map[string]map[string]*runState{},
+		cs:           &cswap.Client{Binary: cfg.Cswap.Binary},
+		workspaces:   append([]string(nil), cfg.Workspaces...),
+		repos:        append([]string(nil), cfg.Repos...),
 	}
 	r.perm = newPermissionBroker(r)
 	r.gate = newAttentionGate(r.attend, func(key string) bool {
@@ -313,6 +317,7 @@ func (r *Registry) remove(key string) {
 	r.mu.Lock()
 	_, had := r.sessions[key]
 	delete(r.sessions, key)
+	delete(r.screenStatus, key)
 	// Drop the session's subagent followers with it.
 	prefix := key + "#"
 	for k := range r.followers {
@@ -445,12 +450,22 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]tmux.Process, pan
 		}
 	}
 	// Sessions that were running and are gone: mark exited (keep in history).
+	// A placeholder stands for a CLI that has started but has no session
+	// yet. Some CLIs have none until their first prompt, so it stays for as
+	// long as its pane runs the CLI, and goes two minutes after a start that
+	// never produced one.
+	hosting := map[string]bool{}
+	for _, lp := range byPID {
+		if lp.pane.PaneID != "" {
+			hosting[lp.provider+"\x00"+lp.pane.PaneID] = true
+		}
+	}
 	r.mu.RLock()
 	var gone []Session
 	var pendings []string
 	for k, s := range r.sessions {
 		if s.Pending {
-			if time.Since(s.StartedAt) > 2*time.Minute {
+			if time.Since(s.StartedAt) > 2*time.Minute && !hosting[s.Provider+"\x00"+s.PaneID] {
 				pendings = append(pendings, k)
 			}
 			continue
@@ -966,10 +981,11 @@ func (r *Registry) pollPanes(ctx context.Context) {
 			if t.run {
 				continue
 			}
-			if s, ok := r.Get(t.key); !ok || !r.caps(s.Provider).Screen {
+			s, ok := r.Get(t.key)
+			if !ok || !r.caps(s.Provider).Screen {
 				continue
 			}
-			if m, ok := parseModeLine(scr.Lines); ok {
+			if m, ok := r.modeOn(s.Provider, scr.Lines); ok {
 				r.SetPermissionMode(t.key, m)
 			}
 		}

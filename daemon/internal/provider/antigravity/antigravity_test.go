@@ -175,6 +175,25 @@ func TestParseResultGoesToTheNewestStep(t *testing.T) {
 	}
 }
 
+// A tool call declined at its prompt: the result is an error and the turn is
+// over, which no hook reports. Other errors leave the turn running.
+func TestParseDeclinedCall(t *testing.T) {
+	evs := parseFile(t, "declined.jsonl")
+	if got, want := types(evs), "user status:busy tool.use usage tool.result status:idle"; got != want {
+		t.Fatalf("events:\n got %s\nwant %s", got, want)
+	}
+	res := evs[4]
+	if !res.Result.IsError || !strings.Contains(res.Text, "user denied permission") {
+		t.Fatalf("result = %+v %q", res.Result, res.Text)
+	}
+	p := NewParser()
+	_, _ = p.ParseLine([]byte(`{"step_index":1,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"read_file","args":{"Path":"/w/none"}}]}`))
+	other, _ := p.ParseLine([]byte(`{"step_index":2,"type":"GENERIC","status":"ERROR","error":"file not found","content":""}`))
+	if types(other) != "tool.result" || !other[0].Result.IsError || other[0].Text != "file not found" {
+		t.Fatalf("another error = %s %+v", types(other), other)
+	}
+}
+
 func TestParseModelSwitch(t *testing.T) {
 	p := NewParser()
 	one, _ := p.ParseLine([]byte(`{"step_index":1,"type":"PLANNER_RESPONSE","model":"gemini-4-neon-high","content":"a"}`))
@@ -329,13 +348,14 @@ func TestSpawnArgv(t *testing.T) {
 		req  provider.SpawnRequest
 		want []string
 	}{
-		{provider.SpawnRequest{}, []string{"agy"}},
-		{provider.SpawnRequest{Prompt: "fix the bug"}, []string{"agy", "--prompt-interactive=fix the bug"}},
+		// No mode asked for: the manual one, whatever the CLI would default to.
+		{provider.SpawnRequest{}, []string{"agy", manualMode}},
+		{provider.SpawnRequest{Prompt: "fix the bug"}, []string{"agy", manualMode, "--prompt-interactive=fix the bug"}},
 		// A prompt that is one of the CLI's flags is refused even attached;
 		// a leading space makes it text.
-		{provider.SpawnRequest{Prompt: "--version"}, []string{"agy", "--prompt-interactive= --version"}},
-		{provider.SpawnRequest{Resume: fixtureID}, []string{"agy", "--conversation", fixtureID}},
-		{provider.SpawnRequest{PermissionMode: "default"}, []string{"agy"}},
+		{provider.SpawnRequest{Prompt: "--version"}, []string{"agy", manualMode, "--prompt-interactive= --version"}},
+		{provider.SpawnRequest{Resume: fixtureID}, []string{"agy", "--conversation", fixtureID, manualMode}},
+		{provider.SpawnRequest{PermissionMode: "default"}, []string{"agy", manualMode}},
 		{provider.SpawnRequest{PermissionMode: "accept-edits"}, []string{"agy", "--mode", "accept-edits"}},
 		{provider.SpawnRequest{PermissionMode: "plan", Model: "gemini-3.8-flash-high", Prompt: "go"}, []string{"agy", "--mode", "plan", "--model", "gemini-3.8-flash-high", "--prompt-interactive=go"}},
 		{provider.SpawnRequest{Resume: fixtureID, PermissionMode: "auto", Prompt: "carry on"}, []string{"agy", "--conversation", fixtureID, "--mode", "auto", "--prompt-interactive=carry on"}},
