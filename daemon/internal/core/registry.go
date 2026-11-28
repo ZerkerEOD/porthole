@@ -488,6 +488,15 @@ func (r *Registry) finishLive(s *Session, path string) {
 		if prev.Status == transcript.StatusWaitingPermission && (s.Status == transcript.StatusBusy || r.perm.HasPending(s.Key)) {
 			s.Status = prev.Status
 		}
+		// The scan could not tell what the session is doing. Where hooks
+		// report both the prompt and the end of the turn, what they last
+		// said still holds; without a prompt hook it may be stale.
+		if s.Status == transcript.StatusUnknown && prev.Running && r.caps(s.Provider).PromptHook {
+			switch prev.Status {
+			case transcript.StatusBusy, transcript.StatusIdle, transcript.StatusWaitingInput, transcript.StatusWaitingPermission:
+				s.Status = prev.Status
+			}
+		}
 		s.Spawned, s.PermissionMode, s.LastDenied = prev.Spawned, prev.PermissionMode, prev.LastDenied
 		// The queue is read off the screen between scans; keep it while the
 		// session can still hold one.
@@ -1030,8 +1039,9 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	}
 	r.log.Info("spawned", "provider", req.Provider, "dir", dir, "tmux", name, "pane", pane)
 	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…"}
-	if p.Caps().HasModes() {
-		ph.PermissionMode = firstNonEmpty(req.PermissionMode, ModeDefault)
+	if modes := p.Caps().Modes; len(modes) > 0 {
+		// The first mode is the one the CLI starts in when asked for none.
+		ph.PermissionMode = firstNonEmpty(req.PermissionMode, modes[0])
 	}
 	r.mu.Lock()
 	r.spawned[pane] = spawnInfo{Provider: req.Provider, TmuxSession: name, Dir: dir, At: time.Now()}

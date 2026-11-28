@@ -267,3 +267,43 @@ func TestFakeProviderDisabled(t *testing.T) {
 		t.Fatal("spawned a disabled provider")
 	}
 }
+
+// A scan that cannot tell what a session is doing must not erase what its
+// hooks last reported, but only where hooks report both the prompt and the
+// end of the turn: a status no hook would correct is not kept.
+func TestScanKeepsHookStatus(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		promptHook bool
+		want       string
+	}{
+		{"prompt hook", true, transcript.StatusBusy},
+		{"no prompt hook", false, transcript.StatusUnknown},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &providertest.Fake{ID: "fake", Home: t.TempDir(), CapsV: provider.Caps{Hooks: c.promptHook, PromptHook: c.promptHook, TranscriptStatus: !c.promptHook}}
+			path := fakeTranscript(t, f, "s1", "/work/repo")
+			f.Running = func(env provider.LiveEnv) []provider.Live {
+				var out []provider.Live
+				for _, pr := range env.Procs {
+					out = append(out, provider.Live{SessionID: "s1", Cwd: "/work/repo", ProfileDir: f.Home, Path: path, PID: pr.PID, Kind: "interactive", Status: transcript.StatusUnknown})
+				}
+				return out
+			}
+			r, _ := fakeRegistry(t, f)
+			procs := map[int]tmux.Process{11: {PID: 11, PPID: 1, Name: "fake", Args: "fake"}}
+			r.scanWith(context.Background(), procs, nil)
+			r.SetStatus("fake:s1", transcript.StatusBusy) // what a prompt hook does
+			r.scanWith(context.Background(), procs, nil)
+			if s, _ := r.Get("fake:s1"); s.Status != c.want {
+				t.Fatalf("status after the next scan = %s, want %s", s.Status, c.want)
+			}
+			// A session that has exited starts over when it runs again.
+			r.scanWith(context.Background(), map[int]tmux.Process{}, nil)
+			r.scanWith(context.Background(), procs, nil)
+			if s, _ := r.Get("fake:s1"); s.Status != transcript.StatusUnknown {
+				t.Fatalf("status of a restarted session = %s, want unknown", s.Status)
+			}
+		})
+	}
+}
