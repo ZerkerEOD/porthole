@@ -765,6 +765,9 @@ func (r *Registry) pumpAll() {
 					if lp, ok := ev.Meta["last_prompt"].(string); ok && lp != "" {
 						s.LastPrompt, changed = firstLine(lp, 120), true
 					}
+					if m, ok := ev.Meta["permission_mode"].(string); ok && m != s.PermissionMode && r.modeKnown(s.Provider, m) {
+						s.PermissionMode, changed = m, true
+					}
 				case transcript.TypeUser:
 					s.LastPrompt, changed = firstLine(ev.Text, 120), true
 				case transcript.TypeModelSwitch:

@@ -1,0 +1,48 @@
+ [Current]  Sessions   Issues   Pull requests   Gists
+
+   Actual tide patterns are more complex than the simple two-bulge model suggests. Continents obstruct the movement of water, ocean depths vary, and           ┃
+   underwater ridges and coastlines redirect currents. As a result, some regions experience semidiurnal tides, with two highs and two lows of similar height   ┃
+   each day. Others have diurnal tides, with only one major high and low tide. Mixed tides combine uneven highs and lows. In enclosed or narrow coastal areas, ┃
+   the shape of the shoreline can amplify or delay the tide, causing dramatic differences between nearby locations.                                            ┃
+                                                                                                                                                               ┃
+   The Bay of Fundy in Canada provides a striking example of tidal amplification. Its long, funnel-shaped geography allows water to resonate in response to    ┃
+   the incoming tidal wave. During particularly large tides, the difference between high and low water can exceed fifteen meters. This extraordinary range     ┃
+   reveals how local geography can transform an ordinary global process into an intense regional event.                                                        ┃
+                                                                                                                                                               ┃
+   Tides also shape coastal ecosystems. Salt marshes, tidal flats, mangroves, and estuaries depend on repeated flooding and exposure. Plants and animals in    ┃
+   these habitats must tolerate changing water levels, salinity, temperature, and oxygen availability. Shorebirds feed on exposed mudflats, while fish and     ┃
+   shellfish move with the rising and falling currents. Many marine species synchronize feeding, spawning, or migration with tidal cycles, making tides a      ┃
+   biological clock as well as a physical force.                                                                                                               ┃
+                                                                                                                                                               ┃
+   Humans have depended on tidal knowledge for centuries. Sailors rely on tide tables to avoid shallow waters, enter harbors, and plan voyages. Coastal        ┃
+   construction must account for storm surges, erosion, and maximum water levels. Recreation also follows tidal schedules, especially surfing, fishing,        ┃
+   kayaking, and beachcombing.                                                                                                                                 ┃
+                                                                                                                                                               ┃
+   Tidal energy offers a potential source of renewable power. Barrages trap water during high tide and release it through turbines as the tide falls, while    ┃
+   newer underwater turbines generate electricity from tidal currents. Although tidal power is predictable, it faces challenges including high installation    ┃
+   costs, environmental impacts, corrosion, and limited suitable locations.                                                                                    ┃
+                                                                                                                                                               ┃
+   Ultimately, tides demonstrate that the ocean is not still. It continuously responds to celestial forces and earthly geography, linking distant parts of the ┃
+   planet in recurring patterns. Understanding tides requires astronomy, physics, oceanography, and ecology, but their effects can be observed directly each   ┃
+   day along every shoreline.                                                                                                                                  ┃
+                                                                                                                                                               ┃
+ ❯ Run the shell command: touch probe-no.txt                                                                                                             19:50 ┃
+                                                                                                                                                               ┃
+ ○ Shell Create the requested probe file                                                                                                                       ┃
+   touch probe-no.txt                                                                                                                                          ┃
+                                                                                                                                                               ┃
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Create the requested probe file                                                                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
+│ │ touch probe-no.txt                                                                                                                                       │ │
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │
+│                                                                                                                                                              │
+│ Do you want to run this command?                                                                                                                             │
+│                                                                                                                                                              │
+│   1. Yes                                                                                                                                                     │
+│   2. Yes, and don't ask again for `touch` in this repo (/home/me/proj)                                                                           │
+│ ❯ 3. No, and tell Copilot what to do differently (Esc to stop)                                                                                               │
+│                                                                                                                                                              │
+│ ↑/↓ to navigate · enter to select · esc to cancel                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

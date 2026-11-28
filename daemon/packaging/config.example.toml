@@ -19,6 +19,10 @@ binary = "codex"
 enabled = true
 binary = "agy"
 
+[copilot]
+enabled = true
+binary = "copilot"
+
 [tmux]
 binary = "tmux"
 session_prefix = "ph"       # spawned sessions are named ph-<provider>-<id>

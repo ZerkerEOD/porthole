@@ -35,6 +35,7 @@ type Config struct {
 	Claude      ProviderConfig `toml:"claude"`
 	Codex       ProviderConfig `toml:"codex"`
 	Antigravity ProviderConfig `toml:"antigravity"`
+	Copilot     ProviderConfig `toml:"copilot"`
 	Tmux        TmuxConfig     `toml:"tmux"`
 	Hooks       HooksConfig    `toml:"hooks"`
 	Push        PushConfig     `toml:"push"`
@@ -63,6 +64,8 @@ func (c *Config) Provider(name string) ProviderConfig {
 		return c.Codex
 	case "antigravity":
 		return c.Antigravity
+	case "copilot":
+		return c.Copilot
 	}
 	return ProviderConfig{}
 }
@@ -117,6 +120,7 @@ func Default() *Config {
 		Claude:      ProviderConfig{Binary: "claude"},
 		Codex:       ProviderConfig{Binary: "codex"},
 		Antigravity: ProviderConfig{Binary: "agy"},
+		Copilot:     ProviderConfig{Binary: "copilot"},
 	}
 }
 

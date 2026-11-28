@@ -1,9 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 )
 
 // install-hooks must not create configuration for an agent CLI that is not
@@ -56,5 +60,46 @@ func TestInstallHooksSkipsAbsentAgents(t *testing.T) {
 	run("--codex-home", other)
 	if _, err := os.Stat(filepath.Join(other, "config.toml")); err != nil {
 		t.Errorf("--codex-home did not install: %v", err)
+	}
+}
+
+func TestWithEvent(t *testing.T) {
+	out, ok := withEvent([]byte(`{"sessionId":"s1","toolInput":{"command":"ls"}}`), "permissionRequest")
+	if !ok {
+		t.Fatal("refused a JSON object")
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil || got["porthole_event"] != "permissionRequest" || got["sessionId"] != "s1" || got["toolInput"].(map[string]any)["command"] != "ls" {
+		t.Fatalf("payload = %s (%v)", out, err)
+	}
+	// A payload that already names an event cannot keep its own.
+	out, _ = withEvent([]byte(`{"porthole_event":"agentStop"}`), "sessionEnd")
+	if string(out) != `{"porthole_event":"sessionEnd"}` {
+		t.Fatalf("payload = %s", out)
+	}
+	for _, bad := range []string{"", "null", "[1]", `"x"`, "{"} {
+		if _, ok := withEvent([]byte(bad), "x"); ok {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+// The hook command must outwait the daemon's hold on a permission request,
+// or the phone's answer arrives after the command has given up.
+func TestHookTimeout(t *testing.T) {
+	cfg := config.Default()
+	cfg.Hooks.PermissionTimeoutS = 90
+	for body, want := range map[string]time.Duration{
+		`{"hook_event_name":"PermissionRequest","tool_name":"Bash"}`:            95 * time.Second,
+		`{"hookName":"permissionRequest","porthole_event":"permissionRequest"}`: 95 * time.Second,
+		`{"hook_event_name":"Stop"}`:                                            30 * time.Second,
+		`{"porthole_event":"agentStop"}`:                                        30 * time.Second,
+	} {
+		if got := hookTimeout(cfg, []byte(body)); got != want {
+			t.Errorf("hookTimeout(%s) = %s, want %s", body, got, want)
+		}
+	}
+	if got := hookTimeout(nil, []byte(`{"hookName":"permissionRequest"}`)); got != 30*time.Second {
+		t.Errorf("without a configuration: %s", got)
 	}
 }

@@ -1,0 +1,48 @@
+ [Current]  Sessions   Issues   Pull requests   Gists
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                            │
+│  ╭─╮╭─╮                             │  Getting started                                                                                                     │
+│  ╰─╯╰─╯  Copilot v1.0.117 uses AI.  │  Use the tabs above to explore your sessions and pull requests                                                       │
+│  █ ▘▝ █  Check for mistakes.        │  /init — Initialize Copilot instructions for this repository                                                         │
+│   ▔▔▔▔                              │  /model — Switch models across providers, or use Copilot Fusion                                                      │
+│                                                                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ ● No Copilot instructions found for this repository. Run /init to generate them.
+
+ ● MCP Servers reloaded: 1 server connected
+
+ ❯ Run the shell command: touch probe-tui.txt   then say done.                                                                                           19:49
+
+ ● Copilot Fusion selected MAI Code 2 Flash because it was the best choice out of the models available in your plan.
+
+ $ Shell Create the requested probe file No Content
+   touch probe-tui.txt
+
+ ● done.
+
+ ❯ Write a 600 word essay about tides.                                                                                                                   19:50
+
+ ● Tides are the regular rise and fall of the ocean’s surface, but they are far more than a simple rhythmic movement of water. They reflect the dynamic
+   relationship among Earth, the Moon, the Sun, oceans, and continents. Because tides influence navigation, coastal ecosystems, fishing, recreation, and even
+   renewable energy, they remain an important subject in both science and daily life.
+
+   The primary cause of tides is the Moon’s gravity. Although gravity pulls Earth as a whole toward the Moon, the Moon’s influence is slightly stronger on the
+   side of Earth facing it and weaker on the opposite side. This difference creates tidal bulges in the oceans. One bulges toward the Moon, and the other
+   forms on the side facing away from it. As Earth rotates, a given location generally passes through both bulges, producing two high tides and two low tides
+   over roughly 24 hours and 50 minutes.
+
+   The Sun also affects tides. It is much farther away than the Moon, but its enormous mass gives it a meaningful gravitational influence. When the Sun, Moon,
+   and Earth are aligned during a new moon or full moon, their gravitational effects reinforce one another. The result is spring tides, which have unusually
+   high high tides and unusually low low tides. Despite the name, spring tides occur throughout the year. During first- and third-quarter moons, the Sun and
+   Moon pull at right angles to each other, producing smaller neap tides.
+
+   Actual tide patterns are more complex than
+
+
+ /home/me/proj [⎇ main*%]      Session: 0.31 AIC used
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ◉ Working · 1.5 KiB ctrl+c interrupt                                                                                         Copilot Fusion → mai-code-2-flash

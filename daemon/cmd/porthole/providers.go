@@ -177,8 +177,11 @@ func uninstallHooksCmd() *cobra.Command {
 //
 // Without --provider it posts to /hook, the route of the hooks Claude Code
 // had installed before providers had their own.
+//
+// --event is for a CLI whose payloads do not say which event they are: the
+// name is added to the payload as "porthole_event".
 func hookCmd() *cobra.Command {
-	var prov string
+	var prov, event string
 	c := &cobra.Command{
 		Use:    "hook",
 		Hidden: true,
@@ -196,14 +199,17 @@ func hookCmd() *cobra.Command {
 				}
 				path = "/hook/" + prov
 			}
+			if event != "" {
+				var ok bool
+				if in, ok = withEvent(in, event); !ok {
+					fmt.Println("{}")
+					return nil
+				}
+			}
 			var raw json.RawMessage = in
 			var out json.RawMessage
 			cfg, _ := config.Load(flagConfig)
-			timeout := 30 * time.Second
-			if cfg != nil && strings.Contains(string(in), `"PermissionRequest"`) {
-				timeout = time.Duration(cfg.Hooks.PermissionTimeoutS+5) * time.Second
-			}
-			if err := server.NewLocalClient().Call(cmd.Context(), "POST", path, raw, &out, timeout); err != nil {
+			if err := server.NewLocalClient().Call(cmd.Context(), "POST", path, raw, &out, hookTimeout(cfg, in)); err != nil {
 				fmt.Println("{}")
 				return nil
 			}
@@ -212,7 +218,30 @@ func hookCmd() *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&prov, "provider", "", "provider whose hook this is")
+	c.Flags().StringVar(&event, "event", "", "name of the event, for a CLI whose payload does not carry it")
 	return c
+}
+
+// withEvent adds the event name to a hook payload as "porthole_event". It
+// reports false for a payload that is not a JSON object.
+func withEvent(body []byte, event string) ([]byte, bool) {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(body, &obj) != nil || obj == nil {
+		return nil, false
+	}
+	obj["porthole_event"], _ = json.Marshal(event)
+	out, err := json.Marshal(obj)
+	return out, err == nil
+}
+
+// hookTimeout is how long the hook command waits for the daemon. A
+// permission request, whatever case the CLI spells its event in, may be held
+// for an answer from the phone; everything else is answered at once.
+func hookTimeout(cfg *config.Config, body []byte) time.Duration {
+	if cfg != nil && strings.Contains(strings.ToLower(string(body)), `"permissionrequest"`) {
+		return time.Duration(cfg.Hooks.PermissionTimeoutS+5) * time.Second
+	}
+	return 30 * time.Second
 }
 
 // wrapCmd runs a CLI inside tmux in the current directory so the daemon can

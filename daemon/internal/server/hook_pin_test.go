@@ -400,14 +400,14 @@ func TestPinCodexNotify(t *testing.T) {
 func TestPinHelloFeatures(t *testing.T) {
 	e := newHookEnv(t, nil)
 	got := e.l.srv.features(t.Context())
-	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "push": false, "tmux": false}
+	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "copilot": true, "push": false, "tmux": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
 	off := false
 	e = newHookEnv(t, func(c *config.Config) { c.Codex.Enabled = &off; c.Push.RelayURL = "https://relay.example" })
 	got = e.l.srv.features(t.Context())
-	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "push": true, "tmux": false}
+	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "copilot": true, "push": true, "tmux": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
@@ -424,12 +424,16 @@ func TestHelloProviders(t *testing.T) {
 		c.Codex.Binary = filepath.Join(t.TempDir(), "missing-codex")
 		c.Codex.Enabled = &off
 		c.Antigravity.Binary = filepath.Join(t.TempDir(), "missing-agy")
+		c.Copilot.Binary = filepath.Join(t.TempDir(), "missing-copilot")
 	})
 	got := e.l.srv.providers()
-	if len(got) != 3 || got[0].ID != "claude" || got[1].ID != "codex" || got[2].ID != "antigravity" {
+	if len(got) != 4 || got[0].ID != "claude" || got[1].ID != "codex" || got[2].ID != "antigravity" || got[3].ID != "copilot" {
 		t.Fatalf("providers = %+v", got)
 	}
-	c, x, a := got[0], got[1], got[2]
+	c, x, a, g := got[0], got[1], got[2], got[3]
+	if g.Label != "Copilot" || !g.Enabled || g.Installed || !g.Caps.Approvals || !g.Caps.ModeSwitch || g.Caps.Questions || len(g.Caps.Modes) != 3 || g.Caps.Modes[0] != "interactive" {
+		t.Fatalf("copilot = %+v", g)
+	}
 	// Prompts and the mode are read off its terminal screen; it has no
 	// question flow, queue or subagents.
 	if a.Label != "Antigravity" || !a.Enabled || a.Installed || !a.Caps.Approvals || !a.Caps.ModeSwitch || a.Caps.Questions || a.Caps.Queue || len(a.Caps.Modes) != 4 || a.Caps.Modes[0] != "default" || !a.Caps.Hooks {

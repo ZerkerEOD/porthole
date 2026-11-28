@@ -8,6 +8,7 @@ import (
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/antigravity"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/codex"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider/copilot"
 )
 
 func init() {
@@ -16,4 +17,5 @@ func init() {
 	provider.Register(claude.Provider{})
 	provider.Register(codex.Provider{})
 	provider.Register(antigravity.Provider{})
+	provider.Register(copilot.Provider{})
 }
