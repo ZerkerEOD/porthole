@@ -156,7 +156,7 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   static String _modeLabel(String mode) => switch (mode) {
         'default' => 'Manual (ask before each tool)',
         'plan' => 'Plan mode',
-        'acceptEdits' => 'Accept edits',
+        'acceptEdits' || 'accept-edits' => 'Accept edits',
         'auto' => 'Auto mode',
         _ => PermissionMode.byValue(mode)?.label ?? mode,
       };

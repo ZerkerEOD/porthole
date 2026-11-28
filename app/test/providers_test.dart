@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porthole/client.dart';
 import 'package:porthole/providers.dart';
 import 'package:porthole/screens/new_session.dart';
+import 'package:porthole/widgets/event_tile.dart';
 import 'package:porthole/widgets/session_tile.dart';
 import 'package:porthole/models.dart';
 
@@ -170,6 +171,33 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [SessionTile(s: s, onTap: () {}), SessionTile(s: t, onTap: () {})]))));
       expect(find.textContaining('⏸ Plan'), findsOneWidget);
     });
+
+    testWidgets('another agent\'s name for a mode shows as that mode', (tester) async {
+      final s = Session.fromJson({...session('antigravity:1', status: 'busy'), 'provider': 'antigravity', 'permission_mode': 'accept-edits'});
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [SessionTile(s: s, onTap: () {})]))));
+      expect(find.textContaining('⏵⏵ Edits'), findsOneWidget);
+    });
+  });
+
+  group('tool cards', () {
+    testWidgets('an agent\'s own tool and argument names get the summary and the icon', (tester) async {
+      Event use(String name, Map<String, dynamic> input) => Event.fromJson({'seq': 1, 'type': 'tool.use', 'ts': '2026-01-01T00:00:00Z', 'tool': {'id': 't', 'name': name, 'input': input}});
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ListView(children: [
+            EventTile(event: use('run_command', {'CommandLine': 'ls -la', 'WaitMsBeforeAsync': 5000, 'toolSummary': 'List files'})),
+            EventTile(event: use('read_file', {'Path': '/work/notes.txt'})),
+            EventTile(event: use('edit_file', {'Path': '/work/main.go', 'Target': 'a', 'Replacement': 'b'})),
+          ]),
+        ),
+      ));
+      expect(find.text('run_command  ls -la'), findsOneWidget);
+      expect(find.text('read_file  /work/notes.txt'), findsOneWidget);
+      expect(find.text('edit_file  /work/main.go'), findsOneWidget);
+      expect(find.byIcon(Icons.terminal), findsOneWidget);
+      expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    });
   });
 
   group('session screen', () {
@@ -236,7 +264,7 @@ void main() {
         'providers': [
           _prov('claude', label: 'Claude', caps: _claudeCaps),
           _prov('codex', label: 'Codex', caps: {'hooks': true}),
-          _prov('antigravity', label: 'Antigravity', caps: {'hooks': true, 'modes': ['default', 'accept-edits', 'auto', 'plan']}),
+          _prov('antigravity', label: 'Antigravity', caps: {'hooks': true, 'modes': ['default', 'accept-edits', 'plan', 'auto', 'turbo']}),
           _prov('copilot', label: 'Copilot', installed: false),
         ],
       });
@@ -249,8 +277,11 @@ void main() {
       expect(find.text('Permission mode'), findsOneWidget);
       await tester.tap(find.text('Manual (ask before each tool)'));
       await tester.pumpAndSettle();
-      // A mode this build has no label for is listed under its own name.
-      await tester.tap(find.text('accept-edits').last);
+      // Another agent's spelling of a mode reads like the mode; one this
+      // build has no label for is listed under its own name.
+      expect(find.text('turbo'), findsOneWidget);
+      expect(find.text('accept-edits'), findsNothing);
+      await tester.tap(find.text('Accept edits').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Start in tmux'));
       await tester.pump();

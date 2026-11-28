@@ -287,8 +287,12 @@ class _ToolCard extends StatelessWidget {
     if (t == null) return '';
     final i = t.input;
     if (i is Map) {
-      for (final k in ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt']) {
-        if (i[k] is String && (i[k] as String).isNotEmpty) return i[k] as String;
+      // Agents name the same arguments differently ("command", "CommandLine",
+      // "file_path", "Path"), so keys are compared without case.
+      final byKey = {for (final e in i.entries) '${e.key}'.toLowerCase(): e.value};
+      for (final k in ['command', 'commandline', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt']) {
+        final v = byKey[k];
+        if (v is String && v.isNotEmpty) return v;
       }
       if (i['command'] is List) return (i['command'] as List).join(' ');
     }
@@ -342,21 +346,36 @@ class _ToolCard extends StatelessWidget {
     switch (n) {
       case 'Bash':
       case 'shell':
+      case 'run_command':
         return Icons.terminal;
       case 'Read':
+      case 'read_file':
+      case 'view_file':
         return Icons.description_outlined;
       case 'Edit':
       case 'Write':
       case 'apply_patch':
+      case 'edit_file':
+      case 'write_file':
+      case 'write_to_file':
+      case 'replace_file_content':
+      case 'multi_replace_file_content':
         return Icons.edit_outlined;
       case 'Grep':
       case 'Glob':
+      case 'grep_search':
+      case 'find_by_name':
+      case 'list_dir':
         return Icons.search;
       case 'WebSearch':
       case 'WebFetch':
       case 'web_search':
+      case 'search_web':
+      case 'read_url_content':
         return Icons.public;
       case 'Agent':
+      case 'invoke_subagent':
+      case 'browser_subagent':
         return Icons.smart_toy_outlined;
       default:
         return Icons.build_outlined;

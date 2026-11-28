@@ -35,9 +35,11 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     expect(c.online, isTrue);
     expect(c.daemonName, 'demo-box');
-    expect(c.sessions.keys, containsAll([fx.claude1, fx.claude2, fx.codex1, fx.claude0, fx.codex0]));
+    expect(c.sessions.keys, containsAll([fx.claude1, fx.claude2, fx.codex1, fx.claude0, fx.codex0, fx.antigravity0]));
     expect(c.sessions[fx.claude2]?.status, 'waiting_input');
-    expect(c.sessions.values.where((s) => !s.running).length, 2, reason: 'two history entries');
+    expect(c.sessions.values.where((s) => !s.running).length, 3, reason: 'three history entries');
+    expect(c.provider('antigravity').caps.modes, ['default', 'accept-edits', 'plan', 'auto']);
+    expect(c.startableProviders.map((p) => p.id), ['claude', 'codex', 'antigravity']);
     final (evs, more) = await c.subscribe(fx.claude1);
     expect(more, isFalse);
     expect(evs.map((e) => e.type), containsAll(['assistant.thinking', 'tool.use', 'tool.result']));

@@ -75,6 +75,7 @@ const codex1 = 'codex:demo-codex-1';
 const claude2 = 'claude:demo-claude-2';
 const claude0 = 'claude:demo-claude-0';
 const codex0 = 'codex:demo-codex-0';
+const antigravity0 = 'antigravity:demo-antigravity-0';
 // build-box
 const bbClaude1 = 'claude:demo-bb-claude-1';
 const bbCodex1 = 'codex:demo-bb-codex-1';
@@ -88,7 +89,7 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
       'version': '0.9.0-demo',
       'protocol': 1,
       'device': 'demo',
-      'features': {'claude': true, 'codex': true, 'push': false, 'tmux': true},
+      'features': {'claude': true, 'codex': true, 'antigravity': true, 'push': false, 'tmux': true},
       'providers': [
         {
           'id': 'claude',
@@ -98,6 +99,13 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
           'caps': {'hooks': true, 'approvals': true, 'questions': true, 'modes': ['default', 'plan', 'acceptEdits', 'auto'], 'mode_switch': true, 'queue': true, 'bang': true, 'subagents': true, 'images': true},
         },
         {'id': 'codex', 'label': 'Codex', 'enabled': true, 'installed': true, 'caps': {'hooks': true}},
+        {
+          'id': 'antigravity',
+          'label': 'Antigravity',
+          'enabled': true,
+          'installed': true,
+          'caps': {'hooks': true, 'modes': ['default', 'accept-edits', 'plan', 'auto']},
+        },
       ],
       'sessions': sessions(machine),
       'permissions': <Map<String, dynamic>>[],
@@ -250,6 +258,22 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'started_at': _iso(const Duration(days: 5, hours: 2)),
       'updated_at': _iso(const Duration(days: 5)),
     },
+    {
+      'key': antigravity0,
+      'id': 'demo-antigravity-0',
+      'provider': 'antigravity',
+      'title': 'Add a changelog entry for the relay fix',
+      'cwd': '/home/dev/src/porthole/relay',
+      'repo': 'porthole/relay',
+      'branch': 'main',
+      'status': 'exited',
+      'running': false,
+      'controllable': false,
+      'model': 'gemini-4-neon-high',
+      'last_prompt': 'Add a changelog entry for the relay fix',
+      'started_at': _iso(const Duration(days: 6, hours: 1)),
+      'updated_at': _iso(const Duration(days: 6)),
+    },
   ];
 }
 
@@ -367,6 +391,15 @@ List<Map<String, dynamic>> transcript(String key) {
         _ev(2, 'tool.use', const Duration(days: 5, hours: 1, minutes: 50), tool: {'id': 'tu_d1', 'name': 'Bash', 'input': {'command': 'flutter pub upgrade && flutter analyze'}}),
         _ev(3, 'tool.result', const Duration(days: 5, hours: 1, minutes: 48), result: {'tool_use_id': 'tu_d1', 'is_error': false}, text: 'Changed 9 dependencies!\nAnalyzing app...\n   info - \'withOpacity\' is deprecated - lib/widgets/ansi.dart:41:18\n2 issues found.'),
         _ev(4, 'assistant.text', const Duration(days: 5), text: 'Nine packages bumped, both deprecations replaced with `withValues`, analyzer clean. Committed on chore/deps.'),
+      ];
+    case antigravity0:
+      return [
+        _ev(1, 'user', const Duration(days: 6, hours: 1), text: 'Add a changelog entry for the relay fix.'),
+        _ev(2, 'tool.use', const Duration(days: 6, minutes: 58), tool: {'id': 'step-1.0', 'name': 'read_file', 'input': {'Path': '/home/dev/src/porthole/relay/CHANGELOG.md'}}),
+        _ev(3, 'tool.result', const Duration(days: 6, minutes: 57), result: {'tool_use_id': 'step-1.0', 'is_error': false}, text: 'Showing lines 1-4 of 4\n1: # Changelog\n2: \n3: ## 0.3.1\n4: - Rate limit per device.'),
+        _ev(4, 'tool.use', const Duration(days: 6, minutes: 56), tool: {'id': 'step-3.0', 'name': 'edit_file', 'input': {'Path': '/home/dev/src/porthole/relay/CHANGELOG.md', 'Target': '## 0.3.1', 'Replacement': '## 0.3.2\n- Close the socket when the device unpairs.\n\n## 0.3.1'}}),
+        _ev(5, 'tool.result', const Duration(days: 6, minutes: 55), result: {'tool_use_id': 'step-3.0', 'is_error': false}, text: 'Made 1 replacement in /home/dev/src/porthole/relay/CHANGELOG.md starting at line 3 (+3/-0 lines).'),
+        _ev(6, 'assistant.text', const Duration(days: 6), text: 'Added a 0.3.2 section with the unpair fix above 0.3.1.'),
       ];
     case bbClaude1:
       return [

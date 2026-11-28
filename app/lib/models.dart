@@ -517,12 +517,17 @@ class PermissionMode {
   static List<PermissionMode> switchable(String current) =>
       [for (final m in all) if (m.value != 'dontAsk' && (m.value != 'bypassPermissions' || current == 'bypassPermissions')) m];
 
+  /// The entry for a mode name. Other agents spell the same modes their own
+  /// way; those names are shown like the mode they mean.
   static PermissionMode? byValue(String v) {
+    final name = _aliases[v] ?? v;
     for (final m in all) {
-      if (m.value == v) return m;
+      if (m.value == name) return m;
     }
     return null;
   }
+
+  static const _aliases = {'accept-edits': 'acceptEdits'};
 }
 
 class Skill {
