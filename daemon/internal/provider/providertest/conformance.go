@@ -33,6 +33,10 @@ type Fixture struct {
 	// SessionID and Cwd are what Summarize must read from Transcript.
 	SessionID string
 	Cwd       string
+	// Files are other files the CLI keeps and Summarize reads, as path
+	// relative to the home directory to fixture file. A CLI whose transcript
+	// does not say where the session ran keeps that in an index of its own.
+	Files map[string]string
 	// EventTypes, when set, is the exact sequence of event types the parser
 	// must produce for Transcript.
 	EventTypes []string
@@ -205,6 +209,19 @@ func store(t *testing.T, p provider.Provider, fx Fixture) {
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	for rel, src := range fx.Files {
+		data, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	profs := p.Profiles(nil, nil)
 	if len(profs) != 1 || profs[0].Dir != dir {
@@ -293,26 +310,34 @@ func spawn(t *testing.T, p provider.Provider) {
 			}
 		}
 	}
-	// A prompt is free text. It must arrive as one argument, and one that
-	// looks like a flag must not be where the CLI reads flags.
+	// A prompt is free text. It must arrive whole in one argument, and one
+	// that looks like a flag must not be where the CLI reads flags: it
+	// follows "--", is the value of the flag before it, or is attached to
+	// its flag as --name=prompt (where a CLI may need a space in front of a
+	// dash to take it as text).
 	for _, prompt := range []string{"fix the bug", "--help", "-p x", "two\nlines", "it's \"quoted\" $HOME"} {
 		argv, err := p.SpawnArgv(bin, provider.SpawnRequest{Prompt: prompt})
 		if err != nil {
 			t.Errorf("prompt %q refused: %v", prompt, err)
 			continue
 		}
-		at := -1
+		at, attached := -1, false
 		for i, a := range argv {
 			if a == prompt {
 				at = i
+			} else if flag, v, ok := strings.Cut(a, "="); ok && strings.HasPrefix(flag, "--") && strings.TrimLeft(v, " ") == prompt {
+				at, attached = i, true
 			}
 		}
 		if at < 1 {
 			t.Errorf("prompt %q is not one argument of %q", prompt, argv)
 			continue
 		}
+		if attached {
+			continue
+		}
 		if prev := argv[at-1]; prev != "--" && !strings.HasPrefix(prev, "-") {
-			t.Errorf("prompt %q follows %q: put it after \"--\" or make it a flag's value", prompt, prev)
+			t.Errorf("prompt %q follows %q: put it after \"--\", make it a flag's value or attach it to its flag", prompt, prev)
 		}
 	}
 }

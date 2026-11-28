@@ -27,16 +27,18 @@ type Config struct {
 	// `porthole add` records them in repos.toml; this key lets config.toml
 	// list them too.
 	Repos []string `toml:"repos"`
-	// Profiles are extra CLAUDE_CONFIG_DIR / CODEX_HOME directories to watch
-	// even when no process is using them.
+	// Profiles are extra agent home directories (CLAUDE_CONFIG_DIR,
+	// CODEX_HOME, a second ~/.gemini) to watch even when no process is
+	// using them.
 	Profiles []string `toml:"profiles"`
 
-	Claude ProviderConfig `toml:"claude"`
-	Codex  ProviderConfig `toml:"codex"`
-	Tmux   TmuxConfig     `toml:"tmux"`
-	Hooks  HooksConfig    `toml:"hooks"`
-	Push   PushConfig     `toml:"push"`
-	Cswap  CswapConfig    `toml:"cswap"`
+	Claude      ProviderConfig `toml:"claude"`
+	Codex       ProviderConfig `toml:"codex"`
+	Antigravity ProviderConfig `toml:"antigravity"`
+	Tmux        TmuxConfig     `toml:"tmux"`
+	Hooks       HooksConfig    `toml:"hooks"`
+	Push        PushConfig     `toml:"push"`
+	Cswap       CswapConfig    `toml:"cswap"`
 
 	// Path is the config.toml the values came from (set by Load).
 	Path string `toml:"-"`
@@ -59,6 +61,8 @@ func (c *Config) Provider(name string) ProviderConfig {
 		return c.Claude
 	case "codex":
 		return c.Codex
+	case "antigravity":
+		return c.Antigravity
 	}
 	return ProviderConfig{}
 }
@@ -102,16 +106,17 @@ func Default() *Config {
 		host = "porthole"
 	}
 	return &Config{
-		Name:       host,
-		Listen:     []string{"auto"},
-		Port:       7433,
-		Workspaces: []string{},
-		Repos:      []string{},
-		Tmux:       TmuxConfig{Binary: "tmux", SessionPrefix: "ph"},
-		Hooks:      HooksConfig{PermissionTimeoutS: 60, PermissionTimeoutDetachedS: 300},
-		Cswap:      CswapConfig{Binary: "cswap", PollIntervalS: 150},
-		Claude:     ProviderConfig{Binary: "claude"},
-		Codex:      ProviderConfig{Binary: "codex"},
+		Name:        host,
+		Listen:      []string{"auto"},
+		Port:        7433,
+		Workspaces:  []string{},
+		Repos:       []string{},
+		Tmux:        TmuxConfig{Binary: "tmux", SessionPrefix: "ph"},
+		Hooks:       HooksConfig{PermissionTimeoutS: 60, PermissionTimeoutDetachedS: 300},
+		Cswap:       CswapConfig{Binary: "cswap", PollIntervalS: 150},
+		Claude:      ProviderConfig{Binary: "claude"},
+		Codex:       ProviderConfig{Binary: "codex"},
+		Antigravity: ProviderConfig{Binary: "agy"},
 	}
 }
 

@@ -5,6 +5,7 @@ package all
 
 import (
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider/antigravity"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/claude"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/codex"
 )
@@ -14,4 +15,5 @@ func init() {
 	// provider.Register.
 	provider.Register(claude.Provider{})
 	provider.Register(codex.Provider{})
+	provider.Register(antigravity.Provider{})
 }

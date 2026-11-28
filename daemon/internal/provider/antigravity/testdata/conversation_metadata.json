@@ -1,0 +1,31 @@
+{
+ "conversations": {
+  "092a41db-0aca-46e5-91ee-8ad0390c5026": {
+   "summary": {
+    "ID": "092a41db-0aca-46e5-91ee-8ad0390c5026",
+    "Title": "",
+    "Preview": "Reply with the single word: pong",
+    "NumSteps": 2,
+    "Loaded": true,
+    "UpdatedAt": "2026-11-28T08:30:42.219072126Z",
+    "WorkspaceURIs": [
+     "file:///home/me/proj"
+    ],
+    "AppDataDir": "antigravity-cli",
+    "ProjectID": "default-cli-project",
+    "AgentName": "",
+    "GroupID": "",
+    "Internal": false,
+    "Cloud": false,
+    "CloudProject": {
+     "ID": "",
+     "Name": ""
+    },
+    "PermissionPreset": 0,
+    "AgentMode": 0
+   },
+   "is_internal": false,
+   "last_modified_time": "2026-11-28T08:31:07.398061037Z"
+  }
+ }
+}

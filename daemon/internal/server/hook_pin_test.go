@@ -400,14 +400,14 @@ func TestPinCodexNotify(t *testing.T) {
 func TestPinHelloFeatures(t *testing.T) {
 	e := newHookEnv(t, nil)
 	got := e.l.srv.features(t.Context())
-	want := map[string]bool{"claude": true, "codex": true, "push": false, "tmux": false}
+	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "push": false, "tmux": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
 	off := false
 	e = newHookEnv(t, func(c *config.Config) { c.Codex.Enabled = &off; c.Push.RelayURL = "https://relay.example" })
 	got = e.l.srv.features(t.Context())
-	want = map[string]bool{"claude": true, "codex": false, "push": true, "tmux": false}
+	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "push": true, "tmux": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
@@ -423,12 +423,17 @@ func TestHelloProviders(t *testing.T) {
 		c.Claude.Binary = bin
 		c.Codex.Binary = filepath.Join(t.TempDir(), "missing-codex")
 		c.Codex.Enabled = &off
+		c.Antigravity.Binary = filepath.Join(t.TempDir(), "missing-agy")
 	})
 	got := e.l.srv.providers()
-	if len(got) != 2 || got[0].ID != "claude" || got[1].ID != "codex" {
+	if len(got) != 3 || got[0].ID != "claude" || got[1].ID != "codex" || got[2].ID != "antigravity" {
 		t.Fatalf("providers = %+v", got)
 	}
-	c, x := got[0], got[1]
+	c, x, a := got[0], got[1], got[2]
+	// Started in a mode, but nothing answers its prompts from the app.
+	if a.Label != "Antigravity" || !a.Enabled || a.Installed || a.Caps.Approvals || a.Caps.ModeSwitch || len(a.Caps.Modes) != 4 || a.Caps.Modes[0] != "default" || !a.Caps.Hooks {
+		t.Fatalf("antigravity = %+v", a)
+	}
 	if c.Label != "Claude" || !c.Enabled || !c.Installed || !c.Caps.Approvals || !c.Caps.Questions || !c.Caps.ModeSwitch || len(c.Caps.Modes) == 0 {
 		t.Fatalf("claude = %+v", c)
 	}
