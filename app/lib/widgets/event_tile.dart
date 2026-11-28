@@ -345,12 +345,14 @@ class _ToolCard extends StatelessWidget {
   static IconData _iconFor(String n) {
     switch (n) {
       case 'Bash':
+      case 'bash':
       case 'shell':
       case 'run_command':
         return Icons.terminal;
       case 'Read':
       case 'read_file':
       case 'view_file':
+      case 'view':
         return Icons.description_outlined;
       case 'Edit':
       case 'Write':

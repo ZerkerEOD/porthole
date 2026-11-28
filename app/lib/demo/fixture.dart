@@ -76,6 +76,7 @@ const claude2 = 'claude:demo-claude-2';
 const claude0 = 'claude:demo-claude-0';
 const codex0 = 'codex:demo-codex-0';
 const antigravity0 = 'antigravity:demo-antigravity-0';
+const copilot0 = 'copilot:demo-copilot-0';
 // build-box
 const bbClaude1 = 'claude:demo-bb-claude-1';
 const bbCodex1 = 'codex:demo-bb-codex-1';
@@ -89,7 +90,7 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
       'version': '0.9.0-demo',
       'protocol': 1,
       'device': 'demo',
-      'features': {'claude': true, 'codex': true, 'antigravity': true, 'push': false, 'tmux': true},
+      'features': {'claude': true, 'codex': true, 'antigravity': true, 'copilot': true, 'push': false, 'tmux': true},
       'providers': [
         {
           'id': 'claude',
@@ -105,6 +106,13 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
           'enabled': true,
           'installed': true,
           'caps': {'hooks': true, 'approvals': true, 'modes': ['default', 'accept-edits', 'plan', 'auto'], 'mode_switch': true},
+        },
+        {
+          'id': 'copilot',
+          'label': 'Copilot',
+          'enabled': true,
+          'installed': true,
+          'caps': {'hooks': true, 'approvals': true, 'modes': ['interactive', 'plan', 'autopilot'], 'mode_switch': true},
         },
       ],
       'sessions': sessions(machine),
@@ -274,6 +282,22 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'started_at': _iso(const Duration(days: 6, hours: 1)),
       'updated_at': _iso(const Duration(days: 6)),
     },
+    {
+      'key': copilot0,
+      'id': 'demo-copilot-0',
+      'provider': 'copilot',
+      'title': 'Count the TODO comments',
+      'cwd': '/home/dev/src/porthole/daemon',
+      'repo': 'porthole/daemon',
+      'branch': 'main',
+      'status': 'exited',
+      'running': false,
+      'controllable': false,
+      'model': 'mai-code-2-flash',
+      'last_prompt': 'How many TODO comments are left in the daemon?',
+      'started_at': _iso(const Duration(days: 7, hours: 1)),
+      'updated_at': _iso(const Duration(days: 7)),
+    },
   ];
 }
 
@@ -400,6 +424,13 @@ List<Map<String, dynamic>> transcript(String key) {
         _ev(4, 'tool.use', const Duration(days: 6, minutes: 56), tool: {'id': 'step-3.0', 'name': 'edit_file', 'input': {'Path': '/home/dev/src/porthole/relay/CHANGELOG.md', 'Target': '## 0.3.1', 'Replacement': '## 0.3.2\n- Close the socket when the device unpairs.\n\n## 0.3.1'}}),
         _ev(5, 'tool.result', const Duration(days: 6, minutes: 55), result: {'tool_use_id': 'step-3.0', 'is_error': false}, text: 'Made 1 replacement in /home/dev/src/porthole/relay/CHANGELOG.md starting at line 3 (+3/-0 lines).'),
         _ev(6, 'assistant.text', const Duration(days: 6), text: 'Added a 0.3.2 section with the unpair fix above 0.3.1.'),
+      ];
+    case copilot0:
+      return [
+        _ev(1, 'user', const Duration(days: 7, hours: 1), text: 'How many TODO comments are left in the daemon?'),
+        _ev(2, 'tool.use', const Duration(days: 7, minutes: 59), tool: {'id': 'call_1', 'name': 'bash', 'input': {'command': 'grep -rn "TODO" --include=*.go . | wc -l', 'description': 'Count TODO comments'}}),
+        _ev(3, 'tool.result', const Duration(days: 7, minutes: 58), result: {'tool_use_id': 'call_1', 'is_error': false}, text: '7\n<shellId: 0 completed with exit code 0>'),
+        _ev(4, 'assistant.text', const Duration(days: 7), text: 'Seven TODO comments remain, five of them in `internal/core`.'),
       ];
     case bbClaude1:
       return [

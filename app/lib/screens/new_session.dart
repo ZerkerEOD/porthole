@@ -158,6 +158,8 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
         'plan' => 'Plan mode',
         'acceptEdits' || 'accept-edits' => 'Accept edits',
         'auto' => 'Auto mode',
+        'interactive' => 'Interactive (ask before each tool)',
+        'autopilot' => 'Autopilot',
         _ => PermissionMode.byValue(mode)?.label ?? mode,
       };
 

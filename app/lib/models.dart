@@ -524,8 +524,17 @@ class PermissionMode {
     for (final m in all) {
       if (m.value == name) return m;
     }
+    for (final m in _others) {
+      if (m.value == name) return m;
+    }
     return null;
   }
+
+  /// Modes only other agents have, under the names their daemons list.
+  static const _others = [
+    PermissionMode('interactive', 'Interactive', 'Interactive', '⏸', 'The agent asks before it runs a command or changes a file.'),
+    PermissionMode('autopilot', 'Autopilot', 'Autopilot', '⏵⏵', 'The agent keeps going on its own; anything that would need your approval is refused.'),
+  ];
 
   static const _aliases = {'accept-edits': 'acceptEdits'};
 
@@ -543,7 +552,7 @@ class PermissionMode {
   static List<PermissionMode> named(List<String> values) => [
         for (final v in values)
           if (byValue(v) case final m?)
-            PermissionMode(v, m.label, m.short, m.glyph, _generic[m.value] ?? '')
+            PermissionMode(v, m.label, m.short, m.glyph, _generic[m.value] ?? (_others.contains(m) ? m.description : ''))
           else
             PermissionMode(v, v, v, '', ''),
       ];

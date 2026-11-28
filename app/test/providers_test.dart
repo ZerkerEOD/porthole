@@ -270,6 +270,26 @@ void main() {
       await finish(tester, c);
     });
 
+    testWidgets('Copilot\'s own modes have names and descriptions', (tester) async {
+      final cop = {...session('copilot:1', status: 'idle'), 'provider': 'copilot', 'permission_mode': 'interactive'};
+      final c = await pumpSession(tester, 'copilot:1', sessions: [cop]);
+      c.inject('hello', {
+        'sessions': [cop],
+        'providers': [_prov('copilot', label: 'Copilot', caps: {'hooks': true, 'approvals': true, 'modes': ['interactive', 'plan', 'autopilot'], 'mode_switch': true})],
+      });
+      await tester.pump();
+      expect(find.text('⏸ Interactive'), findsOneWidget, reason: 'the chip');
+      await tester.tap(find.byKey(const ValueKey('mode-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('⏵⏵ Autopilot'), findsOneWidget);
+      expect(find.text('The agent keeps going on its own; anything that would need your approval is refused.'), findsOneWidget);
+      expect(find.textContaining('Claude'), findsNothing);
+      await tester.tap(find.text('⏵⏵ Autopilot'));
+      await tester.pumpAndSettle();
+      expect(c.sent('session.mode').single, {'key': 'copilot:1', 'mode': 'autopilot'});
+      await finish(tester, c);
+    });
+
     testWidgets('a placeholder at its prompt reads as ready, not as starting', (tester) async {
       final ph = {...session('antigravity:pending:%1', status: 'idle', pending: true), 'provider': 'antigravity', 'title': 'New Antigravity session'};
       final c = await pumpSession(tester, 'antigravity:pending:%1', sessions: [ph]);
