@@ -179,6 +179,34 @@ void main() {
     });
   });
 
+  group('prompts read off the terminal', () {
+    PermissionRequest req(Map<String, dynamic> extra) => PermissionRequest.fromJson({'id': 'screen:antigravity:1:abc', 'session_key': 'antigravity:1', 'recovered': true, ...extra});
+
+    testWidgets('a yes-or-no prompt keeps Allow and Deny on the banner', (tester) async {
+      final c = FakeClient();
+      final r = req({'tool_name': 'Command', 'detail': 'touch a.txt', 'prompt': 'Run this command?', 'options': ['Yes, run command', 'No, cancel']});
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: PermissionBanner(client: c, req: r))));
+      expect(find.textContaining('wants to run Command: touch a.txt'), findsOneWidget);
+      await tester.tap(find.text('Allow'));
+      await tester.pump();
+      expect(c.sent('permission.answer').single, {'id': r.id, 'behavior': 'allow'});
+      c.close();
+    });
+
+    testWidgets('a question with its own choices can only be skipped from the banner', (tester) async {
+      final c = FakeClient();
+      final r = req({'tool_name': 'Question', 'prompt': 'Question 1/1: Which colour do you prefer?', 'options': ['Red', 'Green', 'Blue', 'Write-in...']});
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: PermissionBanner(client: c, req: r))));
+      expect(find.textContaining('asks: Question 1/1: Which colour do you prefer?'), findsOneWidget);
+      expect(find.text('Allow'), findsNothing);
+      expect(find.text('Deny'), findsNothing);
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+      expect(c.sent('permission.answer').single, {'id': r.id, 'behavior': 'deny'});
+      c.close();
+    });
+  });
+
   group('tool cards', () {
     testWidgets('an agent\'s own tool and argument names get the summary and the icon', (tester) async {
       Event use(String name, Map<String, dynamic> input) => Event.fromJson({'seq': 1, 'type': 'tool.use', 'ts': '2026-01-01T00:00:00Z', 'tool': {'id': 't', 'name': name, 'input': input}});
@@ -217,6 +245,37 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('mode-button')), findsOneWidget);
       expect(find.text('⏸ Plan'), findsOneWidget);
+      await finish(tester, c);
+    });
+
+    testWidgets('the mode sheet of another agent lists its own modes and sends its spelling', (tester) async {
+      final agy = {...session('antigravity:1', status: 'idle'), 'provider': 'antigravity', 'permission_mode': 'default'};
+      final c = await pumpSession(tester, 'antigravity:1', sessions: [agy]);
+      c.inject('hello', {
+        'sessions': [agy],
+        'providers': [_prov('antigravity', label: 'Antigravity', caps: {'hooks': true, 'approvals': true, 'modes': ['default', 'accept-edits', 'plan', 'auto'], 'mode_switch': true})],
+      });
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('mode-button')));
+      await tester.pumpAndSettle();
+      // Four modes, described for an agent in general: nothing about Claude,
+      // and none of the modes only Claude Code has.
+      expect(find.text('⏵⏵ Accept edits'), findsOneWidget);
+      expect(find.text('File edits go ahead without asking; commands still prompt.'), findsOneWidget);
+      expect(find.textContaining('Claude'), findsNothing);
+      expect(find.textContaining('Bypass'), findsNothing);
+      await tester.tap(find.text('⏵⏵ Accept edits'));
+      await tester.pumpAndSettle();
+      expect(c.sent('session.mode').single, {'key': 'antigravity:1', 'mode': 'accept-edits'});
+      await finish(tester, c);
+    });
+
+    testWidgets('a placeholder at its prompt reads as ready, not as starting', (tester) async {
+      final ph = {...session('antigravity:pending:%1', status: 'idle', pending: true), 'provider': 'antigravity', 'title': 'New Antigravity session'};
+      final c = await pumpSession(tester, 'antigravity:pending:%1', sessions: [ph]);
+      expect(find.text('Ready for your first message'), findsOneWidget);
+      expect(find.text('Starting the session…'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await finish(tester, c);
     });
 

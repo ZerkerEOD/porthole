@@ -92,7 +92,7 @@ const builtinProviders = <ProviderInfo>[
     caps: ProviderCaps(hooks: true, approvals: true, questions: true, modes: ['default', 'plan', 'acceptEdits', 'auto'], modeSwitch: true, queue: true, bang: true, subagents: true, images: true),
   ),
   ProviderInfo(id: 'codex', label: 'Codex', color: Color(0xFF10A37F), caps: ProviderCaps(hooks: true)),
-  ProviderInfo(id: 'antigravity', label: 'Antigravity', color: Color(0xFFA78BFA), caps: ProviderCaps(hooks: true, modes: ['default', 'accept-edits', 'plan', 'auto'])),
+  ProviderInfo(id: 'antigravity', label: 'Antigravity', color: Color(0xFFA78BFA), caps: ProviderCaps(hooks: true, approvals: true, modes: ['default', 'accept-edits', 'plan', 'auto'], modeSwitch: true)),
   ProviderInfo(id: 'copilot', label: 'Copilot', color: Color(0xFFE3B341)),
 ];
 

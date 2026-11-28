@@ -237,7 +237,9 @@ class SessionState {
 SessionState sessionState(BuildContext context, Session? s) {
   final cs = Theme.of(context).colorScheme;
   if (s == null) return SessionState('unknown', Icons.help_outline, cs.outlineVariant);
-  if (s.pending) return SessionState('starting', Icons.hourglass_empty, cs.outline, spinning: true);
+  // A placeholder that reports idle is a CLI at its prompt with no
+  // conversation yet; it reads like any other ready session.
+  if (s.pending && s.status != 'idle') return SessionState('starting', Icons.hourglass_empty, cs.outline, spinning: true);
   switch (s.status) {
     case 'busy':
       final n = s.agentsRunning;

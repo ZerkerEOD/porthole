@@ -104,7 +104,7 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
           'label': 'Antigravity',
           'enabled': true,
           'installed': true,
-          'caps': {'hooks': true, 'modes': ['default', 'accept-edits', 'plan', 'auto']},
+          'caps': {'hooks': true, 'approvals': true, 'modes': ['default', 'accept-edits', 'plan', 'auto'], 'mode_switch': true},
         },
       ],
       'sessions': sessions(machine),

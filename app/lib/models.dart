@@ -528,6 +528,25 @@ class PermissionMode {
   }
 
   static const _aliases = {'accept-edits': 'acceptEdits'};
+
+  /// What each mode means for an agent other than Claude Code, by Claude
+  /// Code's name for it. The entries above describe Claude Code itself.
+  static const _generic = {
+    'default': 'The agent asks before it runs a command.',
+    'acceptEdits': 'File edits go ahead without asking; commands still prompt.',
+    'plan': 'The agent explores and writes a plan before it changes anything.',
+    'auto': 'Edits and commands judged safe go ahead without asking.',
+  };
+
+  /// The modes of another agent, from the names its daemon lists: each keeps
+  /// the agent's own spelling as its value, which is what is sent back.
+  static List<PermissionMode> named(List<String> values) => [
+        for (final v in values)
+          if (byValue(v) case final m?)
+            PermissionMode(v, m.label, m.short, m.glyph, _generic[m.value] ?? '')
+          else
+            PermissionMode(v, v, v, '', ''),
+      ];
 }
 
 class Skill {

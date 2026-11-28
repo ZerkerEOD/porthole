@@ -851,7 +851,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (_) => _ModeSheet(current: s.permissionMode),
+      builder: (_) => _ModeSheet(current: s.permissionMode, modes: _modesFor(s)),
     );
     if (picked == null || picked == s.permissionMode || !mounted) return;
     try {
@@ -862,6 +862,14 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(_describe(e))));
     }
+  }
+
+  /// The modes the sheet offers: Claude Code's own cycle, or for another
+  /// agent the modes its daemon lists.
+  List<PermissionMode> _modesFor(Session s) {
+    final modes = widget.client.provider(s.provider).caps.modes;
+    if (s.provider == 'claude' || modes.isEmpty) return PermissionMode.switchable(s.permissionMode);
+    return PermissionMode.named(modes);
   }
 
   Future<void> _sendKeys(List<String> keys) async {
@@ -1203,13 +1211,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final place = s == null ? '' : (s.repo.isNotEmpty ? s.repo : s.cwd);
     final mode = PermissionMode.byValue(s?.permissionMode ?? '');
     final where = [if (place.isNotEmpty) place, widget.client.info.displayName, if (mode != null) '${mode.label} mode'].join(' · ');
+    // Some agents have no conversation until their first message: the CLI
+    // is up and at its prompt, and the placeholder says so.
+    final ready = s != null && s.pending && s.status == 'idle';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          if (ready) Icon(Icons.check_circle_outline, size: 28, color: cs.primary) else const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5)),
           const SizedBox(height: 20),
-          Text('Starting the session…', style: Theme.of(context).textTheme.titleMedium),
+          Text(ready ? 'Ready for your first message' : 'Starting the session…', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
           Text(where, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
         ]),
@@ -1268,7 +1279,7 @@ class _PermissionCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(req.recovered && req.toolName == 'Plan approval' ? Icons.checklist : Icons.security, color: cs.primary, size: 18),
+            Icon(plan ? Icons.checklist : (req.recovered && req.toolName == 'Question' ? Icons.help_outline : Icons.security), color: cs.primary, size: 18),
             const SizedBox(width: 8),
             Expanded(child: Text(title.isEmpty ? 'Permission' : title, style: const TextStyle(fontWeight: FontWeight.w600))),
           ]),
@@ -1305,8 +1316,11 @@ class _PermissionCard extends StatelessWidget {
                   OutlinedButton(
                     onPressed: () async {
                       await client.answerPermissionOption(req.id, i);
-                      if (req.options[i].startsWith('Tell Claude') && context.mounted) {
+                      if (!context.mounted) return;
+                      if (req.options[i].startsWith('Tell Claude')) {
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Now type what to change in the message box.')));
+                      } else if (req.options[i].startsWith('Write-in')) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Now type your answer in the message box.')));
                       }
                     },
                     child: Text(req.options[i], maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -1348,8 +1362,9 @@ class _ModeButton extends StatelessWidget {
 
 /// Lists the modes Shift+Tab can reach, the current one checked.
 class _ModeSheet extends StatelessWidget {
-  const _ModeSheet({required this.current});
+  const _ModeSheet({required this.current, required this.modes});
   final String current;
+  final List<PermissionMode> modes;
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -1357,11 +1372,11 @@ class _ModeSheet extends StatelessWidget {
         shrinkWrap: true,
         children: [
           Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Permission mode', style: Theme.of(context).textTheme.titleLarge)),
-          for (final m in PermissionMode.switchable(current))
+          for (final m in modes)
             ListTile(
               leading: Icon(m.value == current ? Icons.radio_button_checked : Icons.radio_button_off, color: m.value == current ? Theme.of(context).colorScheme.primary : null),
-              title: Text('${m.glyph} ${m.label}'),
-              subtitle: Text(m.description),
+              title: Text('${m.glyph} ${m.label}'.trim()),
+              subtitle: m.description.isEmpty ? null : Text(m.description),
               onTap: () => Navigator.of(context).pop(m.value),
             ),
           Padding(

@@ -25,6 +25,8 @@ void main() {
       ({'status': 'idle'}, 'ready', readyGreen, false),
       ({'status': 'exited', 'running': false}, 'ended', Theme.of(ctx).colorScheme.outline, false),
       ({'status': 'busy', 'pending': true}, 'starting', Theme.of(ctx).colorScheme.outline, false),
+      // A CLI at its prompt with no conversation yet.
+      ({'status': 'idle', 'pending': true}, 'ready', readyGreen, false),
     ];
     for (final (extra, label, color, attention) in cases) {
       final st = sessionState(ctx, mk(extra));

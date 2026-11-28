@@ -71,14 +71,23 @@ class PermissionBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = client.sessions[req.sessionKey];
     final input = req.toolInput;
-    final detail = input?['command'] ?? input?['file_path'] ?? input?['url'] ?? '';
+    final detail = req.recovered ? req.detail : (input?['command'] ?? input?['file_path'] ?? input?['url'] ?? '');
+    final who = '${s?.displayTitle ?? req.sessionKey} on ${client.info.displayName}';
+    // A prompt read off the terminal that is not a yes-or-no (a question
+    // with its own choices) is answered in the session; here it can only
+    // be skipped.
+    final choice = req.recovered && req.options.isNotEmpty && !req.options.first.startsWith('Yes');
     return MaterialBanner(
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-      leading: Icon(Icons.security, color: Theme.of(context).colorScheme.primary),
-      content: Text('${s?.displayTitle ?? req.sessionKey} on ${client.info.displayName} wants to run ${req.toolName}${detail != '' ? ': $detail' : ''}', maxLines: 3, overflow: TextOverflow.ellipsis),
+      leading: Icon(choice ? Icons.help_outline : Icons.security, color: Theme.of(context).colorScheme.primary),
+      content: Text(choice ? '$who asks: ${req.prompt.isEmpty ? req.toolName : req.prompt}' : '$who wants to run ${req.toolName}${detail != '' ? ': $detail' : ''}', maxLines: 3, overflow: TextOverflow.ellipsis),
       actions: [
-        TextButton(onPressed: () => client.answerPermission(req.id, 'deny'), child: const Text('Deny')),
-        FilledButton(onPressed: () => client.answerPermission(req.id, 'allow'), child: const Text('Allow')),
+        if (choice)
+          TextButton(onPressed: () => client.answerPermission(req.id, 'deny'), child: const Text('Skip'))
+        else ...[
+          TextButton(onPressed: () => client.answerPermission(req.id, 'deny'), child: const Text('Deny')),
+          FilledButton(onPressed: () => client.answerPermission(req.id, 'allow'), child: const Text('Allow')),
+        ],
       ],
     );
   }
