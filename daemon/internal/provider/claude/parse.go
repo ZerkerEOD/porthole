@@ -48,6 +48,7 @@ type entry struct {
 	IsAPIError bool            `json:"isApiErrorMessage"`
 	Error      json.RawMessage `json:"error"`
 	Operation  string          `json:"operation"` // queue-operation records
+	Attachment json.RawMessage `json:"attachment"`
 
 	// ToolUseResult is the structured result Claude Code stores beside a
 	// tool_result block; for the Agent tool it names the subagent.
@@ -200,8 +201,13 @@ func (p *Parser) parseLine(line []byte) ([]transcript.Event, error) {
 				return []transcript.Event{ev}, nil
 			}
 		}
+	case "attachment":
+		// A person's message that was taken up mid-turn exists only here.
+		if ev, ok := queuedPrompt(e, base); ok {
+			return []transcript.Event{ev}, nil
+		}
 	}
-	// mode, atis-latch, attachment, other queue operations, file-history-*: not shown.
+	// mode, atis-latch, other attachments and queue operations, file-history-*: not shown.
 	return nil, nil
 }
 
