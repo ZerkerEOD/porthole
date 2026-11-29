@@ -159,6 +159,41 @@ void main() {
     await finish(tester, c);
   });
 
+  // An agent started in a plain terminal: nothing can be typed into it,
+  // but a command can still run in a window of its own.
+  testWidgets('a session outside tmux offers Run in a window when the daemon can do it', (tester) async {
+    Future<FakeClient> open(Map<String, dynamic> features) async {
+      final c = FakeClient();
+      c.transcripts[key] = [said('Run:\n\n```sh\nmake test\n```')];
+      c.inject('hello', {'name': 'desk', 'version': '1', 'features': features, 'sessions': [{...session(key, status: 'busy'), 'controllable': false, 'pane_id': '', 'tmux_session': ''}]});
+      await tester.pumpWidget(MaterialApp(home: buildSession(c, key)));
+      await tester.pump();
+      await tester.pump();
+      return c;
+    }
+
+    var c = await open(const {});
+    expect(find.byKey(const ValueKey('copy-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('run-window')), findsNothing, reason: 'an older daemon refuses it');
+    await finish(tester, c);
+
+    c = await open(const {'run_detached': true});
+    expect(find.byKey(const ValueKey('run-window')), findsOneWidget);
+    // Run with ! is there to say why it cannot be used.
+    await tester.tap(find.byKey(const ValueKey('run-bang')));
+    await tester.pump();
+    expect(find.textContaining('its agent is not running in tmux'), findsOneWidget);
+    expect(c.sent('session.input'), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('run-window')));
+    await settleSheet(tester);
+    expect(find.textContaining('in a tmux window of its own'), findsOneWidget);
+    expect(find.byKey(const ValueKey('run-sheet-feed')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('run-sheet-run')));
+    await settleSheet(tester);
+    expect(c.sent('session.run').single, {'key': key, 'command': 'make test', 'feed': false});
+    await finish(tester, c);
+  });
+
   testWidgets('Run in a window sends session.run with the feed switch', (tester) async {
     final c = await pumpBlock(tester, '```console\n\$ npm test\n```', status: 'busy');
     await tester.tap(find.byKey(const ValueKey('run-window')));

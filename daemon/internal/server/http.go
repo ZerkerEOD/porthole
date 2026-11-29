@@ -62,7 +62,10 @@ func New(cfg *config.Config, reg *core.Registry, store *Store, log *slog.Logger,
 // features is hello.features: one switch per provider, plus what the
 // daemon itself can do.
 func (s *Server) features(ctx context.Context) map[string]bool {
-	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": s.reg.Tmux().Available(ctx)}
+	tmuxOK := s.reg.Tmux().Available(ctx)
+	// run_detached: session.run also works for a running session whose agent
+	// is outside tmux (the command gets a tmux session of its own).
+	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK}
 	for _, p := range s.reg.Providers() {
 		f[p.Name()] = s.reg.Enabled(p.Name())
 	}

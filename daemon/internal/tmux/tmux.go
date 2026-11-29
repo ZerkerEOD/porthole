@@ -306,6 +306,18 @@ func (c *Client) Capture(ctx context.Context, paneID string, scrollback int) (*S
 // NewSession starts a detached tmux session running argv in dir and returns
 // the pane id. argv[0] is resolved via PATH by tmux's default shell-less exec.
 func (c *Client) NewSession(ctx context.Context, name, dir string, argv []string, env map[string]string) (string, error) {
+	return c.newSession(ctx, name, "", dir, argv, env)
+}
+
+// NewSessionWindow is NewSession with a name for the session's one window.
+func (c *Client) NewSessionWindow(ctx context.Context, name, window, dir string, argv []string) (string, error) {
+	if !sessionNameRe.MatchString(window) {
+		return "", errors.New("tmux: invalid window name")
+	}
+	return c.newSession(ctx, name, window, dir, argv, nil)
+}
+
+func (c *Client) newSession(ctx context.Context, name, window, dir string, argv []string, env map[string]string) (string, error) {
 	if !sessionNameRe.MatchString(name) {
 		return "", errors.New("tmux: invalid session name")
 	}
@@ -313,6 +325,9 @@ func (c *Client) NewSession(ctx context.Context, name, dir string, argv []string
 		return "", errors.New("tmux: empty command")
 	}
 	args := []string{"new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-c", dir, "-x", "220", "-y", "60"}
+	if window != "" {
+		args = append(args, "-n", window)
+	}
 	for k, v := range env {
 		args = append(args, "-e", k+"="+v)
 	}

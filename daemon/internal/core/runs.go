@@ -236,13 +236,21 @@ func (r *Registry) runsDir() string {
 // RunCommand starts command in a new window of the session's tmux session,
 // in the session's working directory. With feed set, the output is typed
 // into the session as a message when the command exits.
+//
+// A running session whose agent is not in tmux has no tmux session to add
+// a window to and takes no typed input: its command runs in a tmux session
+// of its own, and the output is shown on the run only.
 func (r *Registry) RunCommand(ctx context.Context, key, command string, feed bool, device string) (Run, error) {
 	s, ok := r.Get(key)
 	if !ok {
 		return Run{}, errors.New("unknown session")
 	}
-	if !s.Controllable || s.TmuxSession == "" {
-		return Run{}, errors.New("session is not controllable")
+	detached := !s.Controllable || s.TmuxSession == ""
+	if detached && !s.Running {
+		return Run{}, errors.New("session is not running")
+	}
+	if detached {
+		feed = false
 	}
 	if strings.TrimSpace(command) == "" {
 		return Run{}, errors.New("empty command")
@@ -281,7 +289,15 @@ func (r *Registry) RunCommand(ctx context.Context, key, command string, feed boo
 	if st, err := os.Stat(cwd); cwd == "" || err != nil || !st.IsDir() {
 		cwd = dir
 	}
-	pane, err := r.tm.NewWindow(ctx, s.TmuxSession, runWindowPrefix+id, cwd, runArgv(command, logPath))
+	var pane string
+	if detached {
+		// The window carries the run's name here too, so what finds a run
+		// by its window (closing it, recovering it after a restart) works
+		// the same. Closing the window ends the session.
+		pane, err = r.tm.NewSessionWindow(ctx, runWindowPrefix+id, runWindowPrefix+id, cwd, runArgv(command, logPath))
+	} else {
+		pane, err = r.tm.NewWindow(ctx, s.TmuxSession, runWindowPrefix+id, cwd, runArgv(command, logPath))
+	}
 	if err != nil {
 		_ = os.Remove(logPath)
 		return Run{}, err
@@ -300,7 +316,7 @@ func (r *Registry) RunCommand(ctx context.Context, key, command string, feed boo
 	run := st.run
 	r.runsMu.Unlock()
 	r.persistRun(key, id)
-	r.log.Info("run started", "session", key, "id", id, "device", device, "bytes", len(command), "command", firstLine(command, 80), "pane", pane)
+	r.log.Info("run started", "session", key, "id", id, "device", device, "bytes", len(command), "command", firstLine(command, 80), "pane", pane, "detached", detached)
 	r.each(func(l Listener) { l.RunUpdated(run) })
 	go r.tailRun(key, id, st)
 	return run, nil

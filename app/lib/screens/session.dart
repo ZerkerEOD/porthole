@@ -685,9 +685,21 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     return s.status == 'idle' || (s.status == 'waiting_input' && s.question == null);
   }
 
-  /// Why Run with ! has to wait: the CLI holds messages that would go
-  /// ahead of the command. Null when nothing is queued.
+  /// True when a shell block can be run from the chat: typed into a session
+  /// that takes input, or, for an agent running outside tmux, in a window
+  /// of its own when the daemon offers that.
+  bool get _canRun {
+    final s = _session;
+    if (s == null) return false;
+    return s.controllable || (s.running && widget.client.features['run_detached'] == true);
+  }
+
+  /// Why Run with ! is not on offer: nothing can be typed into this
+  /// session, or the CLI holds messages that would go ahead of the command.
+  /// Null when it may be used.
   String? get _bangBlocked {
+    final s = _session;
+    if (s != null && !s.controllable) return 'Nothing can be typed into this session: its agent is not running in tmux. Use Run in a window.';
     final n = _session?.queued.length ?? 0;
     if (n == 0) return null;
     return n == 1
@@ -701,7 +713,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _RunSheet(command: command, mode: mode),
+      builder: (_) => _RunSheet(command: command, mode: mode, canFeed: _session?.controllable ?? false),
     );
     if (feed == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -1246,7 +1258,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
           event: e,
           result: e.tool != null ? _results[e.tool!.id] : null,
           showThinking: _showThinking,
-          onRun: (s?.controllable ?? false) ? _runFromChat : null,
+          onRun: _canRun ? _runFromChat : null,
           canBang: _canBang,
           bangBlockedReason: bangBlocked,
           client: widget.client,
@@ -1448,9 +1460,13 @@ class _ModeSheet extends StatelessWidget {
 /// for a window whether the output goes back to the session. Pops the feed
 /// choice (true for `!`), or null on Cancel.
 class _RunSheet extends StatefulWidget {
-  const _RunSheet({required this.command, required this.mode});
+  const _RunSheet({required this.command, required this.mode, this.canFeed = true});
   final String command;
   final RunMode mode;
+
+  /// False for a session that takes no typed input: the output stays on
+  /// the run and is not sent to the agent.
+  final bool canFeed;
   @override
   State<_RunSheet> createState() => _RunSheetState();
 }
@@ -1490,10 +1506,12 @@ class _RunSheetState extends State<_RunSheet> {
             Text(
               bang
                   ? 'Typed into the session as `!…`; the output lands in the conversation.'
-                  : 'Runs in a tmux window next to the session; the output is sent to the session when it finishes.',
+                  : widget.canFeed
+                      ? 'Runs in a tmux window next to the session; the output is sent to the session when it finishes.'
+                      : 'Runs in a tmux window of its own, in the session\'s folder. This session\'s agent is not in tmux, so the output is shown here and not sent to it.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            if (!bang)
+            if (!bang && widget.canFeed)
               SwitchListTile(
                 key: const ValueKey('run-sheet-feed'),
                 contentPadding: EdgeInsets.zero,
@@ -1507,7 +1525,7 @@ class _RunSheetState extends State<_RunSheet> {
               children: [
                 TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
                 const SizedBox(width: 8),
-                FilledButton(key: const ValueKey('run-sheet-run'), onPressed: () => Navigator.of(context).pop(bang ? true : _feed), child: const Text('Run')),
+                FilledButton(key: const ValueKey('run-sheet-run'), onPressed: () => Navigator.of(context).pop(bang ? true : (widget.canFeed && _feed)), child: const Text('Run')),
               ],
             ),
           ],

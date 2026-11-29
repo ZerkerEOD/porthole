@@ -27,7 +27,7 @@ that source out for a minute.
 
 | type | payload |
 |---|---|
-| `hello` | `{name, version, protocol, device, hosts?:[string], sessions:[Session], accounts, permissions:[PermissionRequest], runs:[Run], features:{<provider id>…,push,tmux}, providers:[Provider]}` sent once after connect. `features` has one boolean per provider (`claude`, `codex`, `antigravity`, `copilot`, …): whether it is enabled. `providers` lists the same agents in the order to offer them, with what their sessions support; a daemon from before this list existed sends no `providers`, and the app then assumes Claude and Codex. `hosts` is optional: the daemon's current advertised addresses, VPN first, in the same form as the pairing payload, so the app can refresh the addresses it stored at pairing |
+| `hello` | `{name, version, protocol, device, hosts?:[string], sessions:[Session], accounts, permissions:[PermissionRequest], runs:[Run], features:{<provider id>…,push,tmux,run_detached}, providers:[Provider]}` sent once after connect. `features` has one boolean per provider (`claude`, `codex`, `antigravity`, `copilot`, …): whether it is enabled. `providers` lists the same agents in the order to offer them, with what their sessions support; a daemon from before this list existed sends no `providers`, and the app then assumes Claude and Codex. `hosts` is optional: the daemon's current advertised addresses, VPN first, in the same form as the pairing payload, so the app can refresh the addresses it stored at pairing |
 | `session.upsert` | `Session` |
 | `session.replaced` | `{old, new}` when a spawn placeholder (`<provider>:pending:<pane>`) becomes a real session: sent after the real session's `session.upsert` and before the placeholder's `session.removed` |
 | `session.removed` | `{key}` |
@@ -51,7 +51,7 @@ that source out for a minute.
 | `agent.subscribe` | `{key, agent_id, before?, limit?}` | `{key, agent_id, epoch, events, has_more}` latest page of a subagent transcript (read-only); then `agent.events` pushes |
 | `agent.unsubscribe` | `{key, agent_id}` | |
 | `session.mode` | `{key, mode}` | `{key, mode}` presses Shift+Tab in the pane until the status bar names `mode`, one of the provider's `caps.modes` (for Claude Code: default, acceptEdits, plan, auto; bypassPermissions only when the session started with it). Fails with the mode reached when the target is not in the cycle or a dialog is open |
-| `session.run` | `{key, command, feed}` | `{id}` runs `command` with `sh` in a new tmux window next to the session (`ph-run-<id>`), streaming `run.update`; with `feed` the output is typed into the session as a message when the command exits. At most 4 running per session; `command` ≤ 4 KB |
+| `session.run` | `{key, command, feed}` | `{id}` runs `command` with `sh` in a new tmux window next to the session (`ph-run-<id>`), streaming `run.update`; with `feed` the output is typed into the session as a message when the command exits. For a running session whose agent is not in tmux (`controllable` false), the command runs in a tmux session of its own with that name and `feed` is ignored; `hello.features.run_detached` says the daemon does this. At most 4 running per session; `command` ≤ 4 KB |
 | `run.stop` | `{key, id}` | | sends Ctrl-C to the run window |
 | `run.dismiss` | `{key, id}` | | kills the window and drops the run |
 | `run.list` | `{key?}` | `{runs:[Run]}` |

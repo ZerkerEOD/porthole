@@ -239,6 +239,13 @@ When Claude's reply contains a shell block, the block carries three actions:
 **Copy**, **Run with !** and **Run in a window**. Both run paths show the
 exact command first and wait for you to confirm.
 
+A block counts as shell when it is labelled as one (`sh`, `bash`, `zsh`,
+`fish`, `shell`, `console`), or, without a label, when it starts like a
+command: a `$ ` prompt, a common command word (`git`, `bash`, `npm`, `gh`
+and the like, also after `NAME=value` settings), a path, or the `! ` an
+agent writes when it wants you to run something yourself. The prompt and
+the `!` are not part of what runs.
+
 **Run with !** uses a feature of Claude Code itself: a line that starts
 with `!` is run in a shell instead of being sent to the model, and the
 command and its output are written into the conversation, so Claude sees
@@ -269,6 +276,12 @@ card only. The finished window stays in tmux, named `ph-run-` and the run's
 id, for ten minutes and is then closed; **Dismiss** closes it at once. The
 daemon only ever closes windows it opened itself. The card keeps the output
 either way.
+
+A session whose agent was started outside tmux takes no typed input, so
+**Run with !** is unavailable there. **Run in a window** still works: the
+command runs in a tmux session of its own, named `ph-run-` and the run's
+id, in the session's folder. Its output stays on the card and is not sent
+to the agent.
 
 Both actions run with your account on the machine, exactly as typing into
 the terminal would; the daemon logs every run with the device that asked

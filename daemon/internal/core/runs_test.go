@@ -251,3 +251,67 @@ func TestRegistryStopBusyStopOneDone(t *testing.T) {
 		t.Fatalf("status with a pending task: %s", s.Status)
 	}
 }
+
+// A running session whose agent is not in tmux has no tmux session to add a
+// window to. Its command runs in a tmux session of its own, in the session's
+// folder; nothing is typed into the agent, and dismissing the run ends that
+// session.
+func TestRunCommandForASessionOutsideTmux(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux not installed")
+	}
+	const sock = "porthole-test-runs-detached"
+	tm := tmux.NewPrivateClient("tmux", sock)
+	ctx := context.Background()
+	t.Cleanup(func() { _ = exec.Command("tmux", "-L", sock, "kill-server").Run() })
+	work := t.TempDir()
+	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	r.tm = tm
+	r.runDir = filepath.Join(t.TempDir(), "runs")
+	r.runPoll = 50 * time.Millisecond
+	rec := &runRec{}
+	r.AddListener(rec)
+	key := "claude:outside"
+	r.upsert(Session{Key: key, ID: "outside", Provider: "claude", Running: true, Cwd: work, Status: transcript.StatusBusy})
+
+	// Asking for the output to be sent to the session cannot be honoured.
+	run, err := r.RunCommand(ctx, key, "pwd; exit 2", true, "dev1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tmux.ValidPaneID(run.PaneID) {
+		t.Fatalf("run %+v", run)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	var got Run
+	for time.Now().Before(deadline) {
+		got, _ = rec.last()
+		if got.State != RunRunning {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got.State != RunDone || got.Exit == nil || *got.Exit != 2 || !strings.Contains(got.Tail, work) || got.Fed {
+		t.Fatalf("final run %+v", got)
+	}
+	name, err := tm.WindowName(ctx, run.PaneID)
+	if err != nil || name != runWindowPrefix+run.ID {
+		t.Fatalf("window name %q, err %v", name, err)
+	}
+
+	if err := r.DismissRun(ctx, key, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	panes, _ := tm.ListPanes(ctx)
+	for _, p := range panes {
+		if p.PaneID == run.PaneID || p.SessionName == runWindowPrefix+run.ID {
+			t.Fatalf("the run's tmux session is still there: %+v", p)
+		}
+	}
+
+	// A session that is neither in tmux nor running has nowhere to run it.
+	r.upsert(Session{Key: "claude:gone", ID: "gone", Provider: "claude", Cwd: work, Status: transcript.StatusExited})
+	if _, err := r.RunCommand(ctx, "claude:gone", "pwd", false, "dev1"); err == nil {
+		t.Fatal("a command ran for a session that is not running")
+	}
+}
