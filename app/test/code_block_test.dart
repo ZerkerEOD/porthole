@@ -49,6 +49,34 @@ void main() {
       ('', '', null),
       ('console', '\$ npm test\n> ok\n\$ npm run build', 'npm test\nnpm run build'),
       ('console', 'npm test', 'npm test'),
+      // "! command" is how an agent says "run this yourself"; the mark is
+      // not part of the command.
+      ('', '! bash /tmp/claude-1000/x/check.sh', 'bash /tmp/claude-1000/x/check.sh'),
+      ('bash', '! gcloud auth login', 'gcloud auth login'),
+      ('', '! cd app\n! flutter test', 'cd app\nflutter test'),
+      ('', '! anything at all', 'anything at all'),
+      // A prompt marks a command in any shell block, and without a label.
+      ('', '\$ wrangler deploy\nDeployed.', 'wrangler deploy'),
+      ('sh', '\$ make\nok\n\$ make test', 'make\nmake test'),
+      // Common first words.
+      ('', 'bash scripts/verify-release/verify-release.sh v1.1.1 --only 418', 'bash scripts/verify-release/verify-release.sh v1.1.1 --only 418'),
+      ('', 'gh pr view 12', 'gh pr view 12'),
+      ('', 'ssh host uptime', 'ssh host uptime'),
+      ('', 'export PATH=\$PATH:/x', 'export PATH=\$PATH:/x'),
+      ('', 'echo done', 'echo done'),
+      ('', 'sops -d site.yaml', 'sops -d site.yaml'),
+      ('fish', 'set -x A 1', 'set -x A 1'),
+      // NAME=value before a command.
+      ('', 'SOPS_FILE=site.yaml ./put.sh KEY', 'SOPS_FILE=site.yaml ./put.sh KEY'),
+      ('', 'CGO_ENABLED=0 GOOS=linux go build ./...', 'CGO_ENABLED=0 GOOS=linux go build ./...'),
+      // Not commands.
+      ('', 'NAME=value', null),
+      ('', 'API_URL=https://example.com\nDEBUG=true', null),
+      ('', 'NAME=John Smith', null),
+      ('', 'find the file and open it', null),
+      ('', 'time passes', null),
+      ('', '!important', null),
+      ('yaml', '! not shell', null),
     ];
     for (final (lang, code, want) in table) {
       test('"$lang" ${code.replaceAll('\n', r'\n')}', () => expect(shellCommand(lang, code), want));
@@ -112,6 +140,22 @@ void main() {
     expect(sent['text'], '!cd app && flutter test');
     expect(sent['enter'], true);
     expect(sent['key'], key);
+    await finish(tester, c);
+  });
+
+  // As an agent writes it: unlabelled blocks, one with the "!" that tells
+  // the person to run it themselves.
+  testWidgets('commands an agent asks the person to run can be run from the chat', (tester) async {
+    final c = await pumpBlock(tester, 'Run this:\n\n```\n! bash /tmp/claude-1000/x/check.sh\n```\n\nand then:\n\n```\nbash scripts/verify-release.sh v1.1.1 --only 418\n```');
+    expect(find.byKey(const ValueKey('run-bang')), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('run-window')), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('run-bang')).first);
+    await settleSheet(tester);
+    // One "!", the app's own: the block's mark is not typed twice.
+    expect(find.text('!bash /tmp/claude-1000/x/check.sh'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('run-sheet-run')));
+    await settleSheet(tester);
+    expect(c.sent('session.input').single['text'], '!bash /tmp/claude-1000/x/check.sh');
     await finish(tester, c);
   });
 

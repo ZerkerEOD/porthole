@@ -484,57 +484,83 @@ class _CommandBlockState extends State<CommandBlock> {
 }
 
 /// Fence languages that are always shell.
-const _shellLangs = {'sh', 'bash', 'zsh', 'shell', 'console'};
+const _shellLangs = {'sh', 'bash', 'zsh', 'fish', 'shell'};
 
 /// Commands that mark an unlabelled block as shell when its first line
-/// starts with one.
-const _shellWords = [
-  'cd',
-  'git',
-  'go',
-  'npm',
-  'npx',
-  'pnpm',
-  'yarn',
-  'flutter',
-  'dart',
-  'porthole',
-  'sudo',
-  'make',
-  'systemctl',
-  'journalctl',
-  'curl',
-  'wget',
-  'docker',
-  'kubectl',
-  'python',
-  'python3',
-  'pip',
-];
+/// starts with one. Words that also open ordinary sentences (find, open,
+/// which, time) are left out: a block that is not a command must not grow
+/// a Run button.
+const _shellWords = {
+  // shells and their built-ins
+  'bash', 'sh', 'zsh', 'fish', 'cd', 'env', 'export', 'echo', 'source', 'exec', 'nohup', 'sudo',
+  // files and text
+  'ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'chown', 'ln', 'grep', 'rg', 'sed', 'awk', 'tar', 'unzip', 'jq',
+  // version control and hosts
+  'git', 'gh', 'ssh', 'scp', 'rsync', 'curl', 'wget', 'tmux',
+  // languages and their tools
+  'go', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'bun', 'deno', 'tsc', 'vite', 'flutter', 'dart', 'python', 'python3', 'pip', 'uv', 'pytest',
+  'cargo', 'rustc', 'java', 'mvn', 'gradle', 'ruby', 'bundle', 'php', 'composer', 'swift', 'dotnet', 'make',
+  // systems and packages
+  'systemctl', 'journalctl', 'docker', 'kubectl', 'helm', 'terraform', 'brew', 'apt', 'apt-get', 'pacman', 'dnf', 'yay',
+  // services and data
+  'psql', 'sqlite3', 'aws', 'gcloud', 'az', 'wrangler', 'supabase', 'sops', 'adb', 'xcrun', 'pod',
+  // agents and this tool
+  'porthole', 'claude', 'codex', 'agy', 'copilot', 'rafter',
+};
 const _shellPaths = ['./', '~/', '/'];
 
+final _envAssign = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=\S*$');
+
+/// True when [line] reads as a command: its first word, after any leading
+/// `NAME=value` settings, is a known command or a path.
+bool _looksLikeCommand(String line) {
+  final words = line.trim().split(RegExp(r'\s+'));
+  var i = 0;
+  while (i < words.length && _envAssign.hasMatch(words[i])) {
+    i++;
+  }
+  // Settings alone are a line of a config file, not a command.
+  if (i >= words.length) return false;
+  return _shellWords.contains(words[i]) || _shellPaths.any(words[i].startsWith);
+}
+
+/// [text] without the prefix an agent puts before a command it wants the
+/// person to run: `! ` (how Claude Code says "type this yourself") or the
+/// `$ ` of a prompt. With `$ ` lines only those are kept, as output follows
+/// them; with `! ` lines every line loses its mark. Null when no line has
+/// a prefix.
+String? _unprefixed(String text) {
+  final lines = text.split('\n');
+  final prompted = [
+    for (final line in lines)
+      if (line.trimLeft().startsWith(r'$ ')) line.trimLeft().substring(2),
+  ];
+  if (prompted.isNotEmpty) return prompted.join('\n');
+  final first = lines.map((l) => l.trimLeft()).firstWhere((l) => l.isNotEmpty, orElse: () => '');
+  if (!first.startsWith('! ')) return null;
+  return [
+    for (final line in lines)
+      line.trimLeft().startsWith('! ') ? line.trimLeft().substring(2) : line,
+  ].join('\n');
+}
+
 /// The command text of a fenced block when it is shell, or null when it is
-/// not. A `console` block keeps only its `$ ` lines, without the prompt
-/// (all lines when none has one).
+/// not. A `$ ` prompt or a leading `! ` is not part of the command. A
+/// `console` block keeps only its `$ ` lines (all lines when none has one).
 String? shellCommand(String lang, String code) {
   final l = lang.trim().toLowerCase();
   final text = _dedent(code.replaceAll('\r', ''));
-  if (l == 'console') {
-    final lines = text.split('\n');
-    final prompted = [
-      for (final line in lines)
-        if (line.trimLeft().startsWith(r'$ ')) line.trimLeft().substring(2),
-    ];
-    final cmd = (prompted.isNotEmpty ? prompted : lines).join('\n');
+  final bare = _unprefixed(text);
+  if (l == 'console' || _shellLangs.contains(l)) {
+    final cmd = bare ?? text;
     return cmd.trim().isEmpty ? null : cmd;
   }
-  if (_shellLangs.contains(l)) return text.trim().isEmpty ? null : text;
   if (l.isNotEmpty) return null;
+  // Unlabelled: a prefix says it is a command; otherwise the first word does.
+  if (bare != null) return bare.trim().isEmpty ? null : bare;
   final first = text.split('\n').map((x) => x.trim()).firstWhere((x) => x.isNotEmpty, orElse: () => '');
   if (first.isEmpty) return null;
-  final word = first.split(RegExp(r'\s+')).first;
-  if (_shellWords.contains(word) || _shellPaths.any(first.startsWith)) return text;
-  return null;
+  return _looksLikeCommand(first) ? text : null;
 }
 
 /// [code] without surrounding blank lines and without the indent every
