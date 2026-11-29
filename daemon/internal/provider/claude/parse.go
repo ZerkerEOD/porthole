@@ -238,12 +238,15 @@ func (p *Parser) parseUser(e entry, base transcript.Event) ([]transcript.Event, 
 		if evs, ok := p.commandRecord(e, base, s); ok {
 			return evs, nil
 		}
-		ev := base
-		ev.Type = transcript.TypeUser
-		ev.Text, ev.Truncated = transcript.Clip(s)
-		if isSystemInjected(s) {
+		// A long message that arrived as a terminal paste (every multi-line
+		// message typed from the phone does) is wrapped in an envelope.
+		t := unwrapPasted(s)
+		if isSystemInjected(s) || isSystemInjected(t) || strings.TrimSpace(t) == "" {
 			return nil, nil
 		}
+		ev := base
+		ev.Type = transcript.TypeUser
+		ev.Text, ev.Truncated = transcript.Clip(t)
 		return []transcript.Event{ev}, nil
 	}
 	var blocks []block
