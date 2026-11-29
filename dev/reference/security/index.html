@@ -1226,7 +1226,7 @@ user.</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>                                                      [porthole daemon, runs as the user]
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>                                                        │        │           │
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>   transcript JSONL (read only) ◄───────────────────────┘        │           └──► [tmux] send-keys, paste-buffer, capture-pane
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>   &lt;profile&gt;/projects, &lt;codex home&gt;/sessions                     │
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>   the agents' own session folders                               │
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>                                                                 │
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>   [agent CLI hook process] ──unix socket, mode 0600────────────►┘
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>                                                                 │
@@ -1322,10 +1322,14 @@ within a second, and keeping the daemon reachable only over the VPN.</p>
 <p>Hook events arrive through <code>porthole hook</code>, which <code>porthole install-hooks</code>
 registers for the session, prompt, stop, notification and permission events,
 and through the Codex <code>notify</code> program <code>porthole codex-notify</code>, which only
-reports completed turns. The daemon acts on a hook only when its
-<code>transcript_path</code>, after symlink resolution, lies under the <code>projects</code>
-directory of a watched profile; otherwise it logs a warning and returns no
-decision.</p>
+reports completed turns. Antigravity CLI calls <code>porthole hook</code> at the start
+of a conversation, at each prompt and at the end of a turn; none of those can
+approve anything. Copilot CLI's <code>permissionRequest</code> hook can: the daemon
+answers it only with a decision from a paired phone, and with nothing at all
+when no phone answered, which leaves the decision to Copilot's own prompt.
+The daemon acts on a hook only when the transcript it
+names, after symlink resolution, lies in the session folder of a watched
+profile of that agent; otherwise it logs a warning and returns no decision.</p>
 <h2 id="push-relay">Push relay<a class="headerlink" href="#push-relay" title="Permanent link">&para;</a></h2>
 <p>Push is off until <code>push.relay_url</code> names an https URL. At pairing the app
 generates an X25519 key pair and sends the public key; the daemon generates its

@@ -1635,18 +1635,21 @@ checks and installs the hooks, then prints what to do next.</p>
 <h3 id="doctor"><code>doctor</code><a class="headerlink" href="#doctor" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>porthole doctor
 </code></pre></div>
-<p>Prints the config file in use, the workspaces, where <code>tmux</code>, <code>claude</code>, <code>codex</code>
-and <code>cswap</code> were found, each Claude Code and Codex profile the daemon will
-watch and whether the hooks are installed in it, and whether the daemon is
+<p>Prints the config file in use, the workspaces, where <code>tmux</code>, each agent CLI
+(<code>claude</code>, <code>codex</code>, <code>agy</code>, <code>copilot</code>) and <code>cswap</code> were found, each agent profile the
+daemon will watch and whether the hooks are installed in it, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
 vpn) of each. Checks for an active host firewall (ufw, firewalld, nftables,
 iptables, or the macOS application firewall) and prints the command that
 opens the daemon's port in it.</p>
 <h3 id="install-hooks"><code>install-hooks</code><a class="headerlink" href="#install-hooks" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>porthole install-hooks [--profile &lt;dir&gt;] [--codex-home &lt;dir&gt;] [--no-claude] [--no-codex]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>porthole install-hooks [--&lt;agent&gt;-home &lt;dir&gt;] [--no-&lt;agent&gt;]
 </code></pre></div>
-<p>Adds the Porthole hooks to Claude Code's <code>settings.json</code> and sets Codex's
-<code>notify</code> handler. Running it again changes nothing. Hooks take effect for new sessions; running
+<p>Adds the Porthole hooks to Claude Code's <code>settings.json</code>, sets Codex's
+<code>notify</code> handler, adds a <code>porthole</code> entry to Antigravity's
+<code>config/hooks.json</code>, and writes <code>hooks/porthole.json</code> for Copilot CLI.
+<code>&lt;agent&gt;</code> is <code>claude</code>, <code>codex</code>, <code>antigravity</code> or <code>copilot</code>. Running it again
+changes nothing. Hooks take effect for new sessions; running
 sessions keep their old hook set.</p>
 <table>
 <thead>
@@ -1657,12 +1660,20 @@ sessions keep their old hook set.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>--profile &lt;dir&gt;</code></td>
-<td><code>CLAUDE_CONFIG_DIR</code> to install into (default <code>~/.claude</code>)</td>
+<td><code>--claude-home &lt;dir&gt;</code></td>
+<td><code>CLAUDE_CONFIG_DIR</code> to install into (default <code>~/.claude</code>). <code>--profile</code> is the older name of this flag.</td>
 </tr>
 <tr>
 <td><code>--codex-home &lt;dir&gt;</code></td>
 <td><code>CODEX_HOME</code> to install into (default <code>~/.codex</code>)</td>
+</tr>
+<tr>
+<td><code>--antigravity-home &lt;dir&gt;</code></td>
+<td>Antigravity home to install into (default <code>~/.gemini</code>)</td>
+</tr>
+<tr>
+<td><code>--copilot-home &lt;dir&gt;</code></td>
+<td><code>COPILOT_HOME</code> to install into (default <code>~/.copilot</code>)</td>
 </tr>
 <tr>
 <td><code>--no-claude</code></td>
@@ -1672,13 +1683,34 @@ sessions keep their old hook set.</p>
 <td><code>--no-codex</code></td>
 <td>skip Codex</td>
 </tr>
+<tr>
+<td><code>--no-antigravity</code></td>
+<td>skip Antigravity CLI</td>
+</tr>
+<tr>
+<td><code>--no-copilot</code></td>
+<td>skip Copilot CLI</td>
+</tr>
 </tbody>
 </table>
+<p>Each agent is handled on its own: a problem with one is reported and the
+others are still installed. An agent that is not on this machine (its command
+is not on <code>PATH</code> and its home holds no sessions) is skipped, so no
+configuration is created for a CLI you do not use; naming its home with
+<code>--&lt;agent&gt;-home</code> installs anyway. Codex has a single <code>notify</code> setting. If yours
+already runs another program, Porthole leaves it alone and prints the line
+to merge by hand.</p>
 <h3 id="uninstall-hooks"><code>uninstall-hooks</code><a class="headerlink" href="#uninstall-hooks" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>porthole uninstall-hooks [--profile &lt;dir&gt;]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>porthole uninstall-hooks [--&lt;agent&gt;-home &lt;dir&gt;]
 </code></pre></div>
-<p>Removes the hooks from Claude Code's settings. Codex's <code>notify = [...]</code> line
-is removed by hand.</p>
+<p>Removes the hooks from Claude Code's settings, the <code>notify</code> line Porthole
+added to Codex's <code>config.toml</code>, the <code>porthole</code> entry from Antigravity's
+<code>hooks.json</code>, and Copilot's <code>hooks/porthole.json</code>. Everything else is kept,
+including a <code>notify</code> line that runs another program and hook files of your
+own. An Antigravity <code>hooks.json</code> that held nothing else is deleted.</p>
+<p>Remove the hooks before you delete the <code>porthole</code> binary. Copilot's hook line
+falls back to "no answer" when the binary is gone, so its prompts keep
+working, but the hooks then run for nothing on every turn.</p>
 <h3 id="config"><code>config</code><a class="headerlink" href="#config" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>porthole config
 </code></pre></div>
@@ -1789,7 +1821,7 @@ omitted). Entries written by hand in <code>config.toml</code> are edited there.<
 under workspaces, and recent directories.</p>
 <h2 id="sessions_1">Sessions<a class="headerlink" href="#sessions_1" title="Permanent link">&para;</a></h2>
 <h3 id="wrap"><code>wrap</code><a class="headerlink" href="#wrap" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>porthole wrap &lt;claude|codex&gt; [args...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>porthole wrap &lt;claude|codex|antigravity|copilot&gt; [args...]
 </code></pre></div>
 <p>Starts the CLI inside a tmux session in the current directory, so the app can
 control it, and attaches your terminal. Extra arguments are passed to the CLI.

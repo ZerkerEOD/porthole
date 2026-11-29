@@ -1209,8 +1209,10 @@ close within a second and its token stops working.</dd>
 finished session can be restarted under tmux with <strong>Resume in tmux…</strong>.
 See <a href="../../guide/sessions/#controllable-or-read-only">Sessions</a>.</dd>
 <dt><strong>A session is missing</strong></dt>
-<dd>The daemon reads <code>~/.claude/projects</code> and <code>~/.codex/sessions</code>. A CLI
-using another <code>CLAUDE_CONFIG_DIR</code> or <code>CODEX_HOME</code> is found while it runs;
+<dd>The daemon reads <code>~/.claude/projects</code>, <code>~/.codex/sessions</code>,
+<code>~/.gemini/antigravity-cli/brain</code> and <code>~/.copilot/session-state</code>. A CLI
+using another <code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code> or <code>COPILOT_HOME</code> is found
+while it runs;
 add the directory to <code>profiles</code> in config.toml to watch it always. Check
 <code>porthole sessions</code>.</dd>
 <dt><strong>No repositories in New session</strong></dt>

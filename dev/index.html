@@ -1138,7 +1138,7 @@
 
 
 <h1 id="porthole">Porthole<a class="headerlink" href="#porthole" title="Permanent link">&para;</a></h1>
-<p>Porthole lets you follow and control Claude Code and Codex sessions from a phone.
+<p>Porthole lets you follow and control Claude Code, Codex, Antigravity CLI and GitHub Copilot CLI sessions from a phone.
 A daemon runs on the machine where the agents run. The app connects to it over
 your LAN or VPN on TCP port 7433, reads the agents' own transcript files, and
 sends input into the session's tmux window. From the phone you can read a
@@ -1164,7 +1164,7 @@ the <a href="reference/security/">security page</a>.</p>
 <tbody>
 <tr>
 <td>Daemon (<code>porthole</code>)</td>
-<td>the computer that runs Claude Code or Codex: Linux, macOS, or <a href="getting-started/windows/">Windows through WSL2</a></td>
+<td>the computer that runs the agent CLIs: Linux, macOS, or <a href="getting-started/windows/">Windows through WSL2</a></td>
 <td>watches transcript files, drives tmux, brokers permission prompts, serves the app over TLS on port 7433</td>
 </tr>
 <tr>

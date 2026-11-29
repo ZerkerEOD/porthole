@@ -568,6 +568,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#what-each-agent-supports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What each agent supports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#controllable-or-read-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1197,6 +1208,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#what-each-agent-supports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What each agent supports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#controllable-or-read-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1360,10 +1382,75 @@
 
 
 <h1 id="sessions">Sessions<a class="headerlink" href="#sessions" title="Permanent link">&para;</a></h1>
-<p>A session is one Claude Code or Codex conversation. The daemon finds sessions
-by reading the transcript files the CLIs write (<code>~/.claude/projects</code> and
-<code>~/.codex/sessions</code>, plus any <code>profiles</code> you configure). Every session the
-CLIs record appears in the app, whether or not Porthole started it.</p>
+<p>A session is one conversation with an agent CLI: Claude Code, Codex,
+Antigravity CLI or GitHub Copilot CLI. The daemon finds sessions by reading
+the transcript files the CLIs write (<code>~/.claude/projects</code>,
+<code>~/.codex/sessions</code>, <code>~/.gemini/antigravity-cli/brain</code> and
+<code>~/.copilot/session-state</code>, plus any <code>profiles</code> you configure). Every
+session the CLIs record appears in the app, whether or not Porthole started
+it.</p>
+<h2 id="what-each-agent-supports">What each agent supports<a class="headerlink" href="#what-each-agent-supports" title="Permanent link">&para;</a></h2>
+<p>Every agent gets the chat, live and from history, starting and resuming from
+the app, typing into a session that runs in tmux, the terminal view, its
+slash commands, and a notification when a turn ends. The rest depends on
+what the CLI reports:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Code</th>
+<th>Codex</th>
+<th>Antigravity CLI</th>
+<th>Copilot CLI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Working and ready status</td>
+<td>hooks</td>
+<td>the transcript, once you have opened the session</td>
+<td>hooks and the terminal screen</td>
+<td>hooks and the terminal screen</td>
+</tr>
+<tr>
+<td>Permission prompts on the phone</td>
+<td>yes</td>
+<td>in the terminal view</td>
+<td>yes, for sessions in tmux</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Multiple-choice questions</td>
+<td>yes</td>
+<td>in the terminal view</td>
+<td>yes, for sessions in tmux</td>
+<td>in the terminal view</td>
+</tr>
+<tr>
+<td>Permission mode</td>
+<td>chosen at start, changed while running</td>
+<td>none</td>
+<td>chosen at start, changed while running</td>
+<td>chosen at start, changed while running</td>
+</tr>
+<tr>
+<td>Queued messages, <strong>Run with !</strong>, subagents, images</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Account and usage</td>
+<td>with claude-swap</td>
+<td>rate limits</td>
+<td>no</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>The sections below that describe prompts, modes, queued messages, commands,
+images and subagents are about Claude Code unless they say otherwise.</p>
 <h2 id="controllable-or-read-only">Controllable or read-only<a class="headerlink" href="#controllable-or-read-only" title="Permanent link">&para;</a></h2>
 <p>The app can read any session the daemon can see. It can type into a session
 only when that session runs inside tmux, because tmux is how the daemon
@@ -1373,7 +1460,7 @@ controllable session:</p>
 <li>
 <p>Start it from the terminal with <code>porthole wrap</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">cd</span><span class="w"> </span>~/code/my-project
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>porthole<span class="w"> </span>wrap<span class="w"> </span>claude<span class="w">            </span><span class="c1"># or: porthole wrap codex</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>porthole<span class="w"> </span>wrap<span class="w"> </span>claude<span class="w">            </span><span class="c1"># or: codex, antigravity, copilot</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>porthole<span class="w"> </span>wrap<span class="w"> </span>claude<span class="w"> </span>--resume<span class="w">   </span><span class="c1"># extra arguments go to the CLI</span>
 </code></pre></div>
 <p><code>wrap</code> opens a tmux session in the current directory and runs the CLI in
@@ -1393,9 +1480,8 @@ it under tmux and makes it controllable.</p>
 <p><strong>New session</strong> lists the repositories the daemon offers. <code>porthole repos</code>
 prints the same list, which comes from three sources:</p>
 <ol>
-<li>Recent directories: every directory the daemon has seen a Claude Code or
-   Codex session in, from the profiles it watches. These need no
-   configuration.</li>
+<li>Recent directories: every directory the daemon has seen an agent session
+   in, from the profiles it watches. These need no configuration.</li>
 <li>
 <p>Repositories recorded with <code>porthole add</code>, or listed under <code>repos</code> in
    <code>config.toml</code>. Use this for a repository you have not run an agent in yet:</p>
@@ -1426,6 +1512,40 @@ Claude Code hook for <code>SessionStart</code>, <code>SessionEnd</code>, <code>U
 <code>notify</code> handler. This is how the daemon learns a session's status (idle,
 busy, waiting for permission, waiting for input, exited) without polling, and
 how a permission prompt reaches the phone.</p>
+<p>For Antigravity CLI it adds one entry named <code>porthole</code> to
+<code>~/.gemini/config/hooks.json</code>, for <code>SessionStart</code>, <code>PreInvocation</code> and <code>Stop</code>:
+the start of a conversation, each prompt, and the end of a turn. A turn that
+ends while a background command is still running is not reported as finished
+until that command is done. The Antigravity app and IDE read the same file;
+the daemon ignores their events.</p>
+<p>Antigravity has no hook for a prompt that waits on screen, so for a session
+in tmux the daemon reads the terminal instead, every few seconds. A command
+that needs approval, a question from the model and the "Do you trust this
+folder?" check at the first start in a directory each appear in the app as a
+card with the choices the terminal offers; tapping one presses that choice's
+key. <strong>Deny</strong> presses Esc, which Antigravity treats as declining and which
+ends the turn. Antigravity's own menus (models, settings, conversations) are
+not read. The screen is also how the daemon learns that a turn was cancelled
+or ended on a declined command, because Antigravity runs no hook then. A
+session outside tmux has no screen to read: it can show as working after you
+cancel a turn at the keyboard, until its next turn ends.</p>
+<p>For Copilot CLI it writes one file of its own, <code>~/.copilot/hooks/porthole.json</code>,
+for <code>sessionStart</code>, <code>userPromptSubmitted</code>, <code>agentStop</code>, <code>sessionEnd</code>,
+<code>notification</code> and <code>permissionRequest</code>. A permission request is handled the
+same way as Claude Code's: held for the phone while one is watching, or for a
+push when you opened the session from a phone, and answered with <strong>Allow</strong> or
+<strong>Deny</strong>. When nobody answers in time the hook gives no answer and Copilot
+draws its own prompt in the terminal, which the daemon then reads and shows
+with the terminal's choices; <strong>Deny</strong> there presses Esc, which stops the
+turn. The same goes for the "Do you trust the files in this folder?" check
+when a session starts in a folder Copilot has not seen. Copilot runs no hook
+when you interrupt a turn, so for a session in tmux the daemon takes that
+from the screen as well. Porthole installs no <code>preToolUse</code> hook: Copilot
+treats a failing one as a refusal of the tool call.</p>
+<p>An Antigravity conversation does not exist until its first message. A session
+started from the app without a prompt therefore shows as "New Antigravity
+session", ready for that message, and becomes the conversation once you send
+it.</p>
 <p>When Claude Code asks for permission, the hook tells the daemon, which decides
 who should answer:</p>
 <ol>
@@ -1455,7 +1575,7 @@ card with the dialog's three choices. After <strong>Tell Claude what to change</
 type the change in the message box.</p>
 <p>Hooks take effect for sessions started after they were installed; running
 sessions keep their old hook set. <code>porthole uninstall-hooks</code> removes them
-(remove Codex's <code>notify</code> line by hand).</p>
+from every agent.</p>
 <h2 id="permission-mode">Permission mode<a class="headerlink" href="#permission-mode" title="Permanent link">&para;</a></h2>
 <p>Each Claude session runs in a permission mode: <strong>Manual</strong> (ask before each
 tool), <strong>Accept edits</strong>, <strong>Plan</strong>, <strong>Auto</strong>, and the launch-only <strong>Don't ask</strong>
@@ -1466,6 +1586,18 @@ same thing you would do at the keyboard. Auto is offered only when the
 account has it; Bypass only when the session was started with it. The mode
 cannot be changed while a prompt or question is open, because Tab means
 something else inside a dialog.</p>
+<p>An Antigravity CLI session has four modes: <strong>Manual</strong>, <strong>Accept edits</strong>,
+<strong>Plan</strong> and <strong>Auto</strong>. Choose one under <strong>New session</strong>; a session started
+without one runs in Manual, even where the CLI on its own would start in
+another mode. For a session in tmux the chip shows the mode the terminal's
+status bar names, and tapping it changes the mode the same way as for Claude
+Code. Auto exists only on some accounts. Plan mode has no approval step: the
+agent writes its plan to a file and says so in the chat.</p>
+<p>A Copilot CLI session is <strong>Interactive</strong> (ask before each command or edit),
+<strong>Plan</strong> or <strong>Autopilot</strong>. One started from the app without a choice is
+Interactive, whatever <code>defaultMode</code> your Copilot settings name. In Autopilot,
+Copilot refuses anything that would need your approval and keeps going, so no
+prompt reaches the phone.</p>
 <p>In auto mode, actions the classifier blocks never open a prompt; the session
 header notes the last one ("Auto mode blocked Bash, 2m ago") and the terminal
 lists them under <code>/permissions</code>. After several blocks Claude Code pauses auto

@@ -1206,12 +1206,12 @@
 
 
 <h1 id="install-the-daemon">Install the daemon<a class="headerlink" href="#install-the-daemon" title="Permanent link">&para;</a></h1>
-<p>The daemon runs on the computer where Claude Code or Codex runs, as your own
+<p>The daemon runs on the computer where your agent CLIs run, as your own
 user. It needs:</p>
 <ul>
 <li>Linux, macOS, or <a href="../windows/">Windows through WSL2</a>.</li>
 <li><code>tmux</code>, for sessions you want to control from the phone.</li>
-<li><code>claude</code> and/or <code>codex</code> on your <code>PATH</code>.</li>
+<li>At least one agent CLI on your <code>PATH</code>: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI) or <code>copilot</code>.</li>
 <li>A private address the phone can reach: the same Wi-Fi, or a VPN such as
   WireGuard, Tailscale or NetBird. The daemon never listens on a public address.</li>
 </ul>
@@ -1241,7 +1241,7 @@ for your OS and architecture, verifies the checksum, and runs <code>porthole ins
 </li>
 <li>Runs the same checks as <a href="../../guide/cli/#doctor"><code>porthole doctor</code></a>: tmux, the CLIs, the
    profiles it will watch, and whether the daemon answers.</li>
-<li>Installs the Claude Code hooks and the Codex notify handler, the same as
+<li>Installs the hooks of the agent CLIs it finds, the same as
    <a href="../../guide/cli/#install-hooks"><code>porthole install-hooks</code></a>. The hooks deliver
    permission prompts and session status to the daemon. They apply to sessions
    started after this point.</li>
