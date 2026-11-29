@@ -194,45 +194,42 @@ func (r *Registry) agentPath(key, agentID string) (string, error) {
 }
 
 // agentFollower returns (creating if needed) the follower of a subagent.
-func (r *Registry) agentFollower(key, agentID string, subscribe bool) (*follower, error) {
+func (r *Registry) agentFollower(key, agentID string, subscribe bool) (f *follower, created, others bool, err error) {
 	path, err := r.agentPath(key, agentID)
 	if err != nil {
-		return nil, err
+		return nil, false, false, err
 	}
 	// A subagent's transcript is in its session's format.
 	prov, _, _ := strings.Cut(key, ":")
 	p, ok := r.Provider(prov)
 	if !ok {
-		return nil, errors.New("unknown provider " + prov)
+		return nil, false, false, errors.New("unknown provider " + prov)
 	}
 	k := AgentKey(key, agentID)
 	r.mu.Lock()
-	f := r.followers[k]
-	if f == nil {
-		f = newFollower(k, p.NewParser(), path)
-		r.followers[k] = f
-	}
+	f, created = r.followerLocked(k, p.NewParser, path)
+	others = r.subs[k] > 0
 	if subscribe {
 		r.subs[k]++
 	}
 	r.mu.Unlock()
-	return f, nil
+	return f, created, others, nil
 }
 
 // SubscribeAgent starts streaming one subagent's transcript, read-only. It
 // returns the latest page of events; new events reach listeners through
 // Events with the key AgentKey(key, agentID).
 func (r *Registry) SubscribeAgent(key, agentID string, before int64, limit int) ([]transcript.Event, bool, error) {
-	f, err := r.agentFollower(key, agentID, true)
+	f, created, others, err := r.agentFollower(key, agentID, true)
 	if err != nil {
 		return nil, false, err
 	}
-	if _, err := f.pump(); err != nil {
+	pg, err := r.readPage(f, PageQuery{Before: before, Limit: limit}, created, others)
+	if err != nil {
 		r.Unsubscribe(AgentKey(key, agentID))
 		return nil, false, err
 	}
-	evs, more := f.page(before, limit)
-	return evs, more, nil
+	return pg.Events, pg.HasMore, nil
 }
 
 // UnsubscribeAgent drops one subscription to a subagent transcript.
@@ -242,13 +239,10 @@ func (r *Registry) UnsubscribeAgent(key, agentID string) {
 
 // HistoryAgent pages older events of a subagent transcript.
 func (r *Registry) HistoryAgent(key, agentID string, before int64, limit int) ([]transcript.Event, bool, error) {
-	f, err := r.agentFollower(key, agentID, false)
+	f, created, others, err := r.agentFollower(key, agentID, false)
 	if err != nil {
 		return nil, false, err
 	}
-	if _, err := f.pump(); err != nil {
-		return nil, false, err
-	}
-	evs, more := f.page(before, limit)
-	return evs, more, nil
+	pg, err := r.readPage(f, PageQuery{Before: before, Limit: limit}, created, others)
+	return pg.Events, pg.HasMore, err
 }

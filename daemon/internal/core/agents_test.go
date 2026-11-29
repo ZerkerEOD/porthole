@@ -52,7 +52,7 @@ type eventRec struct {
 }
 
 func (e *eventRec) SessionUpserted(Session) { e.upserts++ }
-func (e *eventRec) Events(key string, evs []transcript.Event) {
+func (e *eventRec) Events(key, _ string, evs []transcript.Event) {
 	e.events[key] += len(evs)
 }
 func (e *eventRec) Pane(string, *tmux.Screen) {}

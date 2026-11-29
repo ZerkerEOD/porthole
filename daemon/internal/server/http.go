@@ -117,7 +117,7 @@ func (s *Server) routes() http.Handler {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		writeJSON(w, HistoryMsg{Key: r.PathValue("key"), Events: evs, HasMore: more})
+		writeJSON(w, HistoryMsg{Key: r.PathValue("key"), Epoch: s.reg.Epoch(r.PathValue("key")), Events: evs, HasMore: more})
 	})))
 	mux.Handle("GET /v1/repos", s.auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.reg.Repos()) })))
 	mux.Handle("GET /v1/skills", s.auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

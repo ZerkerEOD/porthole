@@ -111,7 +111,9 @@ type Listener interface {
 	// placeholder turns into a real session.
 	SessionReplaced(oldKey, newKey string)
 	SessionRemoved(key string)
-	Events(key string, evs []transcript.Event)
+	// Events carries new transcript events of a followed key. epoch names
+	// their numbering; an empty batch announces a new epoch.
+	Events(key, epoch string, evs []transcript.Event)
 	Pane(key string, screen *tmux.Screen)
 	PermissionPending(p PermissionRequest)
 	PermissionResolved(id string, behavior string)

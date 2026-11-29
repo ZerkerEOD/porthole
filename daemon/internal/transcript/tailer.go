@@ -15,13 +15,17 @@ import (
 
 // Tailer follows one JSONL file from a byte offset, delivering complete lines.
 // A trailing partial line (the CLI is mid-write) is held until its newline
-// arrives. Truncation (offset beyond size) restarts from zero.
+// arrives. A file that was truncated or replaced restarts from zero.
 type Tailer struct {
 	Path   string
 	Offset int64
+	// OnReset, when set, is called before the file is read again from its
+	// start, so the caller can drop what it built from the old content.
+	OnReset func()
 
 	mu      sync.Mutex
 	partial []byte
+	prev    os.FileInfo
 }
 
 // ReadAvailable reads every complete line past Offset and calls fn for each.
@@ -38,10 +42,15 @@ func (t *Tailer) ReadAvailable(fn func(line []byte) error) (int64, error) {
 	if err != nil {
 		return t.Offset, err
 	}
-	if st.Size() < t.Offset {
+	replaced := t.prev != nil && !os.SameFile(t.prev, st)
+	t.prev = st
+	if st.Size() < t.Offset || replaced {
 		// Truncated or replaced: start over.
 		t.Offset = 0
 		t.partial = nil
+		if t.OnReset != nil {
+			t.OnReset()
+		}
 	}
 	if st.Size() == t.Offset {
 		return t.Offset, nil

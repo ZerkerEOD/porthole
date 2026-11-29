@@ -31,9 +31,9 @@ that source out for a minute.
 | `session.upsert` | `Session` |
 | `session.replaced` | `{old, new}` when a spawn placeholder (`<provider>:pending:<pane>`) becomes a real session: sent after the real session's `session.upsert` and before the placeholder's `session.removed` |
 | `session.removed` | `{key}` |
-| `event` | `{key, events:[Event]}` for subscribed sessions |
+| `event` | `{key, epoch, events:[Event]}` for subscribed sessions |
 | `pane.snapshot` | `{key, run_id?, pane_id?, screen:{lines:[ansi strings], cursor_x, cursor_y, width, height, in_mode}}` for pane subscriptions; coalesced so only the latest is delivered. `run_id`/`pane_id` are set for a run window |
-| `agent.events` | `{key, agent_id, events:[Event]}` for subscribed subagent transcripts |
+| `agent.events` | `{key, agent_id, epoch, events:[Event]}` for subscribed subagent transcripts |
 | `run.update` | `Run` whenever a command run from the phone starts, prints, exits or is dismissed |
 | `permission.pending` | `PermissionRequest` |
 | `permission.resolved` | `{id, behavior: allow\|deny\|timeout\|cancelled\|gone\|replaced}` (`gone`/`replaced` for prompts read off the terminal that left the screen) |
@@ -45,10 +45,10 @@ that source out for a minute.
 |---|---|---|
 | `ping` | `{}` | `{pong}` |
 | `session.list` | `{}` | `[Session]` |
-| `session.subscribe` | `{key, before?, limit?}` | `{key, events, has_more}` latest page; then `event` pushes |
+| `session.subscribe` | `{key, before?, limit?, after?, epoch?}` | `{key, epoch, events, has_more, reset?}` latest page; then `event` pushes. With `after` (the seq of the newest event the client holds) and the `epoch` it got that event under: only the events after it, see *Event numbering* |
 | `session.unsubscribe` | `{key}` | |
-| `history.page` | `{key, before, limit, agent_id?}` | `{key, agent_id?, events, has_more}` events with seq < before; with `agent_id`, from that subagent's transcript |
-| `agent.subscribe` | `{key, agent_id, before?, limit?}` | `{key, agent_id, events, has_more}` latest page of a subagent transcript (read-only); then `agent.events` pushes |
+| `history.page` | `{key, before, limit, agent_id?}` | `{key, agent_id?, epoch, events, has_more}` events with seq < before; with `agent_id`, from that subagent's transcript |
+| `agent.subscribe` | `{key, agent_id, before?, limit?}` | `{key, agent_id, epoch, events, has_more}` latest page of a subagent transcript (read-only); then `agent.events` pushes |
 | `agent.unsubscribe` | `{key, agent_id}` | |
 | `session.mode` | `{key, mode}` | `{key, mode}` presses Shift+Tab in the pane until the status bar names `mode`, one of the provider's `caps.modes` (for Claude Code: default, acceptEdits, plan, auto; bypassPermissions only when the session started with it). Fails with the mode reached when the target is not in the cycle or a dialog is open |
 | `session.run` | `{key, command, feed}` | `{id}` runs `command` with `sh` in a new tmux window next to the session (`ph-run-<id>`), streaming `run.update`; with `feed` the output is typed into the session as a message when the command exits. At most 4 running per session; `command` ≤ 4 KB |
@@ -58,7 +58,7 @@ that source out for a minute.
 | `run.log` | `{key, id}` | `{id, text, truncated}` the run's log, up to 64 KB |
 | `file.put` | `{key, name, media_type, data}` | `{path}` stores a base64 image (png, jpeg, webp, gif; ≤ 10 MB) under the daemon's `uploads/<session id>/` and returns its path, for an "Attached image: <path>" line in the next message |
 | `file.get` | `{key, path}` | `{media_type, data, bytes}` an image file (≤ 10 MB) under the session's cwd, its uploads directory or its scratchpad; anything else is refused |
-| `session.input` | `{key, text, enter}` | | types literal text into the tmux pane (`enter` presses Enter) |
+| `session.input` | `{key, text, enter, client_id?}` | | types literal text into the tmux pane (`enter` presses Enter). `client_id` (at most 64 characters, chosen by the client, new for every send) makes a retry safe: a request with an id this device already used in the last 10 minutes is answered `ok` without typing again |
 | `session.keys` | `{key, keys:[...]}` | | named keys: Enter Escape Tab BTab Up Down Left Right Home End PageUp PageDown C-c C-d C-u C-l C-z … or single printable characters |
 | `session.spawn` | `{provider, dir, resume?, prompt?, permission_mode?, model?}` | placeholder `Session` (`pending:true`); the real session replaces it with the same `pane_id` |
 | `pane.subscribe` | `{key, run_id?, pane_id?}` | `{key, run_id?, pane_id?, screen}` then `pane.snapshot` pushes; with `run_id` or a run's `pane_id`, the run window instead of the session's pane |
@@ -100,7 +100,13 @@ When the daemon did not see the dialog open (it restarted, or the hook never rea
 Event types include `user`, `assistant.text`, `assistant.thinking`, `tool.use`, `tool.result`, `status`, `compact`, `model_switch`, `usage`, `system` and `command`. A `command` event is a shell command the person ran in the session with the CLI's `!` prefix (`text` is the command, `meta` `{source:"bang", stdout, stderr}`, each capped at 20 KB) or a slash command's output (`text` empty, `meta.source:"slash"`). A `system` event with `meta.kind:"task_notification"` is the CLI's notice that a background subagent or command finished (`agent_id` names the agent; `text` reads like `Agent "…" finished · 64k tokens · 15 tool uses · 1m 32s`).
 
 `type` ∈ `meta user assistant.text assistant.thinking tool.use tool.result status usage model_switch compact system`.
-`seq` is monotonic per session and stable across reconnects for the daemon's lifetime. Text over 16 KiB is clipped with `truncated:true`.
+Text over 16 KiB is clipped with `truncated:true`.
+
+**Event numbering.** `seq` starts at 1 and rises by one per event of a transcript. The numbers belong to an `epoch`, an opaque string sent with every page and every push: within one epoch a `seq` always names the same event; across epochs the numbers cannot be compared. The epoch changes when the daemon restarts and when a transcript file is truncated or replaced.
+
+A client keeps its events ordered by `seq` and without duplicates: the same event can arrive both in a page and in a push, and a push can arrive before the reply to the subscribe that started it. After a reconnect the client sends `session.subscribe` with `after` and `epoch`. The daemon answers with the events past `after` (`has_more` is then meaningless), or, when it cannot continue from there (another epoch, more than 1000 events behind, or a cursor it does not know), with the latest page and `reset: true`; the client then replaces what it holds. An `event` or `agent.events` push under another epoch than the one the client holds, possibly with no events, means the same: load the transcript again.
+
+A message a person sends while Claude Code is busy and that the CLI takes up in the middle of the turn appears as a `user` event at the point where the model received it.
 
 **PermissionRequest** `{id, session_key, tool_name, tool_input, cwd, created_at, expires_at}`
 

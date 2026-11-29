@@ -102,12 +102,12 @@ type listenerFuncs struct {
 	resolved func(id, why string)
 }
 
-func (l listenerFuncs) SessionUpserted(Session)               {}
-func (l listenerFuncs) SessionReplaced(string, string)        {}
-func (l listenerFuncs) SessionRemoved(string)                 {}
-func (l listenerFuncs) Events(string, []transcript.Event)     {}
-func (l listenerFuncs) Pane(string, *tmux.Screen)             {}
-func (l listenerFuncs) PermissionPending(p PermissionRequest) { l.pending(p) }
-func (l listenerFuncs) PermissionResolved(id, why string)     { l.resolved(id, why) }
-func (l listenerFuncs) AccountsUpdated(AccountsSnapshot)      {}
-func (l listenerFuncs) RunUpdated(Run)                        {}
+func (l listenerFuncs) SessionUpserted(Session)                   {}
+func (l listenerFuncs) SessionReplaced(string, string)            {}
+func (l listenerFuncs) SessionRemoved(string)                     {}
+func (l listenerFuncs) Events(string, string, []transcript.Event) {}
+func (l listenerFuncs) Pane(string, *tmux.Screen)                 {}
+func (l listenerFuncs) PermissionPending(p PermissionRequest)     { l.pending(p) }
+func (l listenerFuncs) PermissionResolved(id, why string)         { l.resolved(id, why) }
+func (l listenerFuncs) AccountsUpdated(AccountsSnapshot)          {}
+func (l listenerFuncs) RunUpdated(Run)                            {}

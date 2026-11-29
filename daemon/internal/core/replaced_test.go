@@ -18,13 +18,13 @@ func (r *recorder) SessionUpserted(s Session) { r.calls = append(r.calls, "upser
 func (r *recorder) SessionReplaced(oldKey, newKey string) {
 	r.calls = append(r.calls, "replaced:"+oldKey+">"+newKey)
 }
-func (r *recorder) SessionRemoved(key string)           { r.calls = append(r.calls, "removed:"+key) }
-func (r *recorder) Events(string, []transcript.Event)   {}
-func (r *recorder) Pane(string, *tmux.Screen)           {}
-func (r *recorder) PermissionPending(PermissionRequest) {}
-func (r *recorder) PermissionResolved(string, string)   {}
-func (r *recorder) AccountsUpdated(AccountsSnapshot)    {}
-func (r *recorder) RunUpdated(Run)                      {}
+func (r *recorder) SessionRemoved(key string)                 { r.calls = append(r.calls, "removed:"+key) }
+func (r *recorder) Events(string, string, []transcript.Event) {}
+func (r *recorder) Pane(string, *tmux.Screen)                 {}
+func (r *recorder) PermissionPending(PermissionRequest)       {}
+func (r *recorder) PermissionResolved(string, string)         {}
+func (r *recorder) AccountsUpdated(AccountsSnapshot)          {}
+func (r *recorder) RunUpdated(Run)                            {}
 
 func TestSpawnPlaceholderReplacedBeforeRemoved(t *testing.T) {
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))

@@ -32,6 +32,9 @@ type Registry struct {
 	sessions  map[string]*Session
 	followers map[string]*follower
 	subs      map[string]int // transcript subscribers per key
+	// resets keeps a collected follower's reset count, so a later follower
+	// of the same transcript does not reuse an epoch.
+	resets    map[string]int
 	paneSubs  map[string]int // pane subscribers per key
 	paneHash  map[string]uint64
 	spawned   map[string]spawnInfo // pane id -> info
@@ -102,6 +105,7 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		sessions:     map[string]*Session{},
 		followers:    map[string]*follower{},
 		subs:         map[string]int{},
+		resets:       map[string]int{},
 		paneSubs:     map[string]int{},
 		paneHash:     map[string]uint64{},
 		spawned:      map[string]spawnInfo{},
@@ -324,6 +328,7 @@ func (r *Registry) remove(key string) {
 		if strings.HasPrefix(k, prefix) {
 			delete(r.followers, k)
 			delete(r.subs, k)
+			delete(r.resets, k)
 		}
 	}
 	r.mu.Unlock()
@@ -656,19 +661,49 @@ func (r *Registry) indexHistory() {
 
 // ---- following ----
 
+// Page is a slice of a followed transcript.
+type Page struct {
+	Events  []transcript.Event
+	HasMore bool
+	// Epoch names the numbering of Events. Numbers from different epochs
+	// cannot be compared.
+	Epoch string
+	// Reset reports that the client's cursor could not be continued (another
+	// epoch, or too far behind): Events is the latest page and replaces
+	// whatever the client holds.
+	Reset bool
+}
+
+// PageQuery says which part of a transcript a client wants. With After set,
+// it wants the events past the last one it holds, numbered in Epoch;
+// otherwise the page before Before (0 means the latest).
+type PageQuery struct {
+	Before int64
+	After  int64
+	Epoch  string
+	Limit  int
+}
+
 // Subscribe starts streaming a session's transcript. It returns the current
 // tail of events so the client can render immediately.
 func (r *Registry) Subscribe(key string, before int64, limit int) ([]transcript.Event, bool, error) {
+	p, err := r.SubscribePage(key, PageQuery{Before: before, Limit: limit})
+	return p.Events, p.HasMore, err
+}
+
+// SubscribePage is Subscribe for a client that may already hold part of the
+// transcript: see PageQuery.
+func (r *Registry) SubscribePage(key string, q PageQuery) (Page, error) {
 	s, ok := r.Get(key)
 	if !ok {
-		return nil, false, errors.New("unknown session")
+		return Page{}, errors.New("unknown session")
 	}
 	if s.TranscriptPath == "" {
-		return nil, false, errors.New("session has no transcript yet")
+		return Page{}, errors.New("session has no transcript yet")
 	}
 	p, ok := r.Provider(s.Provider)
 	if !ok {
-		return nil, false, errors.New("unknown provider " + s.Provider)
+		return Page{}, errors.New("unknown provider " + s.Provider)
 	}
 	if _, ok := p.(provider.SessionExtras); ok {
 		// Sessions outside the live scan (history) get their subagents and
@@ -678,18 +713,48 @@ func (r *Registry) Subscribe(key string, before int64, limit int) ([]transcript.
 		r.upsert(cp)
 	}
 	r.mu.Lock()
-	f := r.followers[key]
-	if f == nil {
-		f = newFollower(key, p.NewParser(), s.TranscriptPath)
-		r.followers[key] = f
-	}
+	f, created := r.followerLocked(key, p.NewParser, s.TranscriptPath)
+	others := r.subs[key] > 0
 	r.subs[key]++
 	r.mu.Unlock()
-	if _, err := f.pump(); err != nil {
-		return nil, false, err
+	return r.readPage(f, q, created, others)
+}
+
+// followerLocked returns the follower of key, creating it when there is
+// none. The caller holds r.mu.
+func (r *Registry) followerLocked(key string, newParser func() transcript.Parser, path string) (f *follower, created bool) {
+	if f = r.followers[key]; f != nil {
+		return f, false
 	}
-	evs, more := f.page(before, limit)
-	return evs, more, nil
+	f = newFollower(key, newParser, path, r.resets[key])
+	r.followers[key] = f
+	return f, true
+}
+
+// readPage brings f up to date and answers q from it. created says the
+// follower is new, so what it just read is the whole history and not news;
+// others says somebody was already subscribed and must be told what this
+// read found.
+func (r *Registry) readPage(f *follower, q PageQuery, created, others bool) (Page, error) {
+	f.pumpMu.Lock()
+	defer f.pumpMu.Unlock()
+	if err := r.pumpLocked(f, others, !created); err != nil {
+		return Page{}, err
+	}
+	pg := Page{Epoch: f.epoch()}
+	if q.After > 0 {
+		if q.Epoch == pg.Epoch {
+			if evs, ok := f.since(q.After, maxDelta); ok {
+				pg.Events = evs
+				return pg, nil
+			}
+		}
+		pg.Reset = true
+		pg.Events, pg.HasMore = f.page(0, q.Limit)
+		return pg, nil
+	}
+	pg.Events, pg.HasMore = f.page(q.Before, q.Limit)
+	return pg, nil
 }
 
 // Unsubscribe decrements the subscriber count; followers are GC'd later.
@@ -699,6 +764,18 @@ func (r *Registry) Unsubscribe(key string) {
 	if r.subs[key] > 0 {
 		r.subs[key]--
 	}
+}
+
+// Epoch is the numbering epoch of a followed transcript (a session key or
+// an AgentKey), or "" when it is not followed.
+func (r *Registry) Epoch(key string) string {
+	r.mu.RLock()
+	f := r.followers[key]
+	r.mu.RUnlock()
+	if f == nil {
+		return ""
+	}
+	return f.epoch()
 }
 
 // History pages older events for a session (subscribed or not).
@@ -712,17 +789,11 @@ func (r *Registry) History(key string, before int64, limit int) ([]transcript.Ev
 		return nil, false, errors.New("unknown provider " + s.Provider)
 	}
 	r.mu.Lock()
-	f := r.followers[key]
-	if f == nil {
-		f = newFollower(key, p.NewParser(), s.TranscriptPath)
-		r.followers[key] = f
-	}
+	f, created := r.followerLocked(key, p.NewParser, s.TranscriptPath)
+	others := r.subs[key] > 0
 	r.mu.Unlock()
-	if _, err := f.pump(); err != nil {
-		return nil, false, err
-	}
-	evs, more := f.page(before, limit)
-	return evs, more, nil
+	pg, err := r.readPage(f, PageQuery{Before: before, Limit: limit}, created, others)
+	return pg.Events, pg.HasMore, err
 }
 
 func (r *Registry) pumpAll() {
@@ -735,69 +806,91 @@ func (r *Registry) pumpAll() {
 	}
 	r.mu.RUnlock()
 	for _, f := range fs {
-		fresh, err := f.pump()
-		if err != nil {
-			continue
-		}
-		if len(fresh) == 0 {
-			continue
-		}
 		r.mu.RLock()
 		subscribed := r.subs[f.key] > 0
 		r.mu.RUnlock()
-		if subscribed {
-			r.each(func(l Listener) { l.Events(f.key, fresh) })
+		f.pumpMu.Lock()
+		_ = r.pumpLocked(f, subscribed, true)
+		f.pumpMu.Unlock()
+	}
+}
+
+// pumpLocked reads what is new in f's transcript. With notify the new
+// events go to the listeners; with reflect they update the session card.
+// Whoever reads them must pass them on: the follower returns each event
+// once. The caller holds f.pumpMu.
+func (r *Registry) pumpLocked(f *follower, notify, reflect bool) error {
+	fresh, reset, err := f.pump()
+	if reset {
+		// The file started over. Subscribers hold events from the old
+		// numbering: an empty batch under the new epoch tells them to load
+		// again, which is cheaper than pushing the whole file.
+		if notify {
+			epoch := f.epoch()
+			r.each(func(l Listener) { l.Events(f.key, epoch, nil) })
 		}
-		// Reflect transcript-derived state on the session card.
-		if s, ok := r.Get(f.key); ok {
-			caps := r.caps(s.Provider)
-			changed := false
-			for _, ev := range fresh {
-				switch ev.Type {
-				case transcript.TypeStatus:
-					if caps.TranscriptStatus && s.Running && ev.Status != "" {
-						s.Status, changed = ev.Status, true
-					}
-				case transcript.TypeMeta:
-					if t, ok := ev.Meta["title"].(string); ok && t != "" {
-						s.Title, changed = t, true
-					}
-					if lp, ok := ev.Meta["last_prompt"].(string); ok && lp != "" {
-						s.LastPrompt, changed = firstLine(lp, 120), true
-					}
-					if m, ok := ev.Meta["permission_mode"].(string); ok && m != s.PermissionMode && r.modeKnown(s.Provider, m) {
-						s.PermissionMode, changed = m, true
-					}
-				case transcript.TypeUser:
-					s.LastPrompt, changed = firstLine(ev.Text, 120), true
-				case transcript.TypeModelSwitch:
-					s.Model, changed = ev.Model, true
-				case transcript.TypeUsage:
-					if ev.Usage != nil && ev.Usage.RateLimits != nil && caps.RateLimits {
-						r.setRateLimits(s.Provider, ev.Usage.RateLimits, ev.TS)
-					}
+		return err
+	}
+	if err != nil || len(fresh) == 0 {
+		return err
+	}
+	if notify {
+		epoch := f.epoch()
+		r.each(func(l Listener) { l.Events(f.key, epoch, fresh) })
+	}
+	if !reflect {
+		return nil
+	}
+	// Reflect transcript-derived state on the session card.
+	if s, ok := r.Get(f.key); ok {
+		caps := r.caps(s.Provider)
+		changed := false
+		for _, ev := range fresh {
+			switch ev.Type {
+			case transcript.TypeStatus:
+				if caps.TranscriptStatus && s.Running && ev.Status != "" {
+					s.Status, changed = ev.Status, true
 				}
-				if ev.Model != "" && ev.Model != s.Model {
-					s.Model, changed = ev.Model, true
+			case transcript.TypeMeta:
+				if t, ok := ev.Meta["title"].(string); ok && t != "" {
+					s.Title, changed = t, true
+				}
+				if lp, ok := ev.Meta["last_prompt"].(string); ok && lp != "" {
+					s.LastPrompt, changed = firstLine(lp, 120), true
+				}
+				if m, ok := ev.Meta["permission_mode"].(string); ok && m != s.PermissionMode && r.modeKnown(s.Provider, m) {
+					s.PermissionMode, changed = m, true
+				}
+			case transcript.TypeUser:
+				s.LastPrompt, changed = firstLine(ev.Text, 120), true
+			case transcript.TypeModelSwitch:
+				s.Model, changed = ev.Model, true
+			case transcript.TypeUsage:
+				if ev.Usage != nil && ev.Usage.RateLimits != nil && caps.RateLimits {
+					r.setRateLimits(s.Provider, ev.Usage.RateLimits, ev.TS)
 				}
 			}
-			closed := false
-			if q := s.Question; q != nil && questionClosedBy(fresh, q.SetAt) {
-				s.Question, changed, closed = nil, true, true
-				if s.Status == transcript.StatusWaitingInput {
-					s.Status = transcript.StatusBusy
-				}
+			if ev.Model != "" && ev.Model != s.Model {
+				s.Model, changed = ev.Model, true
 			}
-			if changed {
-				s.UpdatedAt = time.Now()
-				r.upsert(s)
+		}
+		closed := false
+		if q := s.Question; q != nil && questionClosedBy(fresh, q.SetAt) {
+			s.Question, changed, closed = nil, true, true
+			if s.Status == transcript.StatusWaitingInput {
+				s.Status = transcript.StatusBusy
 			}
-			if closed {
-				// Answered in the terminal: the next notice starts a new wait.
-				r.gate.Reset(s.Key)
-			}
+		}
+		if changed {
+			s.UpdatedAt = time.Now()
+			r.upsert(s)
+		}
+		if closed {
+			// Answered in the terminal: the next notice starts a new wait.
+			r.gate.Reset(s.Key)
 		}
 	}
+	return nil
 }
 
 // questionClosedBy reports whether evs show the transcript moving on after
@@ -880,6 +973,9 @@ func (r *Registry) gcFollowers() {
 	for k, f := range r.followers {
 		s := r.sessions[k]
 		if r.subs[k] == 0 && (s == nil || !s.Running) && time.Since(f.lastUse) > 5*time.Minute {
+			if n := f.resetCount(); n > 0 {
+				r.resets[k] = n
+			}
 			delete(r.followers, k)
 		}
 	}

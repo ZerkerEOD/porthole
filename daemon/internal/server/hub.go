@@ -40,10 +40,12 @@ type hub struct {
 	lastPush map[string]time.Time
 	// uploads overrides the file.put directory (tests).
 	uploads string
+	// applied remembers sends already typed, by the id their client gave.
+	applied *applied
 }
 
 func newHub(reg *core.Registry, log *slog.Logger) *hub {
-	h := &hub{reg: reg, log: log, conns: map[*conn]struct{}{}, lastPush: map[string]time.Time{}}
+	h := &hub{reg: reg, log: log, conns: map[*conn]struct{}{}, lastPush: map[string]time.Time{}, applied: newApplied()}
 	reg.AddListener(h)
 	return h
 }
@@ -221,18 +223,21 @@ func (h *hub) SessionRemoved(key string) {
 		c.push("session.removed", KeyReq{Key: key})
 	})
 }
-func (h *hub) Events(key string, evs []transcript.Event) {
+func (h *hub) Events(key, epoch string, evs []transcript.Event) {
+	if evs == nil {
+		evs = []transcript.Event{} // "events": [] on the wire, never null
+	}
 	if sk, agentID, ok := strings.Cut(key, "#"); ok {
 		h.each(func(c *conn) {
 			if c.subscribed(key) {
-				c.push("agent.events", AgentEventsMsg{Key: sk, AgentID: agentID, Events: evs})
+				c.push("agent.events", AgentEventsMsg{Key: sk, AgentID: agentID, Epoch: epoch, Events: evs})
 			}
 		})
 		return
 	}
 	h.each(func(c *conn) {
 		if c.subscribed(key) {
-			c.push("event", EventsMsg{Key: key, Events: evs})
+			c.push("event", EventsMsg{Key: key, Epoch: epoch, Events: evs})
 		}
 	})
 }
@@ -404,7 +409,7 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		already := c.subs[r.Key]
 		c.subs[r.Key] = true
 		c.mu.Unlock()
-		evs, more, err := reg.Subscribe(r.Key, r.Before, r.Limit)
+		pg, err := reg.SubscribePage(r.Key, core.PageQuery{Before: r.Before, After: r.After, Epoch: r.Epoch, Limit: r.Limit})
 		if err != nil {
 			c.mu.Lock()
 			delete(c.subs, r.Key)
@@ -416,7 +421,8 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			reg.Unsubscribe(r.Key) // keep the count at one per connection
 		}
 		c.h.opened(c.device.ID, r.Key)
-		c.reply(m.ID, true, "", HistoryMsg{Key: r.Key, Events: evs, HasMore: more})
+		c.log.Debug("subscribe", "session", r.Key, "device", c.device.ID, "again", already, "after", r.After, "events", len(pg.Events), "reset", pg.Reset)
+		c.reply(m.ID, true, "", HistoryMsg{Key: r.Key, Epoch: pg.Epoch, Events: pg.Events, HasMore: pg.HasMore, Reset: pg.Reset})
 	case "session.unsubscribe":
 		var r KeyReq
 		_ = json.Unmarshal(m.Payload, &r)
@@ -437,7 +443,9 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		var evs []transcript.Event
 		var more bool
 		var err error
+		fk := r.Key
 		if r.AgentID != "" {
+			fk = core.AgentKey(r.Key, r.AgentID)
 			evs, more, err = reg.HistoryAgent(r.Key, r.AgentID, r.Before, r.Limit)
 		} else {
 			evs, more, err = reg.History(r.Key, r.Before, r.Limit)
@@ -446,7 +454,7 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			c.reply(m.ID, false, err.Error(), nil)
 			return
 		}
-		c.reply(m.ID, true, "", HistoryMsg{Key: r.Key, AgentID: r.AgentID, Events: evs, HasMore: more})
+		c.reply(m.ID, true, "", HistoryMsg{Key: r.Key, AgentID: r.AgentID, Epoch: reg.Epoch(fk), Events: evs, HasMore: more})
 	case "agent.subscribe":
 		// Read-only: subagent transcripts have no input path.
 		var r AgentSubscribeReq
@@ -472,7 +480,8 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		if already {
 			reg.UnsubscribeAgent(r.Key, r.AgentID) // keep the count at one per connection
 		}
-		c.reply(m.ID, true, "", HistoryMsg{Key: r.Key, AgentID: r.AgentID, Events: evs, HasMore: more})
+		c.log.Debug("subscribe", "session", r.Key, "agent", r.AgentID, "device", c.device.ID, "again", already, "events", len(evs))
+		c.reply(m.ID, true, "", HistoryMsg{Key: r.Key, AgentID: r.AgentID, Epoch: reg.Epoch(ak), Events: evs, HasMore: more})
 	case "agent.unsubscribe":
 		var r AgentKeyReq
 		_ = json.Unmarshal(m.Payload, &r)
@@ -491,7 +500,19 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			c.reply(m.ID, false, "bad payload", nil)
 			return
 		}
+		if len(r.ClientID) > maxClientIDLen {
+			c.reply(m.ID, false, "bad client_id", nil)
+			return
+		}
+		if r.ClientID != "" && !c.h.applied.claim(c.device.ID, r.ClientID, time.Now()) {
+			// A retry of a send that was already typed: its first answer
+			// was lost with the connection.
+			c.log.Info("input repeated", "session", r.Key, "device", c.device.ID)
+			c.reply(m.ID, true, "", nil)
+			return
+		}
 		if err := reg.SendText(ctx, r.Key, r.Text, r.Enter); err != nil {
+			c.h.applied.release(c.device.ID, r.ClientID)
 			c.reply(m.ID, false, err.Error(), nil)
 			return
 		}

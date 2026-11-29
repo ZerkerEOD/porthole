@@ -4,7 +4,7 @@
     "more": false,
     "events": [
       {
-        "seq": 0,
+        "seq": 1,
         "type": "meta",
         "ts": "0001-01-01T00:00:00Z",
         "meta": {
@@ -12,14 +12,14 @@
         }
       },
       {
-        "seq": 1,
+        "seq": 2,
         "type": "user",
         "ts": "2026-10-11T09:00:00Z",
         "id": "u1",
         "text": "Fix the login bug"
       },
       {
-        "seq": 2,
+        "seq": 3,
         "type": "assistant.thinking",
         "ts": "2026-10-11T09:00:01Z",
         "id": "a1",
@@ -29,7 +29,7 @@
         "model": "claude-fable-5-1"
       },
       {
-        "seq": 3,
+        "seq": 4,
         "type": "usage",
         "ts": "2026-10-11T09:00:01Z",
         "id": "a1:usage",
@@ -44,7 +44,7 @@
         "model": "claude-fable-5-1"
       },
       {
-        "seq": 4,
+        "seq": 5,
         "type": "assistant.text",
         "ts": "2026-10-11T09:00:02Z",
         "id": "a2:0",
@@ -54,7 +54,7 @@
         "model": "claude-fable-5-1"
       },
       {
-        "seq": 5,
+        "seq": 6,
         "type": "tool.use",
         "ts": "2026-10-11T09:00:02Z",
         "id": "a2:1",
@@ -70,7 +70,7 @@
         "model": "claude-fable-5-1"
       },
       {
-        "seq": 6,
+        "seq": 7,
         "type": "tool.result",
         "ts": "2026-10-11T09:00:03Z",
         "id": "u2",
@@ -81,7 +81,7 @@
         }
       },
       {
-        "seq": 7,
+        "seq": 8,
         "type": "meta",
         "ts": "0001-01-01T00:00:00Z",
         "meta": {
@@ -89,7 +89,7 @@
         }
       },
       {
-        "seq": 8,
+        "seq": 9,
         "type": "assistant.text",
         "ts": "2026-10-11T09:00:04Z",
         "id": "a3",
@@ -99,7 +99,7 @@
         "model": "claude-fable-5-1"
       },
       {
-        "seq": 9,
+        "seq": 10,
         "type": "usage",
         "ts": "2026-10-11T09:00:04Z",
         "id": "a3:usage",
@@ -112,7 +112,7 @@
         "model": "claude-fable-5-1"
       },
       {
-        "seq": 10,
+        "seq": 11,
         "type": "compact",
         "ts": "2026-10-11T09:00:05Z",
         "id": "s1",
@@ -122,7 +122,7 @@
         }
       },
       {
-        "seq": 11,
+        "seq": 12,
         "type": "usage",
         "ts": "0001-01-01T00:00:00Z",
         "usage": {
@@ -139,7 +139,7 @@
     "more": false,
     "events": [
       {
-        "seq": 0,
+        "seq": 1,
         "type": "meta",
         "ts": "2026-05-08T10:54:00.101Z",
         "meta": {
@@ -151,7 +151,7 @@
         }
       },
       {
-        "seq": 1,
+        "seq": 2,
         "type": "model_switch",
         "ts": "2026-05-08T10:54:00.2Z",
         "model": "gpt-5.5",
@@ -161,7 +161,7 @@
         }
       },
       {
-        "seq": 2,
+        "seq": 3,
         "type": "meta",
         "ts": "2026-05-08T10:54:00.2Z",
         "turn_id": "t1",
@@ -172,14 +172,14 @@
         }
       },
       {
-        "seq": 3,
+        "seq": 4,
         "type": "user",
         "ts": "2026-05-08T10:54:00.3Z",
         "text": "list files",
         "model": "gpt-5.5"
       },
       {
-        "seq": 4,
+        "seq": 5,
         "type": "status",
         "ts": "2026-05-08T10:54:00.4Z",
         "turn_id": "t1",
@@ -187,14 +187,14 @@
         "model": "gpt-5.5"
       },
       {
-        "seq": 5,
+        "seq": 6,
         "type": "assistant.thinking",
         "ts": "2026-05-08T10:54:01Z",
         "text": "Listing files",
         "model": "gpt-5.5"
       },
       {
-        "seq": 6,
+        "seq": 7,
         "type": "tool.use",
         "ts": "2026-05-08T10:54:02Z",
         "tool": {
@@ -209,7 +209,7 @@
         "model": "gpt-5.5"
       },
       {
-        "seq": 7,
+        "seq": 8,
         "type": "tool.result",
         "ts": "2026-05-08T10:54:03Z",
         "text": "a.txt\nb.txt\n",
@@ -222,7 +222,7 @@
         }
       },
       {
-        "seq": 8,
+        "seq": 9,
         "type": "assistant.text",
         "ts": "2026-05-08T10:54:04.1Z",
         "text": "Two files.",
@@ -232,7 +232,7 @@
         }
       },
       {
-        "seq": 9,
+        "seq": 10,
         "type": "usage",
         "ts": "2026-05-08T10:54:04.2Z",
         "usage": {
@@ -257,7 +257,7 @@
         "model": "gpt-5.5"
       },
       {
-        "seq": 10,
+        "seq": 11,
         "type": "status",
         "ts": "2026-05-08T10:54:04.3Z",
         "turn_id": "t1",

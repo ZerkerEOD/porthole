@@ -82,7 +82,7 @@ func TestAgentSubscribeRoundTrip(t *testing.T) {
 	}
 
 	// Live events for the agent key go out as agent.events.
-	h.Events(core.AgentKey(key, aid), []transcript.Event{{Type: transcript.TypeText, Text: "x"}})
+	h.Events(core.AgentKey(key, aid), "e1", []transcript.Event{{Type: transcript.TypeText, Text: "x"}})
 	var m Message
 	_ = json.Unmarshal(<-c.send, &m)
 	var push AgentEventsMsg
@@ -94,7 +94,7 @@ func TestAgentSubscribeRoundTrip(t *testing.T) {
 	if res = call("agent.unsubscribe", AgentKeyReq{Key: key, AgentID: aid}); !res.OK {
 		t.Fatal(res.Error)
 	}
-	h.Events(core.AgentKey(key, aid), []transcript.Event{{Type: transcript.TypeText}})
+	h.Events(core.AgentKey(key, aid), "e1", []transcript.Event{{Type: transcript.TypeText}})
 	select {
 	case b := <-c.send:
 		t.Fatalf("event after unsubscribe: %s", b)

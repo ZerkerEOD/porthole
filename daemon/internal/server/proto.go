@@ -19,18 +19,27 @@ type Message struct {
 
 // Client -> server payloads.
 type (
+	// SubscribeReq opens a session's event stream. A client that already
+	// holds events sends the seq of its newest one as After, with the Epoch
+	// it got them under, and receives only what came later.
 	SubscribeReq struct {
 		Key    string `json:"key"`
 		Before int64  `json:"before,omitempty"`
+		After  int64  `json:"after,omitempty"`
+		Epoch  string `json:"epoch,omitempty"`
 		Limit  int    `json:"limit,omitempty"`
 	}
 	KeyReq struct {
 		Key string `json:"key"`
 	}
+	// InputReq types text into a session. ClientID, when set, names this
+	// send: a repeat with the same id from the same device is acknowledged
+	// without typing again.
 	InputReq struct {
-		Key   string `json:"key"`
-		Text  string `json:"text"`
-		Enter bool   `json:"enter"`
+		Key      string `json:"key"`
+		Text     string `json:"text"`
+		Enter    bool   `json:"enter"`
+		ClientID string `json:"client_id,omitempty"`
 	}
 	KeysReq struct {
 		Key  string   `json:"key"`
@@ -138,19 +147,29 @@ type (
 		Installed bool          `json:"installed"`
 		Caps      provider.Caps `json:"caps"`
 	}
+	// EventsMsg carries new events. Epoch names their numbering; a batch
+	// under another epoch than the one a client holds (it may be empty)
+	// means the client must load the transcript again.
 	EventsMsg struct {
 		Key    string             `json:"key"`
+		Epoch  string             `json:"epoch,omitempty"`
 		Events []transcript.Event `json:"events"`
 	}
+	// HistoryMsg is a page of a transcript. Reset is set on the answer to a
+	// subscribe with After that could not be continued: Events is then the
+	// latest page and replaces what the client holds.
 	HistoryMsg struct {
 		Key     string             `json:"key"`
 		AgentID string             `json:"agent_id,omitempty"`
+		Epoch   string             `json:"epoch,omitempty"`
 		Events  []transcript.Event `json:"events"`
 		HasMore bool               `json:"has_more"`
+		Reset   bool               `json:"reset,omitempty"`
 	}
 	AgentEventsMsg struct {
 		Key     string             `json:"key"`
 		AgentID string             `json:"agent_id"`
+		Epoch   string             `json:"epoch,omitempty"`
 		Events  []transcript.Event `json:"events"`
 	}
 	// PaneMsg is a screen snapshot. RunID and PaneID are set for the
