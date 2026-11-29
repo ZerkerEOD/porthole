@@ -27,6 +27,7 @@ var (
 	_ provider.HookDecoder     = Provider{}
 	_ provider.LegacyHookRoute = Provider{}
 	_ provider.AccountReader   = Provider{}
+	_ provider.UsageReader     = Provider{}
 )
 
 func (Provider) Name() string              { return Name }

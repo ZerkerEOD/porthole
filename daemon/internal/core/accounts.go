@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"reflect"
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/accounts/cswap"
@@ -25,6 +26,10 @@ type ProviderAccount struct {
 	Email      string                 `json:"email,omitempty"`
 	RateLimits *transcript.RateLimits `json:"rate_limits,omitempty"`
 	SeenAt     time.Time              `json:"seen_at,omitempty"`
+	// Stats are figures the provider adds up from its own files, and Note
+	// says what they cover or why there are none.
+	Stats []provider.AccountStat `json:"stats,omitempty"`
+	Note  string                 `json:"note,omitempty"`
 }
 
 // account returns the entry for a provider, creating it. acctMu must be held.
@@ -110,6 +115,70 @@ func (r *Registry) setRateLimits(prov string, rl *transcript.RateLimits, at time
 	r.each(func(l Listener) { l.AccountsUpdated(snap) })
 }
 
+// providerRead is what one provider's files say about its account.
+type providerRead struct {
+	name     string
+	email    string
+	usage    provider.AccountUsage
+	hasUsage bool
+}
+
+// readProviderAccounts asks every enabled provider that can for its account
+// and usage. It reads files, so it runs without the account lock.
+func (r *Registry) readProviderAccounts(now time.Time) []providerRead {
+	var out []providerRead
+	for _, p := range r.provs {
+		ar, hasAccount := p.(provider.AccountReader)
+		ur, hasUsage := p.(provider.UsageReader)
+		if (!hasAccount && !hasUsage) || !r.Enabled(p.Name()) {
+			continue
+		}
+		profs := r.profilesOf(p.Name())
+		if len(profs) == 0 {
+			continue
+		}
+		rd := providerRead{name: p.Name(), hasUsage: hasUsage}
+		if hasAccount {
+			rd.email = ar.AccountEmail(profs[0].Dir)
+		}
+		if hasUsage {
+			rd.usage = ur.AccountUsage(profs[0].Dir, now)
+		}
+		out = append(out, rd)
+	}
+	return out
+}
+
+// applyProviderAccountsLocked records what readProviderAccounts found and
+// reports whether anything changed. Rate limits a session reported later
+// than the files' are kept. acctMu must be held.
+func (r *Registry) applyProviderAccountsLocked(reads []providerRead) bool {
+	changed := false
+	for _, rd := range reads {
+		u := rd.usage
+		if rd.email == "" && u.RateLimits == nil && len(u.Stats) == 0 && rd.name != legacyAccount {
+			// Nobody is signed in and nothing was used: no card to show.
+			if _, held := r.accts.Providers[rd.name]; !held {
+				continue
+			}
+		}
+		a := r.account(rd.name)
+		if rd.email != "" && rd.email != a.Email {
+			a.Email, changed = rd.email, true
+		}
+		if !rd.hasUsage {
+			continue
+		}
+		if u.RateLimits != nil && u.SeenAt.After(a.SeenAt) {
+			a.RateLimits, a.SeenAt, changed = u.RateLimits, u.SeenAt, true
+		}
+		if a.Note != u.Note || !reflect.DeepEqual(a.Stats, u.Stats) {
+			a.Stats, a.Note, changed = u.Stats, u.Note, true
+		}
+	}
+	return changed
+}
+
 func (r *Registry) accountsLoop(ctx context.Context) {
 	interval := time.Duration(r.cfg.Cswap.PollIntervalS) * time.Second
 	if interval < 60*time.Second {
@@ -117,6 +186,7 @@ func (r *Registry) accountsLoop(ctx context.Context) {
 	}
 	refresh := func() {
 		changed := false
+		reads := r.readProviderAccounts(time.Now())
 		r.acctMu.Lock()
 		if r.cfg.Cswap.On() && r.cs.Available() {
 			if snap, err := r.cs.List(ctx); err == nil {
@@ -126,20 +196,8 @@ func (r *Registry) accountsLoop(ctx context.Context) {
 				r.log.Debug("cswap list", "err", err)
 			}
 		}
-		for _, p := range r.provs {
-			ar, ok := p.(provider.AccountReader)
-			if !ok {
-				continue
-			}
-			profs := r.profilesOf(p.Name())
-			if len(profs) == 0 {
-				continue
-			}
-			a := r.account(p.Name())
-			if e := ar.AccountEmail(profs[0].Dir); e != "" && e != a.Email {
-				a.Email = e
-				changed = true
-			}
+		if r.applyProviderAccountsLocked(reads) {
+			changed = true
 		}
 		r.accts.FetchedAt = time.Now()
 		snap := r.snapshot()
@@ -161,18 +219,22 @@ func (r *Registry) accountsLoop(ctx context.Context) {
 	}
 }
 
-// RefreshAccounts triggers an out-of-band account refresh (e.g. on a model
-// switch hook). cswap itself rate-limits the network, so this is cheap.
+// RefreshAccounts triggers an out-of-band account refresh (a model switch
+// hook, or someone asking for the account view). cswap itself rate-limits
+// the network and the providers only read their own files, so this is cheap.
 func (r *Registry) RefreshAccounts(ctx context.Context) {
-	if !(r.cfg.Cswap.On() && r.cs.Available()) {
-		return
+	var claude any
+	if r.cfg.Cswap.On() && r.cs.Available() {
+		if snap, err := r.cs.List(ctx); err == nil {
+			claude = snap
+		}
 	}
-	snap, err := r.cs.List(ctx)
-	if err != nil {
-		return
-	}
+	reads := r.readProviderAccounts(time.Now())
 	r.acctMu.Lock()
-	r.accts.Claude = snap
+	r.applyProviderAccountsLocked(reads)
+	if claude != nil {
+		r.accts.Claude = claude
+	}
 	r.accts.FetchedAt = time.Now()
 	cp := r.snapshot()
 	r.acctMu.Unlock()

@@ -79,9 +79,14 @@ class _AccountsBody extends StatelessWidget {
         active: true,
         status: '',
         windows: [
-          if (rl?['primary'] is Map) ('${((rl!['primary'] as Map)['window_minutes'] as num? ?? 300) ~/ 60}h', _limitWin(rl['primary'] as Map<String, dynamic>)),
-          if (rl?['secondary'] is Map) ('${((rl!['secondary'] as Map)['window_minutes'] as num? ?? 10080) ~/ 1440}d', _limitWin(rl['secondary'] as Map<String, dynamic>)),
+          if (rl?['primary'] is Map) ('${((rl!['primary'] as Map)['window_minutes'] as num? ?? 300) ~/ 60}h', limitWindow(rl['primary'] as Map<String, dynamic>)),
+          if (rl?['secondary'] is Map) ('${((rl!['secondary'] as Map)['window_minutes'] as num? ?? 10080) ~/ 1440}d', limitWindow(rl['secondary'] as Map<String, dynamic>)),
         ],
+        stats: [
+          for (final st in acct['stats'] as List? ?? const [])
+            if (st is Map<String, dynamic>) (st['label'] as String? ?? '', st['value'] as String? ?? '', st['detail'] as String? ?? ''),
+        ],
+        note: acct['note'] as String? ?? '',
       ));
     }
     return SafeArea(
@@ -95,17 +100,31 @@ class _AccountsBody extends StatelessWidget {
     );
   }
 
-  Map<String, dynamic> _limitWin(Map<String, dynamic> w) => {
-        'pct': w['used_percent'],
-        'resetsAt': w['resets_at'],
-      };
+}
+
+/// A rate-limit window as an agent's own files last reported it, in the
+/// shape a usage bar takes. The figures are as old as the last session that
+/// wrote them: once the window's reset time has passed, what was used then
+/// no longer counts, so the bar is empty and says when the window reset.
+Map<String, dynamic> limitWindow(Map<String, dynamic> w, {DateTime? now}) {
+  final at = DateTime.tryParse('${w['resets_at'] ?? ''}');
+  if (at != null && at.year > 1 && at.isBefore((now ?? DateTime.now()).subtract(const Duration(minutes: 1)))) {
+    return {'pct': 0, 'note': 'window reset ${relAgo(at)}; nothing newer on this machine'};
+  }
+  return {'pct': w['used_percent'], 'resetsAt': w['resets_at']};
 }
 
 class _AccountCard extends StatelessWidget {
-  const _AccountCard({required this.title, required this.subtitle, required this.active, required this.status, required this.windows});
+  const _AccountCard({required this.title, required this.subtitle, required this.active, required this.status, required this.windows, this.stats = const [], this.note = ''});
   final String title, subtitle, status;
   final bool active;
   final List<(String, Map<String, dynamic>)> windows;
+
+  /// Figures an agent adds up from its own files: (label, value, detail).
+  final List<(String, String, String)> stats;
+
+  /// What the figures cover, or why there are none.
+  final String note;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +142,16 @@ class _AccountCard extends StatelessWidget {
           if (subtitle.isNotEmpty) Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 8),
           for (final (label, w) in windows) _bar(context, label, w),
+          for (final (label, value, detail) in stats)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                Expanded(child: Text(detail.isEmpty ? label : '$label · $detail', style: Theme.of(context).textTheme.labelMedium)),
+                const SizedBox(width: 8),
+                Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          if (note.isNotEmpty) Text(note, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
         ]),
       ),
     );
@@ -158,6 +187,7 @@ class _AccountCard extends StatelessWidget {
 /// `countdown` string cswap froze when it wrote its cache. The clock time is
 /// appended when the provider gives one so "in 4h 49m" reads as "at 22:10".
 String resetText(Map<String, dynamic> w) {
+  if (w['note'] is String) return w['note'] as String;
   final at = DateTime.tryParse('${w['resetsAt'] ?? ''}');
   final clock = w['clock'] as String?;
   String when;

@@ -17,7 +17,8 @@ import (
 //
 // A provider that offers more than the baseline also implements the optional
 // interfaces below (HookInstaller, HookDecoder, SessionExtras,
-// AccountReader, LegacyHookRoute), which callers find by type assertion.
+// AccountReader, UsageReader, LegacyHookRoute), which callers find by type
+// assertion.
 type Provider interface {
 	// Name is the stable id: the prefix of session keys ("<name>:<id>"), the
 	// configuration section and the key in hello.features.
@@ -303,6 +304,35 @@ type Dialog struct {
 // account from files under the profile, without touching credentials.
 type AccountReader interface {
 	AccountEmail(profileDir string) string
+}
+
+// AccountStat is one figure about an account that has no place in the
+// rate-limit windows: a labelled value with an optional line of detail.
+type AccountStat struct {
+	Label  string `json:"label"`
+	Value  string `json:"value"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// AccountUsage is what a CLI's own files say about how much of an account's
+// allowance is used.
+type AccountUsage struct {
+	// RateLimits as last reported to the CLI, and when that was. Nil when
+	// the files hold none.
+	RateLimits *transcript.RateLimits
+	SeenAt     time.Time
+	// Stats are figures the provider can add up locally.
+	Stats []AccountStat
+	// Note says, in a sentence for the person, what the figures cover or
+	// why there are none.
+	Note string
+}
+
+// UsageReader is implemented by providers whose files under the profile say
+// something about usage. It reads files only: it never calls the provider
+// and never touches credentials.
+type UsageReader interface {
+	AccountUsage(profileDir string, now time.Time) AccountUsage
 }
 
 // ---- registry ----

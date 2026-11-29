@@ -22,6 +22,8 @@ var (
 	_ provider.HookInstaller = Provider{}
 	_ provider.HookDecoder   = Provider{}
 	_ provider.ScreenReader  = Provider{}
+	_ provider.AccountReader = Provider{}
+	_ provider.UsageReader   = Provider{}
 )
 
 func (Provider) Name() string              { return Name }

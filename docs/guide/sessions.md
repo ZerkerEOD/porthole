@@ -389,3 +389,13 @@ machine's `PATH`, the daemon reads its cached account list. The app shows the
 active account and quota windows under **Accounts & usage** and tags each
 session with the account doing the work. Turn this off with
 `[cswap] enabled = false` in [config.toml](config.md).
+
+The other agents each get a card when someone is signed in. The daemon
+reads only files the CLI keeps on the machine: it never calls the provider
+and never opens a credential. What that gives differs by agent:
+
+| Agent | Account | Usage |
+|---|---|---|
+| Codex | the address in its sign-in file | The rate limits Codex was last told, taken from its newest session file: the 5-hour and weekly windows and the plan. They are as old as that session. A window whose reset time has passed is shown empty, with the date it reset. |
+| Copilot | the GitHub login | The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not counted, and the allowance itself is not stored anywhere on the machine, so there is no percentage. |
+| Antigravity | the address its CLI last signed in as, from its log | None. The CLI asks Google for its quota when it needs it and keeps no copy. |
