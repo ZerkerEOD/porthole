@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porthole/demo/fixture.dart' as fx;
 import 'package:porthole/widgets/composer.dart';
+import 'package:porthole/widgets/event_tile.dart';
 import 'package:porthole/widgets/images.dart';
 
 import 'fakes.dart';
@@ -78,10 +79,53 @@ void main() {
     expect(put['name'], 'shot.png');
     expect(put['media_type'], 'image/png');
     expect(base64Decode(put['data'] as String), png);
-    expect(c.sent('session.input').single, {'key': key, 'text': 'what is wrong here\n\nAttached image: /work/.porthole/uploads/shot.png', 'enter': true});
+    final input = c.sent('session.input').single;
+    expect({...input}..remove('client_id'), {'key': key, 'text': 'what is wrong here\n\nAttached image: /work/.porthole/uploads/shot.png', 'enter': true});
+    expect(input['client_id'], isA<String>().having((s) => s.length, 'length', inInclusiveRange(8, 64)));
     final order = [for (final r in c.requests) r.$1].where((t) => t == 'file.put' || t == 'session.input').toList();
     expect(order, ['file.put', 'file.put', 'session.input']);
     expect(find.byKey(const ValueKey('pending-image')), findsNothing);
+    await finish(tester, c);
+  });
+
+  test('attached image lines are split from the message text', () {
+    expect(splitAttachedImages('just text'), (text: 'just text', images: const <String>[]));
+    final one = splitAttachedImages('look at this\n\nAttached image: /up/s1/1-shot.png');
+    expect(one.text, 'look at this');
+    expect(one.images, ['/up/s1/1-shot.png']);
+    final only = splitAttachedImages('Attached image: ~/up/a b.JPG');
+    expect(only.text, '');
+    expect(only.images, ['~/up/a b.JPG']);
+    // Not an image path, or not a line of its own: left as text.
+    expect(splitAttachedImages('Attached image: notes.txt').images, isEmpty);
+    expect(splitAttachedImages('I said Attached image: /a.png here').images, isEmpty);
+  });
+
+  testWidgets('an attached image shows as a picture in the sent message and while it is pending', (tester) async {
+    final c = FakeClient();
+    c.files['/up/s1/1-shot.png'] = ('image/png', png);
+    c.files['/work/.porthole/uploads/shot.png'] = ('image/png', png);
+    c.transcripts[key] = [ev(1, 'user', text: 'what is this\n\nAttached image: /up/s1/1-shot.png')];
+    await pumpSession(tester, key, client: c, sessions: [session(key, status: 'idle')]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.descendant(of: find.byType(RemoteImage), matching: find.byType(Image)), findsOneWidget);
+    expect(find.text('what is this'), findsOneWidget);
+    expect(find.textContaining('Attached image:'), findsNothing);
+
+    final state = tester.state<ComposerState>(find.byType(Composer));
+    state.attachForTest(PendingImage(bytes: Uint8List.fromList(png), name: 'shot.png', mediaType: 'image/png'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'and this one');
+    await tester.tap(find.byIcon(Icons.send));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    final bubble = find.byType(PendingBubble);
+    expect(bubble, findsOneWidget);
+    expect(find.descendant(of: bubble, matching: find.byType(Image)), findsOneWidget);
+    expect(find.descendant(of: bubble, matching: find.text('and this one')), findsOneWidget);
+    expect(find.textContaining('Attached image:'), findsNothing);
     await finish(tester, c);
   });
 

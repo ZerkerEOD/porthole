@@ -15,6 +15,25 @@ import '../models.dart';
 const double thumbMaxHeight = 180;
 
 /// Image file extensions recognised in paths.
+final _attachedLine = RegExp(r'^Attached image: (\S.*)$');
+
+/// A sent message as its text and the images attached to it: the paths of
+/// its `Attached image: <path>` lines, which the composer writes for an
+/// image saved on the machine. The lines are left out of the text.
+({String text, List<String> images}) splitAttachedImages(String message) {
+  if (!message.contains('Attached image: ')) return (text: message, images: const []);
+  final keep = <String>[], images = <String>[];
+  for (final line in message.split('\n')) {
+    final path = _attachedLine.firstMatch(line.trimRight())?.group(1);
+    if (path != null && isImagePath(path)) {
+      images.add(path);
+    } else {
+      keep.add(line);
+    }
+  }
+  return (text: keep.join('\n').trim(), images: images);
+}
+
 final _imageExt = RegExp(r'\.(png|jpe?g|webp|gif)$', caseSensitive: false);
 
 /// True for an absolute (`/…`) or home-relative (`~/…`) path to an image.
@@ -55,6 +74,27 @@ class EventImages extends StatelessWidget {
           ImageThumb(bytes: bytes, mediaType: img.mediaType)
         else
           ImagePlaceholder(text: img.bytes > 0 ? 'image not shown (${compactBytes(img.bytes)})' : 'image not shown'),
+    ],
+  );
+}
+
+/// The images a sent message names as attached, fetched from the machine.
+class AttachedImages extends StatelessWidget {
+  const AttachedImages({super.key, required this.client, required this.sessionKey, required this.paths});
+  final DaemonClient client;
+  final String sessionKey;
+  final List<String> paths;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final p in paths)
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: thumbMaxHeight, maxWidth: 280),
+          child: RemoteImage(client: client, sessionKey: sessionKey, path: p),
+        ),
     ],
   );
 }

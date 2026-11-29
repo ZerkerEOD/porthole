@@ -47,12 +47,7 @@ class EventTile extends StatelessWidget {
             margin: userBubbleMargin,
             padding: userBubblePadding,
             decoration: userBubbleDecoration(cs),
-            child: event.images.isEmpty
-                ? SelectableText(event.text, style: TextStyle(color: cs.onPrimaryContainer))
-                : Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-                    EventImages(images: event.images),
-                    if (event.text.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: SelectableText(event.text, style: TextStyle(color: cs.onPrimaryContainer))),
-                  ]),
+            child: _userContent(cs),
           ),
         );
       case 'assistant.text':
@@ -110,6 +105,21 @@ class EventTile extends StatelessWidget {
     }
   }
 
+  /// A person's message: images first (those in the transcript, then the
+  /// ones the message names as attached, fetched from the machine), then
+  /// the text.
+  Widget _userContent(ColorScheme cs) {
+    final c = client;
+    final k = sessionKey;
+    final parts = c != null && k != null ? splitAttachedImages(event.text) : (text: event.text, images: const <String>[]);
+    if (event.images.isEmpty && parts.images.isEmpty) return SelectableText(event.text, style: TextStyle(color: cs.onPrimaryContainer));
+    return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+      if (event.images.isNotEmpty) EventImages(images: event.images),
+      if (parts.images.isNotEmpty) AttachedImages(client: c!, sessionKey: k!, paths: parts.images),
+      if (parts.text.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: SelectableText(parts.text, style: TextStyle(color: cs.onPrimaryContainer))),
+    ]);
+  }
+
   /// An image from assistant markdown: a local path is fetched from the
   /// session's machine, an https address loaded directly, anything else shown
   /// as text.
@@ -146,18 +156,25 @@ BoxDecoration userBubbleDecoration(ColorScheme cs) => BoxDecoration(color: cs.pr
 /// [label] under it. Tapping the label calls [onLabelTap] when set;
 /// [actions] go under the label (Retry, Dismiss).
 class PendingBubble extends StatelessWidget {
-  const PendingBubble({super.key, required this.text, required this.label, this.error = false, this.onLabelTap, this.actions = const []});
+  const PendingBubble({super.key, required this.text, required this.label, this.error = false, this.onLabelTap, this.actions = const [], this.client, this.sessionKey});
   final String text;
   final String label;
   final bool error;
   final VoidCallback? onLabelTap;
   final List<Widget> actions;
 
+  /// With these, an image the message names as attached shows as a picture.
+  final DaemonClient? client;
+  final String? sessionKey;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final caption = Theme.of(context).textTheme.labelSmall?.copyWith(color: error ? cs.error : cs.onSurfaceVariant);
     final labelText = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: caption);
+    final c = client;
+    final k = sessionKey;
+    final parts = c != null && k != null ? splitAttachedImages(text) : (text: text, images: const <String>[]);
     return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
       Align(
         alignment: Alignment.centerRight,
@@ -168,7 +185,12 @@ class PendingBubble extends StatelessWidget {
             margin: userBubbleMargin.copyWith(bottom: 2),
             padding: userBubblePadding,
             decoration: userBubbleDecoration(cs),
-            child: Text(text, style: TextStyle(color: cs.onPrimaryContainer)),
+            child: parts.images.isEmpty
+                ? Text(text, style: TextStyle(color: cs.onPrimaryContainer))
+                : Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                    AttachedImages(client: c!, sessionKey: k!, paths: parts.images),
+                    if (parts.text.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(parts.text, style: TextStyle(color: cs.onPrimaryContainer))),
+                  ]),
           ),
         ),
       ),

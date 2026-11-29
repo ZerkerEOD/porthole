@@ -67,6 +67,9 @@ class FakeClient extends DaemonClient {
   String? failPane;
   /// When set, session.subscribe fails with this message.
   String? failSubscribe;
+  /// The epoch this daemon numbers events under; empty for a daemon from
+  /// before epochs, which also ignores `after`.
+  String epoch = '';
   /// When set, file.put fails with this message.
   String? failPut;
   /// Images served by file.get, by path: (media type, bytes).
@@ -88,7 +91,20 @@ class FakeClient extends DaemonClient {
     switch (type) {
       case 'session.subscribe':
         if (failSubscribe != null) throw StateError(failSubscribe!);
-        return {'ok': true, 'data': {'events': transcripts[p['key']] ?? const [], 'has_more': false}};
+        final all = transcripts[p['key']] ?? const <Map<String, dynamic>>[];
+        final after = p['after'] as int?;
+        if (after != null && p['epoch'] != epoch) {
+          // A cursor from another numbering: the latest page, and say so.
+          return {'ok': true, 'data': {'epoch': epoch, 'events': all, 'has_more': false, 'reset': true}};
+        }
+        return {
+          'ok': true,
+          'data': {
+            if (epoch.isNotEmpty) 'epoch': epoch,
+            'events': after == null ? all : [for (final e in all) if ((e['seq'] as int) > after) e],
+            'has_more': false,
+          },
+        };
       case 'pane.subscribe':
         if (failPane != null) throw StateError(failPane!);
         return {'ok': true, 'data': {'screen': {'lines': ['\$ waiting'], 'width': 80, 'height': 24}}};
@@ -143,6 +159,9 @@ Future<FakeClient> pumpSession(WidgetTester tester, String key, {List<Map<String
   await tester.pump();
   return c;
 }
+
+/// The session screen for [key] over [c], for a test that pumps it itself.
+Widget buildSession(FakeClient c, String key) => SessionScreen(client: c, sessionKey: key);
 
 /// Tears the screen down and cancels the client's timers (cache snapshot,
 /// draft save), which would otherwise still be pending when the test ends.

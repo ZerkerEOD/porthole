@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../client.dart';
+import '../event_merge.dart';
 import '../main.dart';
 import '../models.dart';
 import '../widgets/event_tile.dart';
@@ -240,6 +241,10 @@ class _AgentScreenState extends State<AgentScreen> {
   int _anchorCount = -1, _itemCount = 0;
   final _tileKeys = Expando<GlobalKey>();
   StreamSubscription<(String, String, List<Event>)>? _sub;
+  StreamSubscription<(String, String, List<Event>, bool)>? _resetSub;
+  /// Counts the times the list was replaced; a page of older events asked
+  /// for before that is dropped.
+  int _eventsGen = 0;
   bool _loading = true, _hasMore = false, _loadingMore = false;
   String? _error;
 
@@ -250,6 +255,16 @@ class _AgentScreenState extends State<AgentScreen> {
       final (key, id, evs) = e;
       if (key == widget.sessionKey && id == widget.agent.id) _append(evs);
     });
+    _resetSub = widget.client.agentResets.listen((e) {
+      final (key, id, evs, more) = e;
+      if (key != widget.sessionKey || id != widget.agent.id || !mounted) return;
+      // The daemon numbers this transcript anew: what is held no longer counts.
+      _eventsGen++;
+      _events.clear();
+      _results.clear();
+      _append(evs);
+      _hasMore = more;
+    });
     _positions.itemPositions.addListener(_onPositions);
     _subscribe();
   }
@@ -257,6 +272,7 @@ class _AgentScreenState extends State<AgentScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _resetSub?.cancel();
     _positions.itemPositions.removeListener(_onPositions);
     unawaited(widget.client.unsubscribeAgent(widget.sessionKey, widget.agent.id));
     super.dispose();
@@ -269,6 +285,7 @@ class _AgentScreenState extends State<AgentScreen> {
     });
     try {
       final (evs, more) = await widget.client.subscribeAgent(widget.sessionKey, widget.agent.id, limit: 150);
+      _eventsGen++;
       _events.clear();
       _results.clear();
       _append(evs);
@@ -284,8 +301,13 @@ class _AgentScreenState extends State<AgentScreen> {
     if (_events.isEmpty) return;
     setState(() => _loadingMore = true);
     try {
-      final (evs, more) = await widget.client.agentHistory(widget.sessionKey, widget.agent.id, before: _events.first.seq, limit: 150);
-      if (!mounted) return;
+      final gen = _eventsGen;
+      final (page, more) = await widget.client.agentHistory(widget.sessionKey, widget.agent.id, before: _events.first.seq, limit: 150);
+      if (!mounted || gen != _eventsGen) return;
+      final evs = [
+        for (final e in page)
+          if (_events.isEmpty || e.seq < _events.first.seq) e,
+      ];
       // Keep the top visible event in place as the indices shift.
       final top = _positions.itemPositions.value.where((p) => p.index >= 1).fold<ItemPosition?>(null, (a, p) => a == null || p.index < a.index ? p : a);
       if (!_stickToBottom && top != null && evs.isNotEmpty) {
@@ -299,8 +321,7 @@ class _AgentScreenState extends State<AgentScreen> {
         }
       }
       setState(() {
-        _events.insertAll(0, evs);
-        for (final e in evs) {
+        for (final e in mergeEvents(_events, evs)) {
           if (e.type == 'tool.result' && e.resultFor != null) _results[e.resultFor!] = e;
         }
         _hasMore = more;
@@ -314,14 +335,8 @@ class _AgentScreenState extends State<AgentScreen> {
   void _append(List<Event> evs) {
     if (!mounted) return;
     setState(() {
-      for (final e in evs) {
+      for (final e in mergeEvents(_events, evs)) {
         if (e.type == 'tool.result' && e.resultFor != null) _results[e.resultFor!] = e;
-        final i = _events.indexWhere((x) => x.seq == e.seq);
-        if (i >= 0) {
-          _events[i] = e;
-        } else {
-          _events.add(e);
-        }
       }
     });
     // A list at the end follows: the build re-anchors it on the new count.

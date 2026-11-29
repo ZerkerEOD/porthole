@@ -106,6 +106,78 @@ void main() {
       c.close();
     });
 
+    test('a reconnect continues from the last event held; a reset replaces the page', () async {
+      net.sessions = [session('claude:a')];
+      Map<String, dynamic> e(int seq) => {'seq': seq, 'type': 'user', 'text': 'm$seq'};
+      var epoch = 'run1.0';
+      var all = [e(1), e(2), e(3)];
+      net.reply = (type, p) {
+        if (type != 'session.subscribe') return {'ok': true};
+        final after = p['after'] as int?;
+        if (after != null && p['epoch'] != epoch) return {'ok': true, 'data': {'epoch': epoch, 'events': all, 'has_more': false, 'reset': true}};
+        return {'ok': true, 'data': {'epoch': epoch, 'events': after == null ? all : [for (final x in all) if ((x['seq'] as int) > after) x], 'has_more': false}};
+      };
+      final c = DaemonClient(info(), connector: net.connect);
+      await c.connect(manual: true);
+      await Future<void>.delayed(const Duration(milliseconds: 100)); // the hello
+      final (first, _) = await c.subscribe('claude:a');
+      expect(first.map((x) => x.seq), [1, 2, 3]);
+      final live = <List<int>>[], resets = <List<int>>[];
+      c.events.listen((x) => live.add([for (final ev in x.$2) ev.seq]));
+      c.resets.listen((x) => resets.add([for (final ev in x.$2) ev.seq]));
+
+      Future<void> drop() async {
+        await net.sockets.last.close();
+        await Future<void>.delayed(const Duration(milliseconds: 1700));
+        expect(c.online, isTrue);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+
+      all = [...all, e(4), e(5)];
+      await drop();
+      final again = net.of('session.subscribe').last['payload'] as Map;
+      expect(again['after'], 3);
+      expect(again['epoch'], 'run1.0');
+      expect(live, [[4, 5]]);
+      expect(resets, isEmpty);
+
+      // The daemon restarted: other numbers under another epoch.
+      epoch = 'run2.0';
+      all = [e(1), e(2)];
+      await drop();
+      final third = net.of('session.subscribe').last['payload'] as Map;
+      expect(third['after'], 5);
+      expect(third['epoch'], 'run1.0');
+      expect(resets, [[1, 2]]);
+      expect(live, [[4, 5]], reason: 'a reset is not merged into what was held');
+      expect(c.subscribedKeys, {'claude:a'});
+      c.close();
+    });
+
+    test('frames from a socket that was replaced are ignored', () async {
+      net.sessions = [session('claude:a')];
+      final c = DaemonClient(info(), connector: net.connect);
+      await c.connect(manual: true);
+      await Future<void>.delayed(const Duration(milliseconds: 100)); // the hello
+      await c.subscribe('claude:a');
+      final seen = <int>[];
+      c.events.listen((x) => seen.addAll([for (final ev in x.$2) ev.seq]));
+      final old = net.sockets.last;
+      final dialing = c.reconnect();
+      // The old socket still has something to say.
+      old.add(jsonEncode({'type': 'event', 'payload': {'key': 'claude:a', 'events': [{'seq': 7, 'type': 'user', 'text': 'late'}]}}));
+      old.add(jsonEncode({'type': 'session.removed', 'payload': {'key': 'claude:a'}}));
+      await dialing;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(c.online, isTrue);
+      expect(seen, isEmpty);
+      expect(c.sessions.containsKey('claude:a'), isTrue);
+      net.send({'type': 'event', 'payload': {'key': 'claude:a', 'events': [{'seq': 1, 'type': 'user', 'text': 'fresh'}]}});
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(seen, [1]);
+      c.close();
+    });
+
     test('the first hello on a connection probes the other addresses once', () async {
       final probed = <String>[];
       final two = DaemonInfo(id: 'm', name: 'desk', hosts: ['10.0.0.2', '10.0.0.3'], port: 7433, fingerprint: 'fp', token: 't', deviceId: 'd');

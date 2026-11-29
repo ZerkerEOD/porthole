@@ -151,4 +151,64 @@ void main() {
     expect(tester.getTopLeft(find.text('first')).dy, lessThan(tester.getTopLeft(find.text('second  one')).dy));
     await finish(tester, c);
   });
+
+  testWidgets('Retry names the send as before, so the daemon types it once', (tester) async {
+    final c = FlakyClient()..failInput = 'disconnected';
+    c.transcripts[key] = [ev(1, 'user', text: 'start')];
+    await pumpSession(tester, key, client: c, sessions: [session(key, status: 'idle')]);
+    await send(tester, 'run the tests');
+    await tester.pump();
+    await tester.pump();
+    c.failInput = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    final sends = c.sent('session.input');
+    expect(sends.length, 2);
+    expect(sends[0]['client_id'], isA<String>());
+    expect(sends[1]['client_id'], sends[0]['client_id']);
+
+    // Another message is another send.
+    await send(tester, 'and lint');
+    await tester.pump();
+    await tester.pump();
+    expect(c.sent('session.input').last['client_id'], isNot(sends[0]['client_id']));
+    await finish(tester, c);
+  });
+
+  testWidgets('a message marked queued reads Sent once the turn is over and nothing is held', (tester) async {
+    final c = FakeClient();
+    c.transcripts[key] = [ev(1, 'user', text: 'start')];
+    await pumpSession(tester, key, client: c, sessions: [session(key, status: 'busy')]);
+    await send(tester, 'one more thing');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(queuedLabel), findsOneWidget);
+
+    c.inject('session.upsert', {...session(key, status: 'idle'), 'queued': const []});
+    await tester.pump();
+    expect(find.text(queuedLabel), findsNothing);
+    expect(find.text('Sent'), findsOneWidget);
+    await finish(tester, c);
+  });
+
+  // Claude Code takes a message sent during a turn into that turn; the
+  // daemon reports it as a user event where the model received it.
+  testWidgets('a message taken up in the middle of a turn leaves the pending bubbles', (tester) async {
+    final c = FakeClient();
+    c.transcripts[key] = [ev(1, 'user', text: 'start'), ev(2, 'assistant.text', text: 'Working on it.')];
+    await pumpSession(tester, key, client: c, sessions: [session(key, status: 'busy')]);
+    await send(tester, 'Attached image: /home/u/.local/state/porthole/uploads/ob1/1-shot.png');
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PendingBubble), findsOneWidget);
+
+    c.inject('event', {'key': key, 'events': [ev(3, 'user', text: 'Attached image: /home/u/.local/state/porthole/uploads/ob1/1-shot.png'), ev(4, 'assistant.text', text: 'Got the screenshot.')]});
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PendingBubble), findsNothing);
+    expect(find.text('Got the screenshot.'), findsOneWidget);
+    await finish(tester, c);
+  });
 }

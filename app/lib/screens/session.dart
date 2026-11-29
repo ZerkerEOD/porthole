@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -7,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../client.dart';
+import '../event_merge.dart';
 import '../main.dart';
 import '../models.dart';
 import '../prefs.dart';
@@ -36,10 +38,16 @@ class _Outgoing {
   final int id;
   final String text;
   final DateTime sentAt;
+  /// Names this send to the daemon. A retry carries the same id, so a send
+  /// whose answer was lost is not typed a second time.
+  final String clientId = _newClientId();
   _OutState state = _OutState.sending;
   String? error;
   late final String norm = normalizeMessage(text);
 }
+
+final _clientIdRandom = Random.secure();
+String _newClientId() => '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${_clientIdRandom.nextInt(1 << 32).toRadixString(36)}';
 
 /// [t] trimmed with each run of whitespace collapsed to one space, the
 /// form sent messages, queued messages and transcript text are matched in.
@@ -81,7 +89,13 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   ScreenSnapshot? _screen;
   String? _paneError;
   List<Skill> _skills = const [];
-  StreamSubscription? _evSub, _paneSub, _replacedSub, _noticeSub;
+  StreamSubscription? _evSub, _resetSub, _paneSub, _replacedSub, _noticeSub;
+  /// Counts the times the list was replaced (a reload, a reset, another
+  /// session); a page of older events asked for before that is dropped.
+  int _eventsGen = 0;
+  /// Live events that arrived while the transcript was being loaded; the
+  /// load replaces the list, so they are put back after it.
+  List<Event>? _duringLoad;
   // The chat list. Items: 0 the Load earlier row, 1..N the events, then
   // the pending bubbles, the Working row, and an empty end marker that the
   // list is anchored on (alignment 1.0) to keep the newest message at the
@@ -152,6 +166,10 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       if (e.$1 != _key) return;
       _append(e.$2);
     });
+    _resetSub = widget.client.resets.listen((r) {
+      if (r.$1 != _key || !mounted) return;
+      _replaceEvents(r.$2, r.$3);
+    });
     _paneSub = widget.client.panes.listen((p) {
       if (p.$1 != _key || !_terminal) return;
       setState(() {
@@ -218,6 +236,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       _key = key;
       _pendingPane = null;
       _pendingTmux = null;
+      _eventsGen++;
       _events.clear();
       _results.clear();
       _screen = null;
@@ -238,6 +257,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       _opening = true;
       _error = null;
     });
+    final during = _duringLoad = <Event>[];
     try {
       final key = _key;
       var (evs, more) = await widget.client.subscribe(key, limit: 150);
@@ -261,10 +281,14 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
         lost = _markIndex(evs, mark) < 0;
       }
       if (!mounted || key != _key) return;
+      _eventsGen++;
       _events.clear();
       _results.clear();
       _placeOpening(evs, mode, lost ? null : mark);
+      _duringLoad = null;
       _append(evs, initial: true);
+      // What arrived while the pages were fetched is newer than they are.
+      if (during.isNotEmpty) _append(during);
       _hasMore = more;
       _starting = false;
       _opening = false;
@@ -284,8 +308,25 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
         _error = '$e';
       }
     } finally {
+      if (identical(_duringLoad, during)) _duringLoad = null;
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Shows [evs] in place of the events held: the daemon could not continue
+  /// from them (it restarted, the transcript started over, or too much was
+  /// missed), so they and their numbers no longer count.
+  void _replaceEvents(List<Event> evs, bool more) {
+    _eventsGen++;
+    _duringLoad = null;
+    _events.clear();
+    _results.clear();
+    _placeOpening(evs, OpenAt.bottom, null);
+    _append(evs, initial: true);
+    _hasMore = more;
+    _starting = false;
+    _opening = false;
+    _error = null;
   }
 
   OpenAt _openAt() {
@@ -474,9 +515,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     setState(() => _loadingMore = true);
     try {
       final key = _key;
+      final gen = _eventsGen;
       final before = _events.first.seq;
-      final (evs, more) = await widget.client.history(key, before: before, limit: 150);
-      if (!mounted || key != _key) return;
+      final (page, more) = await widget.client.history(key, before: before, limit: 150);
+      // The list was replaced meanwhile: this page belongs to the old one.
+      if (!mounted || key != _key || gen != _eventsGen) return;
+      // Only what is older than the list and not in it goes in at the front.
+      final evs = [
+        for (final e in page)
+          if (_events.isEmpty || e.seq < _events.first.seq) e,
+      ];
       // The new events go in at the front, which shifts every index: keep
       // the top visible event where it is by moving the list's anchor with
       // it. A list at the end re-anchors on the end marker instead.
@@ -495,8 +543,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
         }
       }
       setState(() {
-        _events.insertAll(0, evs);
-        for (final e in evs) {
+        for (final e in mergeEvents(_events, evs)) {
           if (e.type == 'tool.result' && e.resultFor != null) _results[e.resultFor!] = e;
         }
         _hasMore = more;
@@ -507,15 +554,15 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     }
   }
 
+  /// Puts [evs] into the chat. The daemon may send an event more than once
+  /// (in a page and as a push, or again after a reconnect); the list keeps
+  /// each once, in order.
   void _append(List<Event> evs, {bool initial = false}) {
+    if (!initial) _duringLoad?.addAll(evs);
     setState(() {
-      final added = <Event>[];
-      for (final e in evs) {
-        // A reconnect replays recent history; keep only what is new.
-        if (!initial && e.seq > 0 && _events.isNotEmpty && e.seq <= _events.last.seq) continue;
+      final added = mergeEvents(_events, evs);
+      for (final e in added) {
         if (e.type == 'tool.result' && e.resultFor != null) _results[e.resultFor!] = e;
-        _events.add(e);
-        added.add(e);
       }
       _matchOutbox(added, initial: initial);
     });
@@ -714,7 +761,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     }
   }
 
-    Future<void> _sendText(String text, {required bool enter}) => _guard(widget.client.sendText(_key, text, enter: enter));
+  Future<void> _sendText(String text, {required bool enter, String? clientId}) => _guard(widget.client.sendText(_key, text, enter: enter, clientId: clientId));
 
   /// Sends [text] with Enter and shows it at the bottom of the chat until
   /// the transcript has it. A failure stays on the bubble with Retry, so
@@ -742,7 +789,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final key = _key;
     _SendError? err;
     try {
-      await _sendText(o.text, enter: true);
+      await _sendText(o.text, enter: true, clientId: o.clientId);
     } on _SendError catch (e) {
       err = e;
     }
@@ -921,6 +968,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     _retry?.cancel();
     _outboxTick?.cancel();
     _evSub?.cancel();
+    _resetSub?.cancel();
     _paneSub?.cancel();
     _replacedSub?.cancel();
     _noticeSub?.cancel();
@@ -1115,22 +1163,27 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final left = List.of(_outbox);
     final out = <Widget>[];
     final daemon = s?.queued ?? const <String>[];
+    // A message marked queued when it was sent is only still waiting while
+    // the agent is in that turn or the CLI lists something as held.
+    final holding = s?.status == 'busy' || daemon.isNotEmpty;
     for (var i = 0; i < daemon.length; i++) {
       final n = normalizeMessage(daemon[i]);
       final mine = left.where((o) => o.norm == n && o.state != _OutState.failed).firstOrNull;
       if (mine != null) left.remove(mine);
-      out.add(PendingBubble(key: ValueKey('queued-$i'), text: mine?.text ?? daemon[i], label: queuedLabel));
+      out.add(PendingBubble(key: ValueKey('queued-$i'), text: mine?.text ?? daemon[i], label: queuedLabel, client: widget.client, sessionKey: _key));
     }
     final now = DateTime.now();
     for (final o in left) {
       final stale = now.difference(o.sentAt) >= _outboxStale;
       out.add(switch (o.state) {
-        _OutState.sending => PendingBubble(key: ValueKey('outbox-${o.id}'), text: o.text, label: 'Sending…'),
+        _OutState.sending => PendingBubble(key: ValueKey('outbox-${o.id}'), text: o.text, label: 'Sending…', client: widget.client, sessionKey: _key),
         _OutState.failed => PendingBubble(
             key: ValueKey('outbox-${o.id}'),
             text: o.text,
             label: 'Could not send: ${o.error ?? 'unknown error'}',
             error: true,
+            client: widget.client,
+            sessionKey: _key,
             actions: [
               TextButton(onPressed: () => _retryOutgoing(o), child: const Text('Retry')),
               TextButton(onPressed: () => _dismissOutgoing(o), child: const Text('Dismiss')),
@@ -1139,8 +1192,10 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
         _ => PendingBubble(
             key: ValueKey('outbox-${o.id}'),
             text: o.text,
-            label: '${o.state == _OutState.queued ? queuedLabel : 'Sent'}${stale ? ' · tap to dismiss' : ''}',
+            label: '${o.state == _OutState.queued && holding ? queuedLabel : 'Sent'}${stale ? ' · tap to dismiss' : ''}',
             onLabelTap: stale ? () => _dismissOutgoing(o) : null,
+            client: widget.client,
+            sessionKey: _key,
           ),
       });
     }

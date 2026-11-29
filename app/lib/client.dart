@@ -390,6 +390,18 @@ class DaemonClient extends ChangeNotifier {
   /// `(old, new)` when a spawn placeholder becomes a real session.
   final _replacedCtl = StreamController<(String, String)>.broadcast();
   Stream<(String, List<Event>)> get events => _eventCtl.stream;
+
+  /// A subscribed transcript that has to be shown afresh: (session key, the
+  /// latest page, whether older events exist). Sent when the daemon could
+  /// not continue from what this client holds (it restarted, the transcript
+  /// file started over, or too much was missed while disconnected). The
+  /// page replaces the events a screen has.
+  final _resetCtl = StreamController<(String, List<Event>, bool)>.broadcast();
+  Stream<(String, List<Event>, bool)> get resets => _resetCtl.stream;
+
+  /// The same for a subscribed subagent: (session key, agent id, page, more).
+  final _agentResetCtl = StreamController<(String, String, List<Event>, bool)>.broadcast();
+  Stream<(String, String, List<Event>, bool)> get agentResets => _agentResetCtl.stream;
   Stream<(String, ScreenSnapshot)> get panes => _paneCtl.stream;
   Stream<(String, String)> get replaced => _replacedCtl.stream;
 
@@ -404,6 +416,13 @@ class DaemonClient extends ChangeNotifier {
   /// Live subscriptions; the daemon drops them when the socket closes, so
   /// they are issued again after every hello.
   final Set<String> _eventKeys = {}, _paneKeys = {};
+  /// Subscribed subagent transcripts, as (session key, agent id).
+  final Set<(String, String)> _agentKeys = {};
+  /// Where this client's copy of each subscribed transcript ends, by
+  /// session key (or [_agentStream] for a subagent).
+  final Map<String, _Cursor> _cursors = {};
+  /// Transcripts being loaded afresh after their numbering changed.
+  final Set<String> _reloading = {};
   Map<String, dynamic>? _pushRegistration;
   Set<String> get subscribedKeys => Set.unmodifiable(_eventKeys);
   Set<String> get subscribedPanes => Set.unmodifiable(_paneKeys);
@@ -521,7 +540,11 @@ class DaemonClient extends ChangeNotifier {
       lastSeen = DateTime.now();
       lastFrameAt = lastSeen;
       notifyListeners();
-      ws.listen(_onMessage, onDone: () => _onClosed(ws), onError: (Object e) {
+      // A socket that was replaced may still deliver what it had buffered;
+      // only the current one is listened to.
+      ws.listen((Object? data) {
+        if (_ws == ws) _onMessage(data);
+      }, onDone: () => _onClosed(ws), onError: (Object e) {
         lastError = '$host: ${describeHostError(e, host: host).text}';
         _onClosed(ws);
       });
@@ -709,6 +732,7 @@ class DaemonClient extends ChangeNotifier {
         _reconcileDraft(sessions[key], null);
         sessions.remove(key);
         _eventKeys.remove(key);
+        _cursors.remove(key);
         _paneKeys.remove(key);
         _paneTargets.remove(key);
         notifyListeners();
@@ -718,19 +742,32 @@ class DaemonClient extends ChangeNotifier {
         final fresh = p['new'] as String?;
         if (old != null && fresh != null) {
           _eventKeys.remove(old);
+          _cursors.remove(old);
           _paneKeys.remove(old);
           if (openedSessions.remove(old)) _markOpened(fresh);
           _replacedCtl.add((old, fresh));
         }
       case 'event':
         final p = payload as Map<String, dynamic>;
-        _eventCtl.add((p['key'] as String, (p['events'] as List).map((e) => Event.fromJson(e as Map<String, dynamic>)).toList()));
+        final key = p['key'] as String;
+        final evs = _parseEvents(p['events']);
+        if (!_advance(key, p['epoch'] as String? ?? '', evs)) {
+          _reload(key);
+        } else if (evs.isNotEmpty) {
+          _eventCtl.add((key, evs));
+        }
       case 'pane.snapshot':
         final p = payload as Map<String, dynamic>;
         _paneCtl.add((p['key'] as String, ScreenSnapshot.fromJson(p['screen'] as Map<String, dynamic>)));
       case 'agent.events':
         final ap = payload as Map<String, dynamic>;
-        _agentEventCtl.add((ap['key'] as String, ap['agent_id'] as String, (ap['events'] as List).map((e) => Event.fromJson(e as Map<String, dynamic>)).toList()));
+        final key = ap['key'] as String, agentId = ap['agent_id'] as String;
+        final evs = _parseEvents(ap['events']);
+        if (!_advance(_agentStream(key, agentId), ap['epoch'] as String? ?? '', evs)) {
+          _reloadAgent(key, agentId);
+        } else if (evs.isNotEmpty) {
+          _agentEventCtl.add((key, agentId, evs));
+        }
       case 'permission.pending':
         final r = PermissionRequest.fromJson(payload as Map<String, dynamic>);
         _markPlan(r);
@@ -760,18 +797,115 @@ class DaemonClient extends ChangeNotifier {
     }
   }
 
+  static List<Event> _parseEvents(Object? list) => [for (final e in list as List? ?? const []) Event.fromJson(e as Map<String, dynamic>)];
+
+  static String _agentStream(String key, String agentId) => '$key#$agentId';
+
+  /// Notes that [evs], numbered in [epoch], arrived for a transcript.
+  /// Returns false when they are numbered differently from what this client
+  /// holds of it, so they cannot be merged and it has to be loaded afresh.
+  bool _advance(String stream, String epoch, List<Event> evs) {
+    final cur = _cursors[stream];
+    if (cur == null) return true; // nothing held yet; the page being loaded decides
+    if (cur.epoch != epoch) return false;
+    if (evs.isNotEmpty && evs.last.seq > cur.seq) cur.seq = evs.last.seq;
+    return true;
+  }
+
+  /// Loads a subscribed transcript afresh and announces it on [resets].
+  void _reload(String key) {
+    if (!_eventKeys.contains(key) || !_reloading.add(key)) return;
+    unawaited(() async {
+      try {
+        final page = _Page.of(await request('session.subscribe', {'key': key, 'limit': 150}));
+        _cursors[key] = _Cursor(page.epoch, page.lastSeq);
+        if (!_closed) _resetCtl.add((key, page.events, page.more));
+      } catch (_) {
+        // The next hello, or the next push, tries again.
+      } finally {
+        _reloading.remove(key);
+      }
+    }());
+  }
+
+  void _reloadAgent(String key, String agentId) {
+    final stream = _agentStream(key, agentId);
+    if (!_agentKeys.contains((key, agentId)) || !_reloading.add(stream)) return;
+    unawaited(() async {
+      try {
+        final page = _Page.of(await request('agent.subscribe', {'key': key, 'agent_id': agentId, 'limit': 150}));
+        _cursors[stream] = _Cursor(page.epoch, page.lastSeq);
+        if (!_closed) _agentResetCtl.add((key, agentId, page.events, page.more));
+      } catch (_) {
+      } finally {
+        _reloading.remove(stream);
+      }
+    }());
+  }
+
+  /// Subscribes to [key] again on a new connection and brings its screen up
+  /// to date: the events missed while away go out on [events]; when the
+  /// daemon cannot continue from what is held, the latest page goes out on
+  /// [resets]. A request that gets no answer is tried again while this
+  /// connection lasts; a dropped connection leaves it to the next hello.
+  Future<void> _resubscribeKey(String key) async {
+    final ws = _ws;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (_closed || _ws != ws || !_eventKeys.contains(key)) return;
+      final cur = _cursors[key];
+      final resume = cur != null && cur.epoch.isNotEmpty && cur.seq > 0;
+      try {
+        final page = _Page.of(await request('session.subscribe', {
+          'key': key,
+          'limit': 150,
+          if (resume) 'after': cur.seq,
+          if (resume) 'epoch': cur.epoch,
+        }));
+        if (_closed || !_eventKeys.contains(key)) return;
+        if (page.reset || (cur != null && page.epoch != cur.epoch)) {
+          _cursors[key] = _Cursor(page.epoch, page.lastSeq);
+          _resetCtl.add((key, page.events, page.more));
+          return;
+        }
+        final held = _cursors[key];
+        if (held == null) {
+          _cursors[key] = _Cursor(page.epoch, page.lastSeq);
+        } else if (page.lastSeq > held.seq) {
+          held.seq = page.lastSeq;
+        }
+        if (page.events.isNotEmpty) _eventCtl.add((key, page.events));
+        return;
+      } on TimeoutException {
+        await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+      } catch (_) {
+        return; // refused (the session is gone) or disconnected
+      }
+    }
+  }
+
+  Future<void> _resubscribeAgent(String key, String agentId) async {
+    final stream = _agentStream(key, agentId);
+    try {
+      final page = _Page.of(await request('agent.subscribe', {'key': key, 'agent_id': agentId, 'limit': 150}));
+      if (_closed || !_agentKeys.contains((key, agentId))) return;
+      final cur = _cursors[stream];
+      _cursors[stream] = _Cursor(page.epoch, page.lastSeq);
+      if (cur != null && page.epoch != cur.epoch) {
+        _agentResetCtl.add((key, agentId, page.events, page.more));
+      } else if (page.events.isNotEmpty) {
+        _agentEventCtl.add((key, agentId, page.events));
+      }
+    } catch (_) {}
+  }
+
   /// Re-issues the transcript and pane subscriptions (and the push grant)
-  /// the daemon forgot when the previous socket closed. History that
-  /// arrived meanwhile is replayed on [events]; listeners drop what they
-  /// already have by seq.
+  /// the daemon forgot when the previous socket closed.
   void _resubscribe() {
     for (final key in List.of(_eventKeys)) {
-      unawaited(() async {
-        try {
-          final (evs, _) = await subscribe(key, limit: 150);
-          if (evs.isNotEmpty && !_closed) _eventCtl.add((key, evs));
-        } catch (_) {}
-      }());
+      unawaited(_resubscribeKey(key));
+    }
+    for (final (key, agentId) in List.of(_agentKeys)) {
+      unawaited(_resubscribeAgent(key, agentId));
     }
     for (final key in List.of(_paneKeys)) {
       // A run window survives a reconnect only while the daemon still lists
@@ -810,12 +944,16 @@ class DaemonClient extends ChangeNotifier {
     });
   }
 
+  /// Opens a session's transcript and its live stream, and returns the
+  /// latest page (or the one before [before]). The caller shows that page
+  /// in place of whatever it had.
   Future<(List<Event>, bool)> subscribe(String key, {int before = 0, int limit = 200}) async {
     _eventKeys.add(key);
     _markOpened(key);
     try {
-      final r = await request('session.subscribe', {'key': key, 'before': before, 'limit': limit});
-      return _history(r);
+      final page = _Page.of(await request('session.subscribe', {'key': key, 'before': before, 'limit': limit}));
+      if (before <= 0) _cursors[key] = _Cursor(page.epoch, page.lastSeq);
+      return (page.events, page.more);
     } catch (_) {
       _eventKeys.remove(key);
       rethrow;
@@ -823,22 +961,26 @@ class DaemonClient extends ChangeNotifier {
   }
 
   Future<(List<Event>, bool)> history(String key, {int before = 0, int limit = 200}) async {
-    final r = await request('history.page', {'key': key, 'before': before, 'limit': limit});
-    return _history(r);
-  }
-
-  (List<Event>, bool) _history(Map<String, dynamic> r) {
-    final d = r['data'] as Map<String, dynamic>? ?? {};
-    final evs = (d['events'] as List? ?? []).map((e) => Event.fromJson(e as Map<String, dynamic>)).toList();
-    return (evs, d['has_more'] == true);
+    final page = _Page.of(await request('history.page', {'key': key, 'before': before, 'limit': limit}));
+    if (!_advance(key, page.epoch, const [])) {
+      // Numbered differently from the events on screen: not their past.
+      _reload(key);
+      throw StateError('The transcript changed; loading it again');
+    }
+    return (page.events, page.more);
   }
 
   Future<void> unsubscribe(String key) {
     _eventKeys.remove(key);
+    _cursors.remove(key);
     return request('session.unsubscribe', {'key': key}).catchError((_) => <String, dynamic>{});
   }
 
-  Future<void> sendText(String key, String text, {bool enter = true}) => request('session.input', {'key': key, 'text': text, 'enter': enter});
+  /// Types [text] into the session. [clientId] names this send: the daemon
+  /// types a send it has already seen under that id only once, so a retry
+  /// after a lost answer passes the same id.
+  Future<void> sendText(String key, String text, {bool enter = true, String? clientId}) =>
+      request('session.input', {'key': key, 'text': text, 'enter': enter, 'client_id': ?clientId});
   Future<void> sendKeys(String key, List<String> keys) => request('session.keys', {'key': key, 'keys': keys});
   /// Flags the session whose recovered prompt is the plan approval dialog,
   /// so its state reads "plan ready" instead of "needs approval".
@@ -849,17 +991,30 @@ class DaemonClient extends ChangeNotifier {
 
   /// Opens a subagent's transcript (read-only) and starts its live stream.
   Future<(List<Event>, bool)> subscribeAgent(String key, String agentId, {int before = 0, int limit = 200}) async {
-    final r = await request('agent.subscribe', {'key': key, 'agent_id': agentId, 'before': before, 'limit': limit});
-    final d = r['data'] as Map<String, dynamic>;
-    return ((d['events'] as List? ?? const []).map((e) => Event.fromJson(e as Map<String, dynamic>)).toList(), d['has_more'] as bool? ?? false);
+    _agentKeys.add((key, agentId));
+    try {
+      final page = _Page.of(await request('agent.subscribe', {'key': key, 'agent_id': agentId, 'before': before, 'limit': limit}));
+      if (before <= 0) _cursors[_agentStream(key, agentId)] = _Cursor(page.epoch, page.lastSeq);
+      return (page.events, page.more);
+    } catch (_) {
+      _agentKeys.remove((key, agentId));
+      rethrow;
+    }
   }
 
-  Future<void> unsubscribeAgent(String key, String agentId) => request('agent.unsubscribe', {'key': key, 'agent_id': agentId}).catchError((_) => <String, dynamic>{});
+  Future<void> unsubscribeAgent(String key, String agentId) {
+    _agentKeys.remove((key, agentId));
+    _cursors.remove(_agentStream(key, agentId));
+    return request('agent.unsubscribe', {'key': key, 'agent_id': agentId}).catchError((_) => <String, dynamic>{});
+  }
 
   Future<(List<Event>, bool)> agentHistory(String key, String agentId, {required int before, int limit = 200}) async {
-    final r = await request('history.page', {'key': key, 'agent_id': agentId, 'before': before, 'limit': limit});
-    final d = r['data'] as Map<String, dynamic>;
-    return ((d['events'] as List? ?? const []).map((e) => Event.fromJson(e as Map<String, dynamic>)).toList(), d['has_more'] as bool? ?? false);
+    final page = _Page.of(await request('history.page', {'key': key, 'agent_id': agentId, 'before': before, 'limit': limit}));
+    if (!_advance(_agentStream(key, agentId), page.epoch, const [])) {
+      _reloadAgent(key, agentId);
+      throw StateError('The transcript changed; loading it again');
+    }
+    return (page.events, page.more);
   }
 
   /// Asks the daemon for the current account snapshot.
@@ -1250,10 +1405,38 @@ class DaemonClient extends ChangeNotifier {
     _ws?.close();
     _eventCtl.close();
     _agentEventCtl.close();
+    _resetCtl.close();
+    _agentResetCtl.close();
     _paneCtl.close();
     _replacedCtl.close();
     _noticeCtl.close();
   }
+}
+
+/// Where this client's copy of a transcript ends: the seq of the newest
+/// event it was given and the epoch that numbered it. Event numbers from
+/// different epochs cannot be compared (a daemon without epochs sends none,
+/// which reads as the empty epoch).
+class _Cursor {
+  _Cursor(this.epoch, this.seq);
+  final String epoch;
+  int seq;
+}
+
+/// A page of a transcript as the daemon answers it.
+class _Page {
+  _Page(this.events, this.more, this.epoch, this.reset);
+  factory _Page.of(Map<String, dynamic> result) {
+    final d = result['data'] as Map<String, dynamic>? ?? const {};
+    return _Page(DaemonClient._parseEvents(d['events']), d['has_more'] == true, d['epoch'] as String? ?? '', d['reset'] == true);
+  }
+  final List<Event> events;
+  final bool more;
+  final String epoch;
+  /// The daemon could not continue from the cursor it was given: [events]
+  /// is the latest page.
+  final bool reset;
+  int get lastSeq => events.isEmpty ? 0 : events.last.seq;
 }
 
 /// Where a session's chat was read up to on this phone: the top visible
