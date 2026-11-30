@@ -82,6 +82,8 @@ func TestSpawnArgv(t *testing.T) {
 		{"claude model", SpawnRequest{Provider: "claude", Model: "opus[1m]"}, []string{"claude", "--model", "opus[1m]"}},
 		{"claude all", SpawnRequest{Provider: "claude", Resume: "abc", PermissionMode: "acceptEdits", Model: "sonnet", Prompt: "-n go"},
 			[]string{"claude", "--resume", "abc", "--permission-mode", "acceptEdits", "--model", "sonnet", "--", "-n go"}},
+		{"claude effort", SpawnRequest{Provider: "claude", Model: "fable", Effort: "xhigh", Prompt: "go"}, []string{"claude", "--model", "fable", "--effort", "xhigh", "--", "go"}},
+		{"codex effort", SpawnRequest{Provider: "codex", Model: "gpt-5", Effort: "high"}, []string{"codex", "--model", "gpt-5", "-c", "model_reasoning_effort=high"}},
 		{"codex bare", SpawnRequest{Provider: "codex"}, []string{"codex"}},
 		{"codex prompt", SpawnRequest{Provider: "codex", Prompt: "fix the bug"}, []string{"codex", "--", "fix the bug"}},
 		{"codex model and prompt", SpawnRequest{Provider: "codex", Model: "gpt-5", Prompt: "hi"}, []string{"codex", "--model", "gpt-5", "--", "hi"}},
@@ -177,6 +179,10 @@ func TestSpawnRefusals(t *testing.T) {
 		{"claude model too long", SpawnRequest{Provider: "claude", Model: strings.Repeat("m", 65)}, nil},
 		{"codex resume with a slash", SpawnRequest{Provider: "codex", Resume: "../x"}, nil},
 		{"codex model with a quote", SpawnRequest{Provider: "codex", Model: "gpt'5"}, nil},
+		{"claude effort it does not have", SpawnRequest{Provider: "claude", Effort: "ultra"}, nil},
+		{"claude effort that is a flag", SpawnRequest{Provider: "claude", Effort: "--dangerously-skip-permissions"}, nil},
+		{"codex effort with a config key", SpawnRequest{Provider: "codex", Effort: "high\nsandbox_mode=danger-full-access"}, nil},
+		{"codex effort no model lists", SpawnRequest{Provider: "codex", Effort: "ultra"}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -358,6 +358,7 @@ func TestSpawnArgv(t *testing.T) {
 		{provider.SpawnRequest{PermissionMode: "default"}, []string{"agy", manualMode}},
 		{provider.SpawnRequest{PermissionMode: "accept-edits"}, []string{"agy", "--mode", "accept-edits"}},
 		{provider.SpawnRequest{PermissionMode: "plan", Model: "gemini-3.8-flash-high", Prompt: "go"}, []string{"agy", "--mode", "plan", "--model", "gemini-3.8-flash-high", "--prompt-interactive=go"}},
+		{provider.SpawnRequest{PermissionMode: "auto", Model: "gemini-4-neon-high", Effort: "max"}, []string{"agy", "--mode", "auto", "--model", "gemini-4-neon-high", "--effort", "max"}},
 		{provider.SpawnRequest{Resume: fixtureID, PermissionMode: "auto", Prompt: "carry on"}, []string{"agy", "--conversation", fixtureID, "--mode", "auto", "--prompt-interactive=carry on"}},
 	}
 	for _, c := range cases {

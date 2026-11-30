@@ -1185,13 +1185,15 @@ class DaemonClient extends ChangeNotifier {
     return (r['data'] as List? ?? []).map((e) => Repo.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<Session> spawn({required String provider, required String dir, String? resume, String? prompt, String? permissionMode}) async {
+  Future<Session> spawn({required String provider, required String dir, String? resume, String? prompt, String? permissionMode, String? model, String? effort}) async {
     final r = await request('session.spawn', {
       'provider': provider,
       'dir': dir,
       'resume': ?resume,
       if (prompt != null && prompt.isNotEmpty) 'prompt': prompt,
       'permission_mode': ?permissionMode,
+      if (model != null && model.isNotEmpty) 'model': model,
+      if (effort != null && effort.isNotEmpty) 'effort': effort,
     });
     final s = Session.fromJson(r['data'] as Map<String, dynamic>);
     _markOpened(s.key);

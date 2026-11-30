@@ -152,6 +152,11 @@ func identity(t *testing.T, p provider.Provider) {
 			t.Errorf("mode %q cannot be passed on a command line", m)
 		}
 	}
+	for _, e := range c.Efforts {
+		if !provider.SafeArg(e) {
+			t.Errorf("effort %q cannot be passed on a command line", e)
+		}
+	}
 }
 
 func parser(t *testing.T, p provider.Provider, fx Fixture) {
@@ -297,16 +302,50 @@ func spawn(t *testing.T, p provider.Provider) {
 	}
 	for _, bad := range []string{"a b", "a;b", "$(id)", "`id`", "a'b", `a"b`, "a\nb", "../x", "--flag", "-f", strings.Repeat("a", 65)} {
 		for field, req := range map[string]provider.SpawnRequest{
-			"resume": {Resume: bad}, "model": {Model: bad}, "permission mode": {PermissionMode: bad},
+			"resume": {Resume: bad}, "model": {Model: bad}, "permission mode": {PermissionMode: bad}, "effort": {Effort: bad},
 		} {
 			argv, err := p.SpawnArgv(bin, req)
 			if err != nil {
 				continue
 			}
 			for _, a := range argv[1:] {
-				if a == bad {
+				if a == bad || strings.HasSuffix(a, "="+bad) {
 					t.Errorf("%s %q reached the command line: %q", field, bad, argv)
 				}
+			}
+		}
+	}
+	// Every effort the provider lists starts a session, and reaches the
+	// command line.
+	for _, e := range p.Caps().Efforts {
+		argv, err := p.SpawnArgv(bin, provider.SpawnRequest{Effort: e})
+		if err != nil {
+			t.Errorf("effort %q refused: %v", e, err)
+			continue
+		}
+		found := false
+		for _, a := range argv[1:] {
+			found = found || a == e || strings.HasSuffix(a, "="+e)
+		}
+		if !found {
+			t.Errorf("effort %q is not on the command line: %q", e, argv)
+		}
+	}
+	if ml, ok := p.(provider.ModelLister); ok {
+		// With nothing to read and no CLI to run, the list is whatever the
+		// provider knows by itself; every entry must be usable as a flag
+		// value, and each model once.
+		seen := map[string]bool{}
+		for _, m := range ml.Models(t.Context(), provider.ModelEnv{Binary: filepath.Join(t.TempDir(), "no-such-cli"), ProfileDir: t.TempDir(), Seen: []string{"model-a", "model-a", "--flag", "a b"}}) {
+			if !provider.SafeArg(m.ID) {
+				t.Errorf("model %q cannot be passed on a command line", m.ID)
+			}
+			if seen[m.ID] {
+				t.Errorf("model %q listed twice", m.ID)
+			}
+			seen[m.ID] = true
+			if _, err := p.SpawnArgv(bin, provider.SpawnRequest{Model: m.ID}); err != nil {
+				t.Errorf("listed model %q refused: %v", m.ID, err)
 			}
 		}
 	}

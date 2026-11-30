@@ -163,10 +163,11 @@ func (fakeParser) ParseLine(line []byte) ([]transcript.Event, error) {
 
 func (f *Fake) NewParser() transcript.Parser { return fakeParser{} }
 
-// SpawnArgv builds `<binary> [--resume id] [--mode m] [--model m] [-- prompt]`.
+// SpawnArgv builds `<binary> [--resume id] [--mode m] [--model m]
+// [--effort e] [-- prompt]`.
 func (f *Fake) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, error) {
 	argv := []string{binary}
-	for _, a := range []struct{ flag, val string }{{"--resume", req.Resume}, {"--mode", req.PermissionMode}, {"--model", req.Model}} {
+	for _, a := range []struct{ flag, val string }{{"--resume", req.Resume}, {"--mode", req.PermissionMode}, {"--model", req.Model}, {"--effort", req.Effort}} {
 		if a.val == "" {
 			continue
 		}

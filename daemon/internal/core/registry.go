@@ -71,6 +71,10 @@ type Registry struct {
 	// is never overwritten by an earlier one.
 	persistMu sync.Mutex
 
+	// modelMu guards models: what each provider last said its CLI offers.
+	modelMu sync.RWMutex
+	models  map[string][]provider.Model
+
 	// dirMu guards the reloadable directory lists (workspaces, repos).
 	dirMu      sync.RWMutex
 	workspaces []string
@@ -113,6 +117,7 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		provs:        provs,
 		profiles:     map[string][]provider.Profile{},
 		summaries:    map[string]summaryEntry{},
+		models:       map[string][]provider.Model{},
 		screenStatus: map[string]string{},
 		runs:         map[string]map[string]*runState{},
 		cs:           &cswap.Client{Binary: cfg.Cswap.Binary},
@@ -241,6 +246,7 @@ func (r *Registry) Run(ctx context.Context) {
 	r.LoadRuns(ctx)
 	r.indexHistory()
 	go r.accountsLoop(ctx)
+	go r.modelsLoop(ctx)
 	scanT := time.NewTicker(3 * time.Second)
 	tailT := time.NewTicker(300 * time.Millisecond)
 	paneT := time.NewTicker(250 * time.Millisecond)
@@ -1125,6 +1131,9 @@ type SpawnRequest struct {
 	// Extra CLI flags from a small allowlist (e.g. "--permission-mode plan").
 	PermissionMode string `json:"permission_mode,omitempty"`
 	Model          string `json:"model,omitempty"`
+	// Effort is the reasoning effort: one the provider lists, or one the
+	// chosen model lists for itself.
+	Effort string `json:"effort,omitempty"`
 }
 
 // Spawn starts a CLI inside a new tmux session in a workspace directory and
@@ -1141,7 +1150,10 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	if err != nil {
 		return Session{}, err
 	}
-	argv, err := p.SpawnArgv(r.Binary(p), provider.SpawnRequest{Resume: req.Resume, Prompt: req.Prompt, PermissionMode: req.PermissionMode, Model: req.Model})
+	if req.Effort != "" && !r.effortKnown(p, req.Model, req.Effort) {
+		return Session{}, errors.New("bad effort")
+	}
+	argv, err := p.SpawnArgv(r.Binary(p), provider.SpawnRequest{Resume: req.Resume, Prompt: req.Prompt, PermissionMode: req.PermissionMode, Model: req.Model, Effort: req.Effort})
 	if err != nil {
 		return Session{}, err
 	}
@@ -1153,7 +1165,7 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 		return Session{}, err
 	}
 	r.log.Info("spawned", "provider", req.Provider, "dir", dir, "tmux", name, "pane", pane)
-	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…"}
+	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…", Model: req.Model}
 	if modes := p.Caps().Modes; len(modes) > 0 {
 		// The first mode is the one the CLI starts in when asked for none.
 		ph.PermissionMode = firstNonEmpty(req.PermissionMode, modes[0])

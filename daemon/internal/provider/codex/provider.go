@@ -38,7 +38,7 @@ func (Provider) DefaultProfileDir() string { return DefaultProfileDir() }
 // Caps: Codex reports only the end of a turn (notify), so busy and idle come
 // from the rollout file, and a new prompt is seen as the rollout turning busy.
 func (Provider) Caps() provider.Caps {
-	return provider.Caps{Hooks: true, TranscriptStatus: true, RateLimits: true}
+	return provider.Caps{Hooks: true, TranscriptStatus: true, RateLimits: true, Efforts: efforts}
 }
 
 // Match recognises the native binary and the npm install ("node /path/codex").
@@ -106,9 +106,11 @@ func neutral(in Info) provider.Info {
 
 func (Provider) NewParser() transcript.Parser { return NewParser() }
 
-// SpawnArgv builds `codex resume <id>` or `codex [--model m] [-- prompt]`.
-// A resumed session takes neither a model nor a prompt, and Codex has no
-// permission mode flag.
+// SpawnArgv builds `codex resume <id>` or `codex [--model m]
+// [-c model_reasoning_effort=e] [-- prompt]`. A resumed session takes
+// neither a model nor a prompt, and Codex has no permission mode flag. The
+// effort has no flag of its own; -c overrides the configuration key for
+// this run.
 func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, error) {
 	argv := []string{binary}
 	if req.Resume != "" {
@@ -122,6 +124,12 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 			return nil, errors.New("bad model")
 		}
 		argv = append(argv, "--model", req.Model)
+	}
+	if req.Effort != "" {
+		if !effortRe.MatchString(req.Effort) {
+			return nil, errors.New("bad effort")
+		}
+		argv = append(argv, "-c", "model_reasoning_effort="+req.Effort)
 	}
 	if req.Prompt != "" {
 		argv = append(argv, "--", req.Prompt)

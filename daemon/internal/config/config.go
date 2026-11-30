@@ -49,6 +49,9 @@ type Config struct {
 type ProviderConfig struct {
 	Enabled *bool  `toml:"enabled"`
 	Binary  string `toml:"binary"`
+	// Models replaces the list of models the app offers when starting a
+	// session of this agent. Each entry is what the CLI's model flag takes.
+	Models []string `toml:"models"`
 }
 
 // On reports whether the provider is enabled (default true).

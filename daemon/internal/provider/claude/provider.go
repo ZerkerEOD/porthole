@@ -23,6 +23,7 @@ type Provider struct{}
 var (
 	_ provider.Provider        = Provider{}
 	_ provider.HookInstaller   = Provider{}
+	_ provider.ModelLister     = Provider{}
 	_ provider.HookDecoder     = Provider{}
 	_ provider.LegacyHookRoute = Provider{}
 	_ provider.SessionExtras   = Provider{}
@@ -45,6 +46,7 @@ func (Provider) Caps() provider.Caps {
 		Bang:       true,
 		Subagents:  true,
 		Images:     true,
+		Efforts:    efforts,
 		PromptHook: true,
 		Screen:     true,
 	}
@@ -173,8 +175,24 @@ func neutral(in Info) provider.Info {
 
 func (Provider) NewParser() transcript.Parser { return NewParser() }
 
+// efforts are the values of --effort.
+var efforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// Models lists the aliases the CLI resolves to its latest models, then the
+// full names recent sessions ran on. The CLI has no command that lists
+// what an account can use, and it accepts any full model name.
+func (Provider) Models(_ context.Context, env provider.ModelEnv) []provider.Model {
+	out := []provider.Model{
+		{ID: "fable", Label: "Fable (latest)"},
+		{ID: "opus", Label: "Opus (latest)"},
+		{ID: "sonnet", Label: "Sonnet (latest)"},
+		{ID: "haiku", Label: "Haiku (latest)"},
+	}
+	return append(out, provider.SeenModels(env.Seen, 6, func(m string) bool { return strings.HasPrefix(m, "claude-") })...)
+}
+
 // SpawnArgv builds `claude [--resume id] [--permission-mode m] [--model m]
-// [-- prompt]`. The prompt follows "--" so it is never read as a flag.
+// [--effort e] [-- prompt]`. The prompt follows "--" so it is never read as a flag.
 func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, error) {
 	argv := []string{binary}
 	if req.Resume != "" {
@@ -194,6 +212,12 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 			return nil, errors.New("bad model")
 		}
 		argv = append(argv, "--model", req.Model)
+	}
+	if req.Effort != "" {
+		if !provider.HasEffort(efforts, req.Effort) {
+			return nil, errors.New("bad effort")
+		}
+		argv = append(argv, "--effort", req.Effort)
 	}
 	if req.Prompt != "" {
 		argv = append(argv, "--", req.Prompt)

@@ -79,6 +79,7 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 |---|---|---|
 | `enabled` | `true` | Turn the integration off. |
 | `binary` | `claude` / `codex` / `agy` / `copilot` | Name or path of the CLI used to start new sessions. |
+| `models` | not set | The models the app offers under **New session** for this agent, each as the CLI's own model flag takes it (`["fable", "opus[1m]"]`). When set it replaces the list Porthole works out for itself; see [Model and effort](sessions.md#model-and-effort). |
 
 ### `[tmux]`
 

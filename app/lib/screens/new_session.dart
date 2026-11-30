@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../client.dart';
 import '../models.dart';
@@ -50,6 +51,19 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
 
   /// The permission mode to start in; '' for the agent's own default.
   String _mode = '';
+
+  /// The model to start on: '' for the agent's own default, [_customModel]
+  /// for a name typed by hand, otherwise a model id from the daemon's list.
+  String _model = '';
+  static const _customModel = '\u0000custom';
+  final _modelName = TextEditingController();
+
+  /// The reasoning effort; '' for the agent's own default.
+  String _effort = '';
+
+  /// Bumped when the remembered choice arrives, so the two dropdowns are
+  /// rebuilt with it.
+  int _choiceGen = 0;
   final _prompt = TextEditingController();
   String? _error;
   bool _busy = false;
@@ -58,6 +72,53 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _modelName.dispose();
+    _prompt.dispose();
+    super.dispose();
+  }
+
+  static String _modelKey(String provider) => 'new_session.model.$provider';
+  static String _effortKey(String provider) => 'new_session.effort.$provider';
+
+  /// Reads the model and effort last started with for the chosen agent.
+  Future<void> _recall() async {
+    final provider = _provider;
+    if (provider.isEmpty || widget.resume != null) return;
+    String model = '', effort = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      model = prefs.getString(_modelKey(provider)) ?? '';
+      effort = prefs.getString(_effortKey(provider)) ?? '';
+    } catch (_) {
+      return;
+    }
+    if (!mounted || provider != _provider || (model.isEmpty && effort.isEmpty)) return;
+    final models = _models;
+    setState(() {
+      if (models.isEmpty) {
+        _model = '';
+      } else if (model.isEmpty || models.any((m) => m.id == model)) {
+        _model = model;
+      } else {
+        // A name typed by hand last time, or a model the list has dropped.
+        _model = _customModel;
+        _modelName.text = model;
+      }
+      _effort = _efforts.contains(effort) ? effort : '';
+      _choiceGen++;
+    });
+  }
+
+  Future<void> _remember(String provider, String model, String effort) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_modelKey(provider), model);
+      await prefs.setString(_effortKey(provider), effort);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -86,8 +147,11 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
             _provider = can.isNotEmpty ? can.first.id : '';
           }
           _mode = '';
+          _model = '';
+          _effort = '';
         }
       });
+      await _recall();
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -99,6 +163,7 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
       _busy = true;
       _error = null;
     });
+    final model = _startModel, effort = _startEffort;
     try {
       final s = await _client.spawn(
         provider: _provider,
@@ -106,7 +171,10 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
         resume: widget.resume?.id,
         prompt: _prompt.text.trim(),
         permissionMode: _startMode,
+        model: model,
+        effort: effort,
       );
+      if (widget.resume == null) await _remember(_provider, model, effort);
       if (mounted) {
         context.read<AppStore>().markUsed(_client.info);
         Navigator.of(context).pop(s);
@@ -128,10 +196,42 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
     return _mode;
   }
 
-  void _pick(String id) => setState(() {
-        _provider = id;
-        _mode = '';
-      });
+  /// The models the daemon offers for the chosen agent; empty when it sent
+  /// none (an older daemon, or an agent it cannot ask), and on a resume.
+  List<ModelInfo> get _models => widget.resume != null ? const [] : _client.provider(_provider).models;
+
+  /// The efforts on offer: the chosen model's own when it lists any,
+  /// otherwise the agent's.
+  List<String> get _efforts {
+    if (widget.resume != null) return const [];
+    final own = _models.where((m) => m.id == _model).firstOrNull?.efforts ?? const <String>[];
+    return own.isNotEmpty ? own : _client.provider(_provider).caps.efforts;
+  }
+
+  /// The model to ask for; '' lets the agent use its default.
+  String get _startModel {
+    if (_models.isEmpty) return '';
+    return _model == _customModel ? _modelName.text.trim() : _model;
+  }
+
+  String get _startEffort => _efforts.contains(_effort) ? _effort : '';
+
+  void _pick(String id) {
+    setState(() {
+      _provider = id;
+      _mode = '';
+      _model = '';
+      _effort = '';
+      _modelName.clear();
+      _choiceGen++;
+    });
+    _recall();
+  }
+
+  static String _effortLabel(String e) => switch (e) {
+        'xhigh' => 'Extra high',
+        _ => e.isEmpty ? e : e[0].toUpperCase() + e.substring(1),
+      };
 
   /// The agent picker: the two-way switch while a machine offers one or two
   /// agents, chips that wrap once it offers more.
@@ -167,6 +267,8 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   Widget build(BuildContext context) {
     final can = _client.startableProviders;
     final modes = _modes;
+    final models = _models;
+    final efforts = _efforts;
     return Scaffold(
       appBar: AppBar(title: Text(widget.resume != null ? 'Resume session' : 'New session')),
       body: _repos == null && _error == null
@@ -197,6 +299,52 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                     items: [for (final m in modes) DropdownMenuItem(value: m, child: Text(_modeLabel(m)))],
                     onChanged: (v) => setState(() => _mode = v ?? ''),
                   ),
+                if (models.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('model-$_provider-$_choiceGen'),
+                    initialValue: _model == _customModel || models.any((m) => m.id == _model) ? _model : '',
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Model'),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Agent default')),
+                      for (final m in models) DropdownMenuItem(value: m.id, child: Text(m.display, overflow: TextOverflow.ellipsis)),
+                      const DropdownMenuItem(value: _customModel, child: Text('Custom…')),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _model = v ?? '';
+                      // An effort the new model does not take goes back to the default.
+                      if (!_efforts.contains(_effort)) {
+                        _effort = '';
+                        _choiceGen++;
+                      }
+                    }),
+                  ),
+                  if (_model == _customModel)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TextField(
+                        key: const ValueKey('model-name'),
+                        controller: _modelName,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(labelText: 'Model name', helperText: "As the agent's own --model flag takes it"),
+                      ),
+                    ),
+                ],
+                if (efforts.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('effort-$_provider-$_choiceGen'),
+                    initialValue: efforts.contains(_effort) ? _effort : '',
+                    decoration: const InputDecoration(labelText: 'Effort'),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Agent default')),
+                      for (final e in efforts) DropdownMenuItem(value: e, child: Text(_effortLabel(e))),
+                    ],
+                    onChanged: (v) => setState(() => _effort = v ?? ''),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextField(controller: _prompt, minLines: 2, maxLines: 6, decoration: const InputDecoration(labelText: 'First prompt (optional)', border: OutlineInputBorder())),
                 const SizedBox(height: 24),

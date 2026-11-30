@@ -10,6 +10,7 @@ profiles = []               # extra agent home dirs to watch (CLAUDE_CONFIG_DIR,
 [claude]
 enabled = true
 binary = "claude"
+# models = ["fable", "opus[1m]"]   # replaces the models the app offers for a new session
 
 [codex]
 enabled = true

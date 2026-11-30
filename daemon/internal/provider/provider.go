@@ -17,7 +17,7 @@ import (
 //
 // A provider that offers more than the baseline also implements the optional
 // interfaces below (HookInstaller, HookDecoder, SessionExtras,
-// AccountReader, UsageReader, LegacyHookRoute), which callers find by type
+// AccountReader, UsageReader, ModelLister, LegacyHookRoute), which callers find by type
 // assertion.
 type Provider interface {
 	// Name is the stable id: the prefix of session keys ("<name>:<id>"), the
@@ -80,6 +80,10 @@ type Caps struct {
 	Subagents bool `json:"subagents,omitempty"`
 	// Images: transcripts carry images.
 	Images bool `json:"images,omitempty"`
+	// Efforts lists the reasoning efforts a session can be started with,
+	// lowest first; empty when the CLI has no such setting. A model that
+	// takes a different set says so itself (Model.Efforts).
+	Efforts []string `json:"efforts,omitempty"`
 
 	// PromptHook: a hook reports each submitted prompt. Without one, the
 	// transcript turning busy is what starts a new wait for notices.
@@ -154,6 +158,63 @@ type SpawnRequest struct {
 	Prompt         string
 	PermissionMode string
 	Model          string
+	// Effort is the reasoning effort, one of Caps.Efforts or of the chosen
+	// model's own list.
+	Effort string
+}
+
+// Model is one model a session can be started with.
+type Model struct {
+	// ID is what the CLI's model flag takes.
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+	// Efforts replaces Caps.Efforts for this model, when the CLI says which
+	// efforts the model takes.
+	Efforts []string `json:"efforts,omitempty"`
+}
+
+// ModelEnv is what Models works from.
+type ModelEnv struct {
+	Binary     string
+	ProfileDir string
+	// Seen are the models of this provider's recent sessions, newest
+	// first, as their transcripts name them.
+	Seen []string
+}
+
+// ModelLister is implemented by providers that can say which models their
+// CLI offers. It may run the CLI or read its files; the registry calls it
+// in the background and keeps the answer. Every ID must pass SafeArg.
+type ModelLister interface {
+	Models(ctx context.Context, env ModelEnv) []Model
+}
+
+// HasEffort reports whether e is in list.
+func HasEffort(list []string, e string) bool {
+	for _, x := range list {
+		if x == e {
+			return true
+		}
+	}
+	return false
+}
+
+// SeenModels turns the model names of recent sessions into list entries,
+// keeping those keep accepts, each once, up to max.
+func SeenModels(seen []string, max int, keep func(string) bool) []Model {
+	var out []Model
+	have := map[string]bool{}
+	for _, m := range seen {
+		if len(out) >= max {
+			break
+		}
+		if have[m] || !SafeArg(m) || (keep != nil && !keep(m)) {
+			continue
+		}
+		have[m] = true
+		out = append(out, Model{ID: m})
+	}
+	return out
 }
 
 // SafeArg reports whether s can be passed as the value of a flag: short,

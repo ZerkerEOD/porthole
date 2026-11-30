@@ -445,11 +445,24 @@ func TestHelloProviders(t *testing.T) {
 	if x.Label != "Codex" || x.Enabled || x.Installed || x.Caps.Approvals || x.Caps.Questions || len(x.Caps.Modes) != 0 || !x.Caps.Hooks {
 		t.Fatalf("codex = %+v", x)
 	}
+	// The models are sent once they have been read; a disabled provider
+	// is not asked.
+	if len(c.Models) != 0 {
+		t.Fatalf("models before a read: %+v", c.Models)
+	}
+	e.reg.RefreshModels(t.Context())
+	got = e.l.srv.providers()
+	if m := got[0].Models; len(m) < 3 || m[0].ID != "fable" || m[0].Label == "" {
+		t.Fatalf("claude models = %+v", m)
+	}
+	if m := got[1].Models; len(m) != 0 {
+		t.Fatalf("models of a disabled provider = %+v", m)
+	}
 	b, err := json.Marshal(x)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"id":"codex","label":"Codex","enabled":false,"installed":false,"caps":{"hooks":true}}`; string(b) != want {
+	if want := `{"id":"codex","label":"Codex","enabled":false,"installed":false,"caps":{"hooks":true,"efforts":["low","medium","high","xhigh","max"]}}`; string(b) != want {
 		t.Fatalf("wire form = %s, want %s", b, want)
 	}
 }

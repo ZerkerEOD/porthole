@@ -77,7 +77,7 @@ func (s *Server) providers() []ProviderInfo {
 	out := []ProviderInfo{}
 	for _, p := range s.reg.Providers() {
 		_, err := exec.LookPath(s.reg.Binary(p))
-		out = append(out, ProviderInfo{ID: p.Name(), Label: p.Label(), Enabled: s.reg.Enabled(p.Name()), Installed: err == nil, Caps: p.Caps()})
+		out = append(out, ProviderInfo{ID: p.Name(), Label: p.Label(), Enabled: s.reg.Enabled(p.Name()), Installed: err == nil, Caps: p.Caps(), Models: s.reg.Models(p.Name())})
 	}
 	return out
 }

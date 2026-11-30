@@ -146,6 +146,9 @@ type (
 		Enabled   bool          `json:"enabled"`
 		Installed bool          `json:"installed"`
 		Caps      provider.Caps `json:"caps"`
+		// Models are the models a session can be started with; empty when
+		// the daemon cannot say, and then the app offers no choice.
+		Models []provider.Model `json:"models,omitempty"`
 	}
 	// EventsMsg carries new events. Epoch names their numbering; a batch
 	// under another epoch than the one a client holds (it may be empty)

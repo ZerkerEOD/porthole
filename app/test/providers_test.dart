@@ -6,6 +6,7 @@ import 'package:porthole/screens/new_session.dart';
 import 'package:porthole/widgets/event_tile.dart';
 import 'package:porthole/widgets/session_tile.dart';
 import 'package:porthole/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
 
@@ -50,6 +51,27 @@ Future<_SpawnClient> _pumpNewSession(WidgetTester tester, Map<String, dynamic> h
 
 void main() {
   group('provider table', () {
+    test('models and efforts are read from hello, and bad entries skipped', () {
+      final p = providersFromHello({
+        'providers': [
+          {
+            ..._prov('codex', caps: {'efforts': ['low', '', 7, 'high']}),
+            'models': [
+              {'id': 'gpt-a', 'label': 'GPT A', 'efforts': ['ultra']},
+              {'id': ''},
+              'gpt-b',
+              {'id': 'gpt-c'},
+            ],
+          },
+          _prov('claude'),
+        ],
+      });
+      expect(p['codex']!.caps.efforts, ['low', 'high']);
+      expect([for (final m in p['codex']!.models) '${m.id}|${m.display}|${m.efforts.join(',')}'], ['gpt-a|GPT A|ultra', 'gpt-c|gpt-c|']);
+      expect(p['claude']!.models, isEmpty);
+      expect(p['claude']!.caps.efforts, isEmpty);
+    });
+
     test('hello.providers is taken as sent, in the daemon order', () {
       final p = providersFromHello({
         'features': {'claude': true, 'codex': true},
@@ -366,6 +388,130 @@ void main() {
       await tester.pump();
       expect(c.sent('session.spawn').single, {'provider': 'antigravity', 'dir': '/work/porthole', 'permission_mode': 'accept-edits'});
       c.close();
+    });
+
+    group('model and effort', () {
+      const models = [
+        {'id': 'fable', 'label': 'Fable (latest)'},
+        {'id': 'opus', 'label': 'Opus (latest)'},
+        {'id': 'claude-sonnet-5-5'},
+      ];
+      Map<String, dynamic> hello() => {
+            'providers': [
+              {..._prov('claude', label: 'Claude', caps: {..._claudeCaps, 'efforts': ['low', 'medium', 'high', 'xhigh', 'max']}), 'models': models},
+              {
+                ..._prov('codex', label: 'Codex', caps: {'hooks': true, 'efforts': ['low', 'high']}),
+                'models': [
+                  {'id': 'gpt-a', 'label': 'GPT A', 'efforts': ['low', 'high', 'ultra']},
+                  {'id': 'gpt-b', 'label': 'GPT B'},
+                ],
+              },
+            ],
+          };
+
+      Future<void> choose(WidgetTester tester, String field, String from, String to) async {
+        await tester.ensureVisible(find.text(field));
+        await tester.tap(find.descendant(of: find.ancestor(of: find.text(field), matching: find.byType(DropdownButtonFormField<String>)), matching: find.text(from)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(to).last);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> start(WidgetTester tester) async {
+        // A focused text field scrolls itself into view first.
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        await tester.ensureVisible(find.text('Start in tmux'));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Start in tmux'));
+        await tester.pump();
+      }
+
+      setUp(() => SharedPreferences.setMockInitialValues({}));
+
+      testWidgets('left alone, neither is sent', (tester) async {
+        final c = await _pumpNewSession(tester, hello());
+        expect(find.text('Model'), findsOneWidget);
+        expect(find.text('Effort'), findsOneWidget);
+        expect(find.text('Agent default'), findsNWidgets(2));
+        await start(tester);
+        expect(c.sent('session.spawn').single, {'provider': 'claude', 'dir': '/work/porthole'});
+        c.close();
+      });
+
+      testWidgets('a daemon that lists none offers no choice', (tester) async {
+        final c = await _pumpNewSession(tester, {
+          'providers': [_prov('claude', label: 'Claude', caps: _claudeCaps)],
+        });
+        expect(find.text('Model'), findsNothing);
+        expect(find.text('Effort'), findsNothing);
+        c.close();
+      });
+
+      testWidgets('the chosen model and effort are sent, and remembered for that agent', (tester) async {
+        var c = await _pumpNewSession(tester, hello());
+        await choose(tester, 'Model', 'Agent default', 'Opus (latest)');
+        await choose(tester, 'Effort', 'Agent default', 'Extra high');
+        await start(tester);
+        expect(c.sent('session.spawn').single, {'provider': 'claude', 'dir': '/work/porthole', 'model': 'opus', 'effort': 'xhigh'});
+        c.close();
+        await tester.pump();
+
+        // The next time, the same agent starts from that choice; another
+        // agent has its own.
+        c = await _pumpNewSession(tester, hello());
+        await tester.pump();
+        expect(find.text('Opus (latest)'), findsOneWidget);
+        expect(find.text('Extra high'), findsOneWidget);
+        await tester.tap(find.text('Codex'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Opus (latest)'), findsNothing);
+        expect(find.text('Agent default'), findsNWidgets(2));
+        await start(tester);
+        expect(c.sent('session.spawn').single, {'provider': 'codex', 'dir': '/work/porthole'});
+        c.close();
+      });
+
+      testWidgets('a model without a label shows its id', (tester) async {
+        final c = await _pumpNewSession(tester, hello());
+        await choose(tester, 'Model', 'Agent default', 'claude-sonnet-5-5');
+        await start(tester);
+        expect(c.sent('session.spawn').single['model'], 'claude-sonnet-5-5');
+        c.close();
+      });
+
+      testWidgets('a model name can be typed, and comes back as typed', (tester) async {
+        var c = await _pumpNewSession(tester, hello());
+        expect(find.byKey(const ValueKey('model-name')), findsNothing);
+        await choose(tester, 'Model', 'Agent default', 'Custom…');
+        await tester.enterText(find.byKey(const ValueKey('model-name')), ' opus[1m] ');
+        await start(tester);
+        expect(c.sent('session.spawn').single, {'provider': 'claude', 'dir': '/work/porthole', 'model': 'opus[1m]'});
+        c.close();
+        await tester.pump();
+
+        c = await _pumpNewSession(tester, hello());
+        await tester.pump();
+        expect(find.text('Custom…'), findsOneWidget);
+        expect(tester.widget<TextField>(find.byKey(const ValueKey('model-name'))).controller!.text, 'opus[1m]');
+        c.close();
+      });
+
+      testWidgets("a model's own efforts replace the agent's, and one it lacks is dropped", (tester) async {
+        final c = await _pumpNewSession(tester, hello());
+        await tester.tap(find.text('Codex'));
+        await tester.pump();
+        await tester.pump();
+        await choose(tester, 'Model', 'Agent default', 'GPT A');
+        await choose(tester, 'Effort', 'Agent default', 'Ultra');
+        // GPT B has no list of its own: the agent's two efforts apply.
+        await choose(tester, 'Model', 'GPT A', 'GPT B');
+        expect(find.text('Ultra'), findsNothing);
+        await start(tester);
+        expect(c.sent('session.spawn').single, {'provider': 'codex', 'dir': '/work/porthole', 'model': 'gpt-b'});
+        c.close();
+      });
     });
 
     testWidgets('the agent last used in the repository is preselected when it can start', (tester) async {

@@ -49,6 +49,7 @@ func (Provider) Caps() provider.Caps {
 		Hooks:            true,
 		Approvals:        true,
 		Modes:            []string{modeDefault, modeAcceptEdits, modePlan, modeAuto},
+		Efforts:          efforts,
 		ModeSwitch:       true,
 		PromptHook:       true,
 		TranscriptStatus: true,
@@ -132,7 +133,7 @@ func (Provider) NewParser() transcript.Parser { return NewParser() }
 const manualMode = `--settings={"agentMode":""}`
 
 // SpawnArgv builds `agy [--conversation id] (--mode m | --settings=…)
-// [--model m] [--prompt-interactive=prompt]`.
+// [--model m] [--effort e] [--prompt-interactive=prompt]`.
 //
 // A request that names no mode gets the manual one: the app offers it as
 // "ask before each tool", and starting in a mode that approves on its own
@@ -163,6 +164,12 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 			return nil, errors.New("bad model")
 		}
 		argv = append(argv, "--model", req.Model)
+	}
+	if req.Effort != "" {
+		if !provider.HasEffort(efforts, req.Effort) {
+			return nil, errors.New("bad effort")
+		}
+		argv = append(argv, "--effort", req.Effort)
 	}
 	if req.Prompt != "" {
 		prompt := req.Prompt

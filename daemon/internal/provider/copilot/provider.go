@@ -48,6 +48,7 @@ func (Provider) Caps() provider.Caps {
 		Hooks:            true,
 		Approvals:        true,
 		Modes:            []string{modeInteractive, modePlan, modeAutopilot},
+		Efforts:          efforts,
 		ModeSwitch:       true,
 		PromptHook:       true,
 		TranscriptStatus: true,
@@ -124,7 +125,7 @@ func neutral(in Info) provider.Info {
 func (Provider) NewParser() transcript.Parser { return NewParser() }
 
 // SpawnArgv builds `copilot [--resume=id] [--mode m] [--model m]
-// [--interactive=prompt]`.
+// [--reasoning-effort e] [--interactive=prompt]`.
 //
 // A new session always gets a mode, the asking one when none was requested:
 // left alone the CLI starts in the user's `defaultMode`, which can be
@@ -156,6 +157,12 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 			return nil, errors.New("bad model")
 		}
 		argv = append(argv, "--model", req.Model)
+	}
+	if req.Effort != "" {
+		if !provider.HasEffort(efforts, req.Effort) {
+			return nil, errors.New("bad effort")
+		}
+		argv = append(argv, "--reasoning-effort", req.Effort)
 	}
 	if req.Prompt != "" {
 		argv = append(argv, "--interactive="+req.Prompt)

@@ -224,6 +224,7 @@ func TestSpawnArgv(t *testing.T) {
 		{provider.SpawnRequest{Prompt: "fix the bug"}, []string{"copilot", "--mode", "interactive", "--interactive=fix the bug"}},
 		{provider.SpawnRequest{Prompt: "--version"}, []string{"copilot", "--mode", "interactive", "--interactive=--version"}},
 		{provider.SpawnRequest{PermissionMode: "plan", Model: "gpt-5", Prompt: "go"}, []string{"copilot", "--mode", "plan", "--model", "gpt-5", "--interactive=go"}},
+		{provider.SpawnRequest{Model: "auto", Effort: "minimal"}, []string{"copilot", "--mode", "interactive", "--model", "auto", "--reasoning-effort", "minimal"}},
 		// A resumed session keeps the mode it had.
 		{provider.SpawnRequest{Resume: fixtureID}, []string{"copilot", "--resume=" + fixtureID}},
 		{provider.SpawnRequest{Resume: fixtureID, PermissionMode: "autopilot"}, []string{"copilot", "--resume=" + fixtureID, "--mode", "autopilot"}},

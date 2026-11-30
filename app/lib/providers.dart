@@ -13,6 +13,7 @@ class ProviderCaps {
     this.bang = false,
     this.subagents = false,
     this.images = false,
+    this.efforts = const [],
   });
 
   ProviderCaps.fromJson(Map<String, dynamic> j)
@@ -24,12 +25,41 @@ class ProviderCaps {
         queue = j['queue'] == true,
         bang = j['bang'] == true,
         subagents = j['subagents'] == true,
-        images = j['images'] == true;
+        images = j['images'] == true,
+        efforts = [for (final e in (j['efforts'] as List? ?? const [])) if (e is String && e.isNotEmpty) e];
 
   final bool hooks, approvals, questions, modeSwitch, queue, bang, subagents, images;
 
   /// Permission modes a session can be started in; empty when the CLI has none.
   final List<String> modes;
+
+  /// Reasoning efforts a session can be started with, lowest first; empty
+  /// when the CLI has no such setting.
+  final List<String> efforts;
+}
+
+/// One model a session can be started with.
+class ModelInfo {
+  const ModelInfo({required this.id, this.label = '', this.efforts = const []});
+
+  static ModelInfo? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    final id = j['id'];
+    if (id is! String || id.isEmpty) return null;
+    return ModelInfo(
+      id: id,
+      label: j['label'] as String? ?? '',
+      efforts: [for (final e in (j['efforts'] as List? ?? const [])) if (e is String && e.isNotEmpty) e],
+    );
+  }
+
+  /// What the agent's model flag takes.
+  final String id, label;
+
+  /// The efforts this model takes, when they differ from the agent's own.
+  final List<String> efforts;
+
+  String get display => label.isEmpty ? id : label;
 }
 
 /// One agent CLI as the app presents it.
@@ -42,6 +72,7 @@ class ProviderInfo {
     this.enabled = true,
     this.installed = true,
     this.caps = const ProviderCaps(),
+    this.models = const [],
     this.known = true,
   }) : product = product ?? label;
 
@@ -61,13 +92,17 @@ class ProviderInfo {
 
   final ProviderCaps caps;
 
+  /// The models the daemon offers for a new session; empty when it cannot
+  /// say, and then there is nothing to choose.
+  final List<ModelInfo> models;
+
   /// False for a provider this build has no entry for.
   final bool known;
 
   /// Whether a session of this provider can be started on the daemon.
   bool get canStart => enabled && installed;
 
-  ProviderInfo copyWith({String? label, bool? enabled, bool? installed, ProviderCaps? caps}) => ProviderInfo(
+  ProviderInfo copyWith({String? label, bool? enabled, bool? installed, ProviderCaps? caps, List<ModelInfo>? models}) => ProviderInfo(
         id: id,
         label: label ?? this.label,
         // A daemon may know a better short label; the product name is ours.
@@ -76,6 +111,7 @@ class ProviderInfo {
         enabled: enabled ?? this.enabled,
         installed: installed ?? this.installed,
         caps: caps ?? this.caps,
+        models: models ?? this.models,
         known: known,
       );
 }
@@ -141,6 +177,7 @@ Map<String, ProviderInfo> providersFromHello(Map<String, dynamic> hello) {
         enabled: e['enabled'] != false,
         installed: e['installed'] != false,
         caps: ProviderCaps.fromJson(e['caps'] as Map<String, dynamic>? ?? const {}),
+        models: [for (final m in (e['models'] as List? ?? const [])) ?ModelInfo.fromJson(m)],
       );
     }
     return out;

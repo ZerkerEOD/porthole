@@ -54,7 +54,6 @@ var (
 	ruleRe     = regexp.MustCompile(`^\s*─{20,}\s*$`)
 	gapRe      = regexp.MustCompile(`\s{2,}`)
 	tasksRe    = regexp.MustCompile(`^\d+ task\(s\)$`)
-	efforts    = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
 )
 
 // ReadScreen implements provider.ScreenReader.
@@ -86,7 +85,7 @@ func readScreen(raw []string) provider.Screen {
 		switch {
 		case i == 0 && (tok == modeAcceptEdits || tok == modePlan || tok == modeAuto):
 			mode = tok
-		case efforts[tok]:
+		case provider.HasEffort(efforts, tok):
 			effort = true
 		case tasksRe.MatchString(tok):
 			tasks = true

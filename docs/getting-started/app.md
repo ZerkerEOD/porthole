@@ -92,7 +92,8 @@ Pick the machine, the agent (the ones that machine has installed: **Claude
 Code**, **Codex**, **Antigravity**, **Copilot**), a repository (see
 [choosing where sessions start](../guide/sessions.md#choosing-where-sessions-start)),
 a permission mode where the agent has them (**Manual**, **Plan mode**,
-**Accept edits**, **Auto mode**) and an optional first prompt. The session runs inside a tmux session
+**Accept edits**, **Auto mode**), a [model and effort](../guide/sessions.md#model-and-effort)
+if you do not want the agent's defaults, and an optional first prompt. The session runs inside a tmux session
 you can also attach to from a terminal.
 
 ### Machines

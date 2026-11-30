@@ -21,8 +21,9 @@ what the CLI reports:
 | Permission prompts on the phone | yes | in the terminal view | yes, for sessions in tmux | yes |
 | Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux | in the terminal view |
 | Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
+| Model and effort | chosen at start | chosen at start | chosen at start | chosen at start |
 | Queued messages, **Run with !**, subagents, images | yes | no | no | no |
-| Account and usage | with claude-swap | rate limits | no | no |
+| Account and usage | with claude-swap | rate limits | account only | credits used by the CLI this month |
 
 The sections below that describe prompts, modes, queued messages, commands,
 images and subagents are about Claude Code unless they say otherwise.
@@ -195,6 +196,29 @@ In auto mode, actions the classifier blocks never open a prompt; the session
 header notes the last one ("Auto mode blocked Bash, 2m ago") and the terminal
 lists them under `/permissions`. After several blocks Claude Code pauses auto
 mode and prompts normally, which the app then shows as above.
+
+## Model and effort
+
+**New session** has a **Model** and an **Effort** list under the permission
+mode. Left on **Agent default**, Porthole passes nothing and the agent starts
+as it would at the keyboard. The app remembers the last choice for each agent.
+
+Where the model list comes from depends on the agent:
+
+| Agent | Models offered | Effort |
+|---|---|---|
+| Claude Code | the aliases `fable`, `opus`, `sonnet` and `haiku`, then the full names your recent sessions ran on | `--effort`: low, medium, high, extra high, max |
+| Codex | the list the CLI keeps in `models_cache.json`, in the order its own picker shows | the efforts that file gives for the chosen model |
+| Antigravity CLI | what `agy models` prints for your account | `--effort`: low to max. Many of its model names already end in an effort |
+| Copilot CLI | `auto` and the models your recent sessions ran on; the CLI shows its full list only in its own `/model` dialog | `--reasoning-effort`; which levels work depends on the model |
+
+**Custom…** takes any name the agent's own `--model` flag accepts, for a
+model that is not listed. To replace a list, set `models` in that agent's
+section of the [configuration](config.md). The daemon reads the lists when it
+starts and every six hours; the app gets them when it connects.
+
+A name the agent does not know is the agent's to refuse: the session opens
+and shows its error in the terminal view.
 
 ## Where a chat opens
 
