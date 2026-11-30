@@ -14,6 +14,9 @@ class ProviderCaps {
     this.subagents = false,
     this.images = false,
     this.efforts = const [],
+    this.modelSwitch = false,
+    this.effortSwitch = false,
+    this.switchPersists = false,
   });
 
   ProviderCaps.fromJson(Map<String, dynamic> j)
@@ -26,9 +29,19 @@ class ProviderCaps {
         bang = j['bang'] == true,
         subagents = j['subagents'] == true,
         images = j['images'] == true,
-        efforts = [for (final e in (j['efforts'] as List? ?? const [])) if (e is String && e.isNotEmpty) e];
+        efforts = [for (final e in (j['efforts'] as List? ?? const [])) if (e is String && e.isNotEmpty) e],
+        modelSwitch = j['model_switch'] == true,
+        effortSwitch = j['effort_switch'] == true,
+        switchPersists = j['switch_persists'] == true;
 
   final bool hooks, approvals, questions, modeSwitch, queue, bang, subagents, images;
+
+  /// The model, or the effort, of a running session can be changed.
+  final bool modelSwitch, effortSwitch;
+
+  /// The agent keeps a model or effort changed in a running session as its
+  /// default for new sessions too.
+  final bool switchPersists;
 
   /// Permission modes a session can be started in; empty when the CLI has none.
   final List<String> modes;

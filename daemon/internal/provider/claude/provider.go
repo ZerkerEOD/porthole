@@ -24,6 +24,7 @@ var (
 	_ provider.Provider        = Provider{}
 	_ provider.HookInstaller   = Provider{}
 	_ provider.ModelLister     = Provider{}
+	_ provider.SettingSwitcher = Provider{}
 	_ provider.HookDecoder     = Provider{}
 	_ provider.LegacyHookRoute = Provider{}
 	_ provider.SessionExtras   = Provider{}
@@ -47,8 +48,13 @@ func (Provider) Caps() provider.Caps {
 		Subagents:  true,
 		Images:     true,
 		Efforts:    efforts,
-		PromptHook: true,
-		Screen:     true,
+		// /model and /effort, typed at the prompt; the CLI saves either as
+		// the default for new sessions as well.
+		ModelSwitch:    true,
+		EffortSwitch:   true,
+		SwitchPersists: true,
+		PromptHook:     true,
+		Screen:         true,
 	}
 }
 

@@ -17,7 +17,8 @@ import (
 //
 // A provider that offers more than the baseline also implements the optional
 // interfaces below (HookInstaller, HookDecoder, SessionExtras,
-// AccountReader, UsageReader, ModelLister, LegacyHookRoute), which callers find by type
+// AccountReader, UsageReader, ModelLister, SettingSwitcher, LegacyHookRoute),
+// which callers find by type
 // assertion.
 type Provider interface {
 	// Name is the stable id: the prefix of session keys ("<name>:<id>"), the
@@ -84,6 +85,15 @@ type Caps struct {
 	// lowest first; empty when the CLI has no such setting. A model that
 	// takes a different set says so itself (Model.Efforts).
 	Efforts []string `json:"efforts,omitempty"`
+	// ModelSwitch and EffortSwitch: the model or the effort of a running
+	// session can be changed. A provider that sets either implements
+	// SettingSwitcher.
+	ModelSwitch  bool `json:"model_switch,omitempty"`
+	EffortSwitch bool `json:"effort_switch,omitempty"`
+	// SwitchPersists: the CLI also keeps a model or effort changed in a
+	// running session as its default for new sessions, so the app says so
+	// before it makes the change.
+	SwitchPersists bool `json:"switch_persists,omitempty"`
 
 	// PromptHook: a hook reports each submitted prompt. Without one, the
 	// transcript turning busy is what starts a new wait for notices.
@@ -187,6 +197,25 @@ type ModelEnv struct {
 // in the background and keeps the answer. Every ID must pass SafeArg.
 type ModelLister interface {
 	Models(ctx context.Context, env ModelEnv) []Model
+}
+
+// The settings SettingSwitcher changes.
+const (
+	SettingModel  = "model"
+	SettingEffort = "effort"
+)
+
+// SettingSwitcher is implemented by providers whose CLI changes the model
+// or the reasoning effort of a running session when told to at its prompt.
+type SettingSwitcher interface {
+	// SwitchInput is the line to type at the prompt, without the Enter, to
+	// set setting to value. It refuses a value it would not pass to the CLI.
+	SwitchInput(setting, value string) (string, error)
+	// SwitchResult reads the transcript lines written since that line was
+	// typed, looking for the CLI's answer to this change. done is false
+	// while it has not answered. Once it has, reached is what the CLI says
+	// it set (its own name for it), or err is what it said instead.
+	SwitchResult(setting, value string, lines [][]byte) (reached string, done bool, err error)
 }
 
 // HasEffort reports whether e is in list.

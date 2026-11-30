@@ -930,6 +930,54 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     }
   }
 
+  /// Whether this session's model or effort can be changed from here.
+  bool _canSwitchSettings(Session? s) {
+    if (s == null || !s.running) return false;
+    final caps = widget.client.provider(s.provider).caps;
+    return caps.modelSwitch || caps.effortSwitch;
+  }
+
+  /// Opens the model and effort sheet and makes the change picked there.
+  /// The agent takes it only at its prompt, so a session that is mid-turn
+  /// or showing a dialog says so instead of trying.
+  Future<void> _pickModel() async {
+    final s = _session;
+    if (s == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (!s.controllable) {
+      messenger.showSnackBar(const SnackBar(content: Text('This session is read-only: it is not running inside tmux.')));
+      return;
+    }
+    if (s.question != null || widget.client.permissions.values.any((p) => p.sessionKey == _key)) {
+      messenger.showSnackBar(const SnackBar(content: Text('Answer the open prompt first, then change the model.')));
+      return;
+    }
+    if (s.status == 'busy' || s.queued.isNotEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text('${_agentLabel(s)} is working. The model and effort can be changed once it is back at its prompt.')));
+      return;
+    }
+    final info = widget.client.provider(s.provider);
+    final picked = await showModalBottomSheet<(String, String)>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _ModelSheet(provider: info, current: s.model),
+    );
+    if (picked == null || !mounted) return;
+    final (setting, value) = picked;
+    try {
+      if (setting == 'model') {
+        final got = await widget.client.setModel(_key, value);
+        if (mounted) messenger.showSnackBar(SnackBar(content: Text('Model set to $got')));
+      } else {
+        final got = await widget.client.setEffort(_key, value);
+        if (mounted) messenger.showSnackBar(SnackBar(content: Text('Effort set to ${effortLabel(got)}')));
+      }
+    } catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text('Not changed: ${_describe(e)}')));
+    }
+  }
+
   /// The modes the sheet offers: Claude Code's own cycle, or for another
   /// agent the modes its daemon lists.
   List<PermissionMode> _modesFor(Session s) {
@@ -1016,7 +1064,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
             const SizedBox(width: 6),
             StatusGlyph(s, size: 12),
             const SizedBox(width: 4),
-            Flexible(child: Text('${s == null ? 'unknown' : sessionStateLabel(context, s)} · ${widget.client.info.displayName} · ${s?.repo ?? ''}${(s?.model ?? '').isNotEmpty ? ' · ${_shortModel(s!.model)}' : ''}${(s?.account ?? '').isNotEmpty ? ' · ${s!.account}' : ''}${(s?.totalTokens ?? 0) > 0 ? ' · ${compactTokens(s!.totalTokens)} tokens' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant))),
+            // The line names the model; where it can be changed, tapping it
+            // opens the sheet that does.
+            Flexible(
+              child: GestureDetector(
+                key: const ValueKey('session-subtitle'),
+                behavior: HitTestBehavior.opaque,
+                onTap: controllable && _canSwitchSettings(s) ? _pickModel : null,
+                child: Text('${s == null ? 'unknown' : sessionStateLabel(context, s)} · ${widget.client.info.displayName} · ${s?.repo ?? ''}${(s?.model ?? '').isNotEmpty ? ' · ${_shortModel(s!.model)}' : ''}${(s?.account ?? '').isNotEmpty ? ' · ${s!.account}' : ''}${(s?.totalTokens ?? 0) > 0 ? ' · ${compactTokens(s!.totalTokens)} tokens' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+              ),
+            ),
           ]),
         ]),
         actions: [
@@ -1034,6 +1091,8 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
                   if (ns != null && context.mounted) {
                     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => SessionScreen(client: widget.client, sessionKey: ns.key)));
                   }
+                case 'model':
+                  _pickModel();
                 case 'interrupt':
                   _sendKeys(['Escape']);
                 case 'reload':
@@ -1043,6 +1102,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
             itemBuilder: (_) => [
               CheckedPopupMenuItem(value: 'thinking', checked: _showThinking, child: const Text('Show thinking')),
               if (s != null && !s.running) const PopupMenuItem(value: 'resume', child: Text('Resume in tmux…')),
+              if (controllable && _canSwitchSettings(s)) const PopupMenuItem(value: 'model', child: Text('Model and effort…')),
               if (controllable) const PopupMenuItem(value: 'interrupt', child: Text('Interrupt (Esc)')),
               const PopupMenuItem(value: 'reload', child: Text('Reload')),
             ],
@@ -1430,6 +1490,108 @@ class _ModeButton extends StatelessWidget {
         onPressed: onTap,
         style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 36), foregroundColor: enabled ? cs.onSurface : cs.outline),
         child: Text(m == null ? 'Mode' : '${m.glyph} ${m.short}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+}
+
+/// What an effort is called where a person picks one.
+String effortLabel(String e) => switch (e) {
+      'xhigh' => 'Extra high',
+      _ => e.isEmpty ? e : e[0].toUpperCase() + e.substring(1),
+    };
+
+/// The model and effort of a running session: the models the daemon lists
+/// with the current one checked, a name typed by hand, and the efforts.
+/// Pops `('model', id)` or `('effort', level)`.
+class _ModelSheet extends StatefulWidget {
+  const _ModelSheet({required this.provider, required this.current});
+  final ProviderInfo provider;
+
+  /// The session's model as its transcript names it.
+  final String current;
+  @override
+  State<_ModelSheet> createState() => _ModelSheetState();
+}
+
+class _ModelSheetState extends State<_ModelSheet> {
+  final _name = TextEditingController();
+  bool _custom = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.provider;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final models = p.caps.modelSwitch ? p.models : const <ModelInfo>[];
+    final efforts = p.caps.effortSwitch ? p.caps.efforts : const <String>[];
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('Model and effort', style: theme.textTheme.titleLarge)),
+              if (widget.current.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Running on ${widget.current}', style: theme.textTheme.bodySmall)),
+              if (p.caps.modelSwitch) ...[
+                for (final m in models)
+                  ListTile(
+                    key: ValueKey('model-${m.id}'),
+                    dense: true,
+                    leading: Icon(m.id == widget.current ? Icons.radio_button_checked : Icons.radio_button_off, color: m.id == widget.current ? cs.primary : null),
+                    title: Text(m.display),
+                    subtitle: m.label.isEmpty || m.label == m.id ? null : Text(m.id, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                    onTap: () => Navigator.of(context).pop(('model', m.id)),
+                  ),
+                if (!_custom)
+                  ListTile(key: const ValueKey('model-custom'), dense: true, leading: const Icon(Icons.edit_outlined), title: const Text('Another model…'), onTap: () => setState(() => _custom = true))
+                else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                    child: Row(children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('model-switch-name'),
+                          controller: _name,
+                          autofocus: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: const InputDecoration(labelText: 'Model name', isDense: true),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      TextButton(onPressed: _name.text.trim().isEmpty ? null : () => Navigator.of(context).pop(('model', _name.text.trim())), child: const Text('Set')),
+                    ]),
+                  ),
+              ],
+              if (efforts.isNotEmpty) ...[
+                Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('Effort', style: theme.textTheme.titleSmall)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(spacing: 8, runSpacing: 2, children: [
+                    for (final e in efforts) ActionChip(key: ValueKey('effort-$e'), label: Text(effortLabel(e)), onPressed: () => Navigator.of(context).pop(('effort', e))),
+                  ]),
+                ),
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Text(
+                  'The change is typed into the session as a command, so it needs the agent at its prompt.'
+                  '${p.caps.switchPersists ? ' ${p.product} also keeps it as the default for new sessions on this machine.' : ''}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

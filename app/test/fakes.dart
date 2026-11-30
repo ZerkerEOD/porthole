@@ -67,6 +67,8 @@ class FakeClient extends DaemonClient {
   final List<(String, Map<String, dynamic>)> requests = [];
   final Map<String, List<Map<String, dynamic>>> transcripts = {};
   String? refuseQuestion;
+  /// When set, session.model and session.effort fail with this message.
+  String? refuseSetting;
   String? failPane;
   /// When set, session.subscribe fails with this message.
   String? failSubscribe;
@@ -192,6 +194,12 @@ class FakeClient extends DaemonClient {
           'ok': true,
           'data': {'media_type': f.$1, 'data': base64Encode(f.$2), 'bytes': f.$2.length},
         };
+      case 'session.model':
+        if (refuseSetting != null) throw StateError(refuseSetting!);
+        return {'ok': true, 'data': {'key': p['key'], 'reached': 'Model ${p['model']}'}};
+      case 'session.effort':
+        if (refuseSetting != null) throw StateError(refuseSetting!);
+        return {'ok': true, 'data': {'key': p['key'], 'reached': p['effort']}};
       case 'question.answer':
         if (refuseQuestion != null) throw StateError(refuseQuestion!);
         return {'ok': true};

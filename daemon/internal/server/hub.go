@@ -755,6 +755,28 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			return
 		}
 		c.reply(m.ID, true, "", ModeMsg{Key: r.Key, Mode: got})
+	case "session.model", "session.effort":
+		var r SettingReq
+		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" {
+			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		var (
+			got string
+			err error
+		)
+		if m.Type == "session.model" {
+			c.log.Info("model request", "session", r.Key, "model", r.Model)
+			got, err = reg.SetModel(ctx, r.Key, r.Model)
+		} else {
+			c.log.Info("effort request", "session", r.Key, "effort", r.Effort)
+			got, err = reg.SetEffort(ctx, r.Key, r.Effort)
+		}
+		if err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		c.reply(m.ID, true, "", SettingMsg{Key: r.Key, Reached: got})
 	case "question.answer":
 		var r QuestionAnswerReq
 		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" || r.ID == "" {

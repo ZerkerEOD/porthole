@@ -21,7 +21,7 @@ what the CLI reports:
 | Permission prompts on the phone | yes | in the terminal view | yes, for sessions in tmux | yes |
 | Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux | in the terminal view |
 | Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
-| Model and effort | chosen at start | chosen at start | chosen at start | chosen at start |
+| Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start |
 | Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
 | Attachments, and opening files an agent names by path | yes | yes | yes | yes |
 | Account and usage | with claude-swap | rate limits | account only | credits used by the CLI this month |
@@ -220,6 +220,28 @@ starts and every six hours; the app gets them when it connects.
 
 A name the agent does not know is the agent's to refuse: the session opens
 and shows its error in the terminal view.
+
+### Changing them in a running session
+
+For a Claude Code session in tmux, the session menu (⋮) has **Model and
+effort…**; tapping the status line under the title opens the same sheet. It
+lists the models with the current one marked, takes another name by hand,
+and has a button for each effort. The daemon types `/model <name>` or
+`/effort <level>` into the session, as you would at the keyboard, and the
+app shows Claude Code's own answer ("Model set to Fable 5.2").
+
+Two things follow from it being the agent's own command:
+
+- It needs the agent at its prompt. While a turn is running, a prompt or
+  question is open, or messages are queued, the app says so and sends
+  nothing.
+- Claude Code saves a model or effort set this way as its default for new
+  sessions on that machine as well. The sheet says so before you choose.
+  Picking a model or effort under **New session** does not: that applies
+  to the one session.
+
+Codex, Antigravity CLI and Copilot CLI sessions cannot be switched from
+the app yet; use the terminal view and the agent's own `/model` command.
 
 ## Where a chat opens
 

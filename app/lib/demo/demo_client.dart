@@ -279,6 +279,12 @@ class DemoDaemonClient extends DaemonClient {
         if (mode == 'bypassPermissions') throw StateError('mode bypassPermissions is not in this session\'s cycle (stopped at ${sessions[key]?.permissionMode ?? 'default'})');
         _upsert(key, {'permission_mode': mode});
         return {'ok': true, 'data': {'key': key, 'mode': mode}};
+      case 'session.model':
+        final model = p['model'] as String? ?? '';
+        _upsert(p['key'] as String, {'model': model});
+        return {'ok': true, 'data': {'key': p['key'], 'reached': model}};
+      case 'session.effort':
+        return {'ok': true, 'data': {'key': p['key'], 'reached': p['effort']}};
       case 'question.answer':
         final answers = (p['answers'] as List?) ?? const [];
         final first = answers.isEmpty ? const <String, dynamic>{} : Map<String, dynamic>.from(answers.first as Map);

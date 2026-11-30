@@ -64,6 +64,19 @@ type (
 		Key  string `json:"key"`
 		Mode string `json:"mode"`
 	}
+	// SettingReq is session.model and session.effort: the value to change
+	// a running session to.
+	SettingReq struct {
+		Key    string `json:"key"`
+		Model  string `json:"model,omitempty"`
+		Effort string `json:"effort,omitempty"`
+	}
+	// SettingMsg answers it: Reached is the CLI's own name for what it
+	// reports having set.
+	SettingMsg struct {
+		Key     string `json:"key"`
+		Reached string `json:"reached"`
+	}
 	QuestionAnswerReq struct {
 		Key     string        `json:"key"`
 		ID      string        `json:"id"`

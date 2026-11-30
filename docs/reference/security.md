@@ -115,6 +115,10 @@ the WebSocket a phone can:
   `daemon/internal/core/registry.go`: after symlink resolution it is inside a
   configured workspace or an added repository, or it is exactly a directory an
   agent session has already run in;
+- change the model or reasoning effort of a running session. The daemon
+  types a fixed command with one value, a plain name of at most 64
+  characters or an effort from the agent's list, and only at the agent's
+  prompt;
 - send a file to the machine and read certain files from it, described under
   [What a phone can read](#what-a-phone-can-read);
 - register or clear its push grant.

@@ -215,3 +215,53 @@ func TestSubscribeCarriesEpochAndCursor(t *testing.T) {
 		t.Fatalf("stale cursor %+v", stale)
 	}
 }
+
+// request sends one request over the connection and returns its answer.
+func (e *inputEnv) request(c *conn, typ string, payload any) ResultMsg {
+	e.t.Helper()
+	b, _ := json.Marshal(payload)
+	c.handle(context.Background(), Message{Type: typ, ID: "9", Payload: b})
+	for {
+		select {
+		case raw := <-c.send:
+			var m Message
+			if err := json.Unmarshal(raw, &m); err != nil {
+				e.t.Fatal(err)
+			}
+			if m.Type != "result" {
+				continue
+			}
+			var res ResultMsg
+			_ = json.Unmarshal(m.Payload, &res)
+			return res
+		case <-time.After(5 * time.Second):
+			e.t.Fatal("no reply")
+		}
+	}
+}
+
+// session.model and session.effort reach the registry, which refuses for
+// an agent that cannot switch; nothing is typed.
+func TestSettingRequests(t *testing.T) {
+	e := newInputEnv(t)
+	c := e.conn("phone")
+	before, _ := os.ReadFile(e.log)
+	for typ, payload := range map[string]SettingReq{
+		"session.model":  {Key: e.key, Model: "fast-1"},
+		"session.effort": {Key: e.key, Effort: "high"},
+	} {
+		res := e.request(c, typ, payload)
+		if res.OK || !strings.Contains(res.Error, "cannot be changed while it runs") {
+			t.Errorf("%s: %+v", typ, res)
+		}
+	}
+	if res := e.request(c, "session.model", SettingReq{Key: "fake:nope", Model: "m"}); res.OK || res.Error != "unknown session" {
+		t.Errorf("unknown session: %+v", res)
+	}
+	if res := e.request(c, "session.model", map[string]any{"model": "m"}); res.OK || res.Error != "bad payload" {
+		t.Errorf("no key: %+v", res)
+	}
+	if after, _ := os.ReadFile(e.log); string(after) != string(before) {
+		t.Errorf("tmux was called: %q", strings.TrimPrefix(string(after), string(before)))
+	}
+}

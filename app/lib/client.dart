@@ -1042,6 +1042,21 @@ class DaemonClient extends ChangeNotifier {
     return (r['data'] as Map?)?['mode'] as String? ?? mode;
   }
 
+  /// Changes the model of a running session; returns the agent's own name
+  /// for the model it reports having set. A refusal is a [StateError] with
+  /// the reason: the session is mid-turn, a dialog is open, or the agent
+  /// said no.
+  Future<String> setModel(String key, String model) async {
+    final r = await request('session.model', {'key': key, 'model': model});
+    return (r['data'] as Map?)?['reached'] as String? ?? model;
+  }
+
+  /// Changes the reasoning effort of a running session; see [setModel].
+  Future<String> setEffort(String key, String effort) async {
+    final r = await request('session.effort', {'key': key, 'effort': effort});
+    return (r['data'] as Map?)?['reached'] as String? ?? effort;
+  }
+
   /// Answers a pending question set. The daemon acknowledges the request
   /// and reports in `data` whether the answer landed; a refusal surfaces as
   /// a [StateError] carrying its reason.

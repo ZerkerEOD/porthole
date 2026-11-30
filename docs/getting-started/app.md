@@ -66,6 +66,9 @@ at the keyboard.
 - The **mode chip** in the header (Manual, Edits, Plan, Auto) shows the
   session's permission mode. Tap it to change it; see
   [Permission mode](../guide/sessions.md#permission-mode).
+- **Model and effort…** in the session menu changes the model or the
+  reasoning effort of a running Claude Code session; see
+  [Model and effort](../guide/sessions.md#model-and-effort).
 - A shell command in one of Claude's replies has **Copy**, **Run with !**
   and **Run in a window** under it. Either run path shows you the command
   and asks before running; see

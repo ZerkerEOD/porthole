@@ -97,7 +97,7 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
           'label': 'Claude',
           'enabled': true,
           'installed': true,
-          'caps': {'hooks': true, 'approvals': true, 'questions': true, 'modes': ['default', 'plan', 'acceptEdits', 'auto'], 'mode_switch': true, 'queue': true, 'bang': true, 'subagents': true, 'images': true, 'efforts': ['low', 'medium', 'high', 'xhigh', 'max']},
+          'caps': {'hooks': true, 'approvals': true, 'questions': true, 'modes': ['default', 'plan', 'acceptEdits', 'auto'], 'mode_switch': true, 'queue': true, 'bang': true, 'subagents': true, 'images': true, 'efforts': ['low', 'medium', 'high', 'xhigh', 'max'], 'model_switch': true, 'effort_switch': true, 'switch_persists': true},
           'models': [
             {'id': 'fable', 'label': 'Fable (latest)'},
             {'id': 'opus', 'label': 'Opus (latest)'},

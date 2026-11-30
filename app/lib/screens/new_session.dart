@@ -8,6 +8,7 @@ import '../models.dart';
 import '../providers.dart';
 import '../store.dart';
 import '../widgets/composer.dart';
+import 'session.dart' show effortLabel;
 
 class NewSessionScreen extends StatefulWidget {
   const NewSessionScreen({super.key, required this.client, this.resume, this.allowMachinePick = false});
@@ -281,11 +282,6 @@ class NewSessionScreenState extends State<NewSessionScreen> {
     _recall();
   }
 
-  static String _effortLabel(String e) => switch (e) {
-        'xhigh' => 'Extra high',
-        _ => e.isEmpty ? e : e[0].toUpperCase() + e.substring(1),
-      };
-
   /// The agent picker: the two-way switch while a machine offers one or two
   /// agents, chips that wrap once it offers more.
   Widget _providerPicker(List<ProviderInfo> can) {
@@ -393,7 +389,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                     decoration: const InputDecoration(labelText: 'Effort'),
                     items: [
                       const DropdownMenuItem(value: '', child: Text('Agent default')),
-                      for (final e in efforts) DropdownMenuItem(value: e, child: Text(_effortLabel(e))),
+                      for (final e in efforts) DropdownMenuItem(value: e, child: Text(effortLabel(e))),
                     ],
                     onChanged: (v) => setState(() => _effort = v ?? ''),
                   ),

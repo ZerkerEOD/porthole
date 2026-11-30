@@ -157,6 +157,35 @@ func identity(t *testing.T, p provider.Provider) {
 			t.Errorf("effort %q cannot be passed on a command line", e)
 		}
 	}
+	sw, switches := p.(provider.SettingSwitcher)
+	if (c.ModelSwitch || c.EffortSwitch) != switches {
+		t.Errorf("Caps.ModelSwitch = %v, Caps.EffortSwitch = %v but SettingSwitcher = %v", c.ModelSwitch, c.EffortSwitch, switches)
+	}
+	if c.SwitchPersists && !switches {
+		t.Error("Caps.SwitchPersists without a switch")
+	}
+	if switches {
+		// What is typed at the prompt is one line and nothing a value
+		// could turn into a second command.
+		for _, setting := range []string{provider.SettingModel, provider.SettingEffort} {
+			for _, bad := range []string{"", "a b", "a\nb", "a\rb", "a;b", "$(id)", "`id`", "--flag", "-f", "!id", "/clear", strings.Repeat("a", 65)} {
+				if line, err := sw.SwitchInput(setting, bad); err == nil {
+					t.Errorf("SwitchInput(%s, %q) = %q: accepted", setting, bad, line)
+				}
+			}
+		}
+		for _, e := range c.Efforts {
+			if !c.EffortSwitch {
+				break
+			}
+			if line, err := sw.SwitchInput(provider.SettingEffort, e); err != nil || strings.ContainsAny(line, "\n\r") || !strings.Contains(line, e) {
+				t.Errorf("SwitchInput(effort, %q) = %q, %v", e, line, err)
+			}
+		}
+		if _, done, err := sw.SwitchResult(provider.SettingModel, "m", nil); done || err != nil {
+			t.Errorf("SwitchResult with nothing written: done=%v err=%v", done, err)
+		}
+	}
 }
 
 func parser(t *testing.T, p provider.Provider, fx Fixture) {
