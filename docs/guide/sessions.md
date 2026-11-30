@@ -22,7 +22,8 @@ what the CLI reports:
 | Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux | in the terminal view |
 | Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
 | Model and effort | chosen at start | chosen at start | chosen at start | chosen at start |
-| Queued messages, **Run with !**, subagents, images | yes | no | no | no |
+| Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
+| Attachments, and opening files an agent names by path | yes | yes | yes | yes |
 | Account and usage | with claude-swap | rate limits | account only | credits used by the CLI this month |
 
 The sections below that describe prompts, modes, queued messages, commands,
@@ -317,25 +318,60 @@ finishes the card, sends the output to the session if you asked for it, and
 closes the window after ten minutes. A card marked "recovered" went through
 that. **Full output** on a finished card shows the whole log.
 
-## Images
+## Images and files
 
-Images travel both ways between the phone and the machine, and never
-anywhere else.
+Files travel both ways between the phone and the machine, and never anywhere
+else.
 
-- The attach button in the message box takes a photo or picks one from the
-  library, uploads it to the daemon, and adds an "Attached image:" line with
-  the file's path to your message. Claude reads the file from there with its
-  Read tool, so you can ask about a screenshot, a whiteboard or an error on
-  another screen. PNG, JPEG, WebP and GIF up to 10 MB are accepted. Uploads
-  live under the daemon's state directory in `uploads/<session id>/`,
-  readable only by your user, and are removed after seven days.
+### Sending files to an agent
+
+The attach button in the message box offers **Camera**, **Photos and
+videos** and **Files**. Pick up to ten; each uploads to the daemon with its
+progress shown, and your message gets one line per file with its path on the
+machine: `Attached image: …` for a picture, `Attached file: …` for anything
+else. The agent reads the file from there, so you can hand it a screenshot,
+a PDF brief, a recording or a video to cut.
+
+Any kind of file is accepted, up to 250 MB each
+(`[files] max_upload_mb` in the [configuration](config.md)). Video straight
+from a phone camera at 1080p runs 60 to 130 MB a minute, so the limit is
+two to four minutes of it; a clip exported for social media is far smaller,
+usually 10 to 60 MB a minute. Photos from the camera or the library are
+scaled to 2048 pixels on the long side first. Uploads live under the daemon's state directory in
+`uploads/`, readable only by your user, and are removed after seven days.
+
+**New session** has the same button under the first prompt. The files go up
+before the session starts and are named at the end of its first prompt.
+
+### Opening what an agent made
+
 - Images in the transcript are shown inline: what you pasted in the terminal
   and what Claude looked at with its Read tool. Tap one to view it full size.
   Images over 1.5 MB are listed by size instead of shown.
-- An image Claude writes and refers to by path, or embeds in markdown, is
-  fetched from the machine and shown inline. The daemon serves only image
-  files under the session's directory, its uploads folder, or its scratch
-  space, and only to a paired phone.
+- An image an agent refers to by path, or embeds in markdown, is fetched
+  from the machine and shown inline.
+- A video, audio file, PDF or text file an agent names by path gets a tile
+  under the message with its name and size. **Download** fetches it to the
+  phone, showing progress; an interrupted download carries on where it
+  stopped. **Open** then hands it to the phone: Quick Look on iOS, the app
+  you choose on Android. Porthole has no video player of its own. Markdown,
+  text, CSV, JSON and log files up to 2 MB open inside the app.
+- A link in a reply is tappable: a web address opens in the browser, and a
+  link to a file opens that file the same way.
+
+The copy on the phone sits in the app's temporary storage, which the system
+clears when it needs room.
+
+The path has to be one the daemon serves. By default that is: the session's
+own folder, its scratch space, the uploads, and any picture, video, audio,
+PDF or text file under your home directory or `/tmp` that is not inside a
+hidden folder. `[files] roots` in the [configuration](config.md) changes the
+last part; [what a phone can read](../reference/security.md#what-a-phone-can-read)
+has the exact rule. A path the daemon will not serve stays plain text in the
+chat.
+
+A daemon older than this feature takes one image of up to 10 MB at a time
+and serves images only; the app then offers just that.
 
 ## Subagents
 

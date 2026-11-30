@@ -5,11 +5,14 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'files.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'push.dart';
@@ -1150,6 +1153,7 @@ class DaemonClient extends ChangeNotifier {
       return hit;
     }
     final f = () async {
+      if (filesHttp) return getImageHttp(key, path);
       final r = await request('file.get', {'key': key, 'path': path});
       final d = r['data'] as Map? ?? const {};
       return (bytes: base64Decode(d['data'] as String? ?? ''), mediaType: d['media_type'] as String? ?? '');
@@ -1164,6 +1168,230 @@ class DaemonClient extends ChangeNotifier {
       return (bytes: Uint8List(0), mediaType: '');
     });
     return f;
+  }
+
+  // ---- files over HTTP ----
+
+  /// True when the daemon has the HTTP file routes: files of any served
+  /// type and size by path, uploads of any type, attachments on a new
+  /// session. Without them only images up to 10 MB travel, over the socket.
+  bool get filesHttp => features['files_http'] == true;
+
+  /// Largest image fetched into memory for the chat.
+  static const maxInlineImageBytes = 40 * 1024 * 1024;
+
+  Uri _httpUri(String path, Map<String, String> query) {
+    final hosts = orderedHosts;
+    final host = info.lastHost ?? (hosts.isEmpty ? '' : hosts.first);
+    if (host.isEmpty) throw const FileError('Not connected to the machine');
+    return Uri(scheme: 'https', host: host, port: info.port, path: path, queryParameters: query);
+  }
+
+  static FileError _httpRefusal(HttpClientResponse resp, String body) {
+    final said = body.trim();
+    return switch (resp.statusCode) {
+      404 => FileError(said == 'unknown session' ? 'The session is gone' : 'Not available on the machine'),
+      401 => const FileError('The machine no longer accepts this phone'),
+      413 || 429 || 400 => FileError(said.isEmpty ? 'The machine refused the file (HTTP ${resp.statusCode})' : '${said[0].toUpperCase()}${said.substring(1)}'),
+      _ => FileError('The machine answered HTTP ${resp.statusCode}'),
+    };
+  }
+
+  static FileError _fileError(Object e) => switch (e) {
+        FileError() => e,
+        TimeoutException() => const FileError('The machine did not answer in time'),
+        _ => FileError('Could not reach the machine: ${describeHostError(e).text}'),
+      };
+
+  /// The HTTP request behind [getFile].
+  @protected
+  Future<({Uint8List bytes, String mediaType})> getImageHttp(String key, String path) async {
+    final client = pinnedClient(info.fingerprint);
+    try {
+      final req = await client.getUrl(_httpUri('/v1/files', {'key': key, 'path': path}));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info.token}');
+      final resp = await req.close().timeout(const Duration(seconds: 20));
+      if (resp.statusCode != 200) {
+        throw _httpRefusal(resp, await utf8.decodeStream(resp).catchError((Object _) => ''));
+      }
+      if (resp.contentLength > maxInlineImageBytes) throw const FileError('Too large to show in the chat');
+      final b = BytesBuilder(copy: false);
+      await for (final chunk in resp) {
+        b.add(chunk);
+        if (b.length > maxInlineImageBytes) throw const FileError('Too large to show in the chat');
+      }
+      return (bytes: b.takeBytes(), mediaType: resp.headers.contentType?.mimeType ?? '');
+    } catch (e) {
+      throw _fileError(e);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// What [statFile] found, most recently used last, keyed like [_images].
+  final Map<String, Future<RemoteFile>> _stats = {};
+  static const _statCacheSize = 200;
+
+  /// Asks the machine for a file's size and type without fetching it.
+  /// Fails with a [FileError] when the machine will not serve the path;
+  /// the answer, either way, is kept for the life of the connection.
+  Future<RemoteFile> statFile(String key, String path) {
+    final k = '$key|$path';
+    final hit = _stats.remove(k);
+    if (hit != null) {
+      _stats[k] = hit;
+      return hit;
+    }
+    final f = statFileNow(key, path);
+    _stats[k] = f;
+    while (_stats.length > _statCacheSize) {
+      _stats.remove(_stats.keys.first);
+    }
+    f.then<void>((_) {}, onError: (Object _) {});
+    return f;
+  }
+
+  /// Forgets what [statFile] remembers about a path, so it is asked again.
+  void forgetFile(String key, String path) => _stats.remove('$key|$path');
+
+  /// The request behind [statFile].
+  @protected
+  Future<RemoteFile> statFileNow(String key, String path) async {
+    if (!filesHttp) throw const FileError('This machine runs a Porthole from before file viewing');
+    final client = pinnedClient(info.fingerprint);
+    try {
+      final req = await client.openUrl('HEAD', _httpUri('/v1/files', {'key': key, 'path': path}));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info.token}');
+      final resp = await req.close().timeout(const Duration(seconds: 15));
+      await resp.drain<void>();
+      if (resp.statusCode != 200) throw _httpRefusal(resp, '');
+      return RemoteFile(size: resp.contentLength < 0 ? 0 : resp.contentLength, mediaType: resp.headers.contentType?.mimeType ?? '', modified: resp.headers.value(HttpHeaders.lastModifiedHeader) ?? '');
+    } catch (e) {
+      throw _fileError(e);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Where the copy of a remote file is kept on this phone: a folder named
+  /// after the machine, the path and the version of the file, in the app's
+  /// temporary directory, which the system may empty.
+  Future<File> localCopy(String path, RemoteFile f) async {
+    final tmp = await getTemporaryDirectory();
+    final tag = sha256.convert(utf8.encode('${info.id}|$path|${f.modified}|${f.size}')).toString().substring(0, 20);
+    final name = fileName(path).replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return File('${tmp.path}/porthole-files/$tag/${name.isEmpty ? 'file' : name}');
+  }
+
+  /// The downloaded copy of a file, when there is a complete one.
+  Future<File?> downloaded(String path, RemoteFile f) async {
+    try {
+      final dest = await localCopy(path, f);
+      if (await dest.exists() && await dest.length() == f.size) return dest;
+    } catch (_) {}
+    return null;
+  }
+
+  /// Downloads a file from the session's machine into the phone's temporary
+  /// directory and returns the copy. A download that stopped part way is
+  /// taken up where it stopped. [cancelled] is asked between chunks.
+  Future<File> fetchFile(String key, String path, {void Function(int received, int total)? onProgress, bool Function()? cancelled}) async {
+    final st = await statFile(key, path);
+    final dest = await localCopy(path, st);
+    if (await dest.exists() && await dest.length() == st.size) return dest;
+    await dest.parent.create(recursive: true);
+    final part = File('${dest.path}.part');
+    var have = await part.exists() ? await part.length() : 0;
+    if (have > st.size) have = 0;
+    final client = pinnedClient(info.fingerprint);
+    IOSink? sink;
+    try {
+      final req = await client.getUrl(_httpUri('/v1/files', {'key': key, 'path': path}));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info.token}');
+      if (have > 0) {
+        req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
+        // Only the same version of the file may be continued.
+        if (st.modified.isNotEmpty) req.headers.set(HttpHeaders.ifRangeHeader, st.modified);
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 20));
+      if (resp.statusCode != 200 && resp.statusCode != 206) {
+        throw _httpRefusal(resp, await utf8.decodeStream(resp).catchError((Object _) => ''));
+      }
+      if (resp.statusCode == 200) have = 0;
+      sink = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
+      var got = have;
+      onProgress?.call(got, st.size);
+      await for (final chunk in resp.timeout(const Duration(seconds: 30))) {
+        if (cancelled?.call() ?? false) throw const FileError('Stopped', cancelled: true);
+        sink.add(chunk);
+        got += chunk.length;
+        onProgress?.call(got, st.size);
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      if (got != st.size) {
+        // The file changed on the machine while it was being read.
+        await part.delete().catchError((Object _) => part);
+        forgetFile(key, path);
+        throw const FileError('The file changed while downloading; try again');
+      }
+      return await part.rename(dest.path);
+    } catch (e) {
+      throw _fileError(e);
+    } finally {
+      await sink?.close().catchError((Object _) {});
+      client.close(force: true);
+    }
+  }
+
+  /// Sends a file from this phone to the machine and returns the path it
+  /// was stored at. With [key] it goes to that session's uploads; without,
+  /// to a holding place, for [spawn] to attach. A daemon from before the
+  /// HTTP routes takes only images up to 10 MB, and only for a session.
+  Future<String> sendFile(LocalFile file, {String? key, String? clientId, void Function(int sent, int total)? onProgress}) async {
+    if (!filesHttp) {
+      if (key == null) throw const FileError('This machine runs a Porthole from before attachments on a new session');
+      if (file.size > 10 * 1024 * 1024) throw const FileError('This machine runs a Porthole that takes images up to 10 MB only');
+      final b = BytesBuilder(copy: false);
+      await for (final chunk in file.open()) {
+        b.add(chunk);
+      }
+      final bytes = b.takeBytes();
+      final type = sniffImageType(bytes);
+      if (type == null) throw const FileError('This machine runs a Porthole that takes PNG, JPEG, WebP and GIF images only');
+      return putFile(key, file.name, type, bytes);
+    }
+    return uploadFile(file, key: key, clientId: clientId, onProgress: onProgress);
+  }
+
+  /// The HTTP upload behind [sendFile].
+  @protected
+  Future<String> uploadFile(LocalFile file, {String? key, String? clientId, void Function(int sent, int total)? onProgress}) async {
+    final client = pinnedClient(info.fingerprint);
+    try {
+      final req = await client.openUrl('PUT', _httpUri('/v1/uploads', {'name': file.name, 'key': ?key, 'client_id': ?clientId}));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info.token}');
+      req.headers.contentType = ContentType.binary;
+      req.contentLength = file.size;
+      var sent = 0;
+      onProgress?.call(0, file.size);
+      await req.addStream(file.open().map((chunk) {
+        sent += chunk.length;
+        onProgress?.call(sent, file.size);
+        return chunk;
+      }));
+      final resp = await req.close().timeout(const Duration(minutes: 2));
+      final body = await utf8.decodeStream(resp);
+      if (resp.statusCode != 200) throw _httpRefusal(resp, body);
+      final path = (jsonDecode(body) as Map)['path'] as String?;
+      if (path == null || path.isEmpty) throw const FileError('The machine did not say where it saved the file');
+      return path;
+    } catch (e) {
+      throw _fileError(e);
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<void> unsubscribePane(String key) {
@@ -1185,7 +1413,7 @@ class DaemonClient extends ChangeNotifier {
     return (r['data'] as List? ?? []).map((e) => Repo.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<Session> spawn({required String provider, required String dir, String? resume, String? prompt, String? permissionMode, String? model, String? effort}) async {
+  Future<Session> spawn({required String provider, required String dir, String? resume, String? prompt, String? permissionMode, String? model, String? effort, List<String> attachments = const []}) async {
     final r = await request('session.spawn', {
       'provider': provider,
       'dir': dir,
@@ -1194,6 +1422,7 @@ class DaemonClient extends ChangeNotifier {
       'permission_mode': ?permissionMode,
       if (model != null && model.isNotEmpty) 'model': model,
       if (effort != null && effort.isNotEmpty) 'effort': effort,
+      if (attachments.isNotEmpty) 'attachments': attachments,
     });
     final s = Session.fromJson(r['data'] as Map<String, dynamic>);
     _markOpened(s.key);

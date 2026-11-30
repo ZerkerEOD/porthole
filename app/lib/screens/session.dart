@@ -763,13 +763,20 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     }
   }
 
-  /// Sends an attached image to the machine; a refusal carries the
-  /// daemon's message. Large images get a longer wait than keystrokes.
-  Future<String> _upload(PendingImage img) async {
+  /// The id each attached file is uploaded under, so that sending again
+  /// after a lost answer does not store it twice.
+  final Expando<String> _uploadIds = Expando();
+
+  /// Sends an attached file to the machine; a refusal carries the daemon's
+  /// message. The wait grows with the file: a minute, plus one for every
+  /// 5 MB, which a slow uplink manages.
+  Future<String> _upload(LocalFile file, void Function(int sent, int total) onProgress) async {
+    final id = _uploadIds[file] ??= _newClientId();
+    final wait = Duration(seconds: 60 + file.size ~/ (5 * 1024 * 1024) * 60);
     try {
-      return await widget.client.putFile(_key, img.name, img.mediaType, img.bytes).timeout(const Duration(seconds: 60));
+      return await widget.client.sendFile(file, key: _key, clientId: id, onProgress: onProgress).timeout(wait);
     } catch (e) {
-      throw _SendError('Image not sent: ${_describe(e)}');
+      throw _SendError('${file.isImage ? 'Image' : file.name} not sent: ${_describe(e)}');
     }
   }
 
@@ -1117,6 +1124,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               onChanged: (t) => client.setComposerDraft(_key, t),
               onSend: _sendFromChat,
               onUpload: _upload,
+              anyFile: client.filesHttp,
             ),
           if (_terminal && _runPane == null)
             Composer(

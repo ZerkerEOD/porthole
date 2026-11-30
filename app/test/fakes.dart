@@ -3,10 +3,13 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porthole/client.dart';
+import 'package:porthole/files.dart';
 import 'package:porthole/models.dart';
 import 'package:porthole/prefs.dart';
 import 'package:porthole/screens/session.dart';
@@ -74,6 +77,60 @@ class FakeClient extends DaemonClient {
   String? failPut;
   /// Images served by file.get, by path: (media type, bytes).
   final Map<String, (String, List<int>)> files = {};
+  /// Files the machine serves over HTTP, by path as asked for.
+  final Map<String, List<int>> remoteFiles = {};
+
+  /// What was sent with [sendFile] over HTTP.
+  final List<({String name, String? key, String? clientId, List<int> bytes})> uploads = [];
+
+  /// When set, an HTTP upload fails with this message.
+  String? failUpload;
+
+  /// Paths asked of [statFile] and [fetchFile], in order.
+  final List<String> statted = [], fetched = [];
+  Directory? _tmp;
+
+  @override
+  Future<RemoteFile> statFileNow(String key, String path) async {
+    statted.add(path);
+    final f = remoteFiles[path];
+    if (f == null) throw const FileError('Not available on the machine');
+    return RemoteFile(size: f.length, mediaType: 'application/octet-stream', modified: 'm');
+  }
+
+  @override
+  Future<File?> downloaded(String path, RemoteFile f) async => null;
+
+  @override
+  Future<File> fetchFile(String key, String path, {void Function(int received, int total)? onProgress, bool Function()? cancelled}) async {
+    fetched.add(path);
+    final f = remoteFiles[path];
+    if (f == null) throw const FileError('Not available on the machine');
+    onProgress?.call(f.length, f.length);
+    // Written without waiting: a widget test's clock does not run real I/O.
+    final dir = _tmp ??= Directory.systemTemp.createTempSync('porthole-test');
+    return File('${dir.path}/${fetched.length}-${fileName(path)}')..writeAsBytesSync(f);
+  }
+
+  @override
+  Future<({Uint8List bytes, String mediaType})> getImageHttp(String key, String path) async {
+    final f = files[path];
+    if (f == null) throw const FileError('Not available on the machine');
+    return (bytes: Uint8List.fromList(f.$2), mediaType: f.$1);
+  }
+
+  @override
+  Future<String> uploadFile(LocalFile file, {String? key, String? clientId, void Function(int sent, int total)? onProgress}) async {
+    if (failUpload != null) throw FileError(failUpload!);
+    final bytes = <int>[];
+    await for (final chunk in file.open()) {
+      bytes.addAll(chunk);
+    }
+    onProgress?.call(bytes.length, file.size);
+    uploads.add((name: file.name, key: key, clientId: clientId, bytes: bytes));
+    return '/state/uploads/${key == null ? 'new-1' : 'sess'}/${file.name}';
+  }
+
   /// The saved output run.log returns.
   String runLogText = 'line 1\nline 2';
   bool runLogTruncated = false;
@@ -149,9 +206,9 @@ class FakeClient extends DaemonClient {
 
 /// Opens the session screen. With [prefs] the screen sees them through a
 /// provider, as in the app; [positions] reports the chat items on screen.
-Future<FakeClient> pumpSession(WidgetTester tester, String key, {List<Map<String, dynamic>>? sessions, FakeClient? client, ChatPrefs? prefs, ItemPositionsListener? positions}) async {
+Future<FakeClient> pumpSession(WidgetTester tester, String key, {List<Map<String, dynamic>>? sessions, FakeClient? client, ChatPrefs? prefs, ItemPositionsListener? positions, Map<String, dynamic>? features}) async {
   final c = client ?? FakeClient();
-  c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': sessions ?? [session(key)]});
+  c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': sessions ?? [session(key)], 'features': ?features});
   Widget app = MaterialApp(home: SessionScreen(client: c, sessionKey: key, positionsListener: positions));
   if (prefs != null) app = ChangeNotifierProvider.value(value: prefs, child: app);
   await tester.pumpWidget(app);

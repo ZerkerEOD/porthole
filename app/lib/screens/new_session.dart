@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../client.dart';
 import '../models.dart';
 import '../providers.dart';
 import '../store.dart';
+import '../widgets/composer.dart';
 
 class NewSessionScreen extends StatefulWidget {
   const NewSessionScreen({super.key, required this.client, this.resume, this.allowMachinePick = false});
@@ -14,10 +16,10 @@ class NewSessionScreen extends StatefulWidget {
   /// Show a machine selector (unified home with several machines).
   final bool allowMachinePick;
   @override
-  State<NewSessionScreen> createState() => _NewSessionScreenState();
+  State<NewSessionScreen> createState() => NewSessionScreenState();
 }
 
-class _NewSessionScreenState extends State<NewSessionScreen> {
+class NewSessionScreenState extends State<NewSessionScreen> {
   Widget _machinePicker(BuildContext context) {
     final store = context.watch<AppStore>();
     return Padding(
@@ -60,6 +62,35 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
 
   /// The reasoning effort; '' for the agent's own default.
   String _effort = '';
+
+  /// Files to hand to the new session with its first prompt.
+  final List<LocalFile> _files = [];
+
+  /// What the Start button says while the files go up.
+  String? _uploading;
+
+  /// Attaches [file] as if it had been picked; for tests, which cannot
+  /// drive the platform pickers.
+  @visibleForTesting
+  void attachForTest(LocalFile file) => setState(() => _files.add(file));
+
+  /// Whether files can be attached here: the machine takes them before a
+  /// session exists, and this is a new session, not a resumed one.
+  bool get _canAttach => widget.resume == null && _client.filesHttp;
+
+  Future<void> _attach() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await pickAttachments(context, anyFile: true);
+      if (!mounted || picked.isEmpty) return;
+      picked.removeWhere((f) => f.size <= 0);
+      final room = maxAttachments - _files.length;
+      setState(() => _files.addAll(picked.take(room)));
+      if (picked.length > room) messenger.showSnackBar(SnackBar(content: Text('A session starts with at most $maxAttachments files; ${picked.length - room} left out.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
 
   /// Bumped when the remembered choice arrives, so the two dropdowns are
   /// rebuilt with it.
@@ -165,6 +196,18 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
     });
     final model = _startModel, effort = _startEffort;
     try {
+      // The files go up first, to a holding place on the machine; the
+      // session is then started with their paths.
+      final attachments = <String>[];
+      final files = _canAttach ? List.of(_files) : const <LocalFile>[];
+      for (final (i, f) in files.indexed) {
+        final which = files.length == 1 ? f.name : '${i + 1} of ${files.length}';
+        setState(() => _uploading = 'Sending $which…');
+        attachments.add(await _client.sendFile(f, clientId: _uploadIds[f] ??= const Uuid().v4(), onProgress: (sent, total) {
+          if (mounted && total > 0) setState(() => _uploading = 'Sending $which · ${(sent * 100 / total).round()}%');
+        }));
+      }
+      if (mounted) setState(() => _uploading = null);
       final s = await _client.spawn(
         provider: _provider,
         dir: _repo!.path,
@@ -173,6 +216,7 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
         permissionMode: _startMode,
         model: model,
         effort: effort,
+        attachments: attachments,
       );
       if (widget.resume == null) await _remember(_provider, model, effort);
       if (mounted) {
@@ -182,9 +226,18 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
     } catch (e) {
       setState(() => _error = '$e');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _uploading = null;
+        });
+      }
     }
   }
+
+  /// The id each file is uploaded under, so that pressing Start again
+  /// after a failure does not store it twice.
+  final Expando<String> _uploadIds = Expando();
 
   /// The modes the chosen agent can start in; the first is its default.
   List<String> get _modes => widget.resume != null ? const [] : _client.provider(_provider).caps.modes;
@@ -347,11 +400,32 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                 ],
                 const SizedBox(height: 16),
                 TextField(controller: _prompt, minLines: 2, maxLines: 6, decoration: const InputDecoration(labelText: 'First prompt (optional)', border: OutlineInputBorder())),
+                if (_canAttach) ...[
+                  const SizedBox(height: 8),
+                  if (_files.isNotEmpty)
+                    Wrap(spacing: 6, runSpacing: 2, children: [
+                      for (final f in _files)
+                        InputChip(
+                          key: ValueKey('new-file-${f.name}'),
+                          label: Text('${f.name} · ${compactBytes(f.size)}', overflow: TextOverflow.ellipsis),
+                          onDeleted: _busy ? null : () => setState(() => _files.remove(f)),
+                        ),
+                    ]),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('new-attach'),
+                      onPressed: _busy || _files.length >= maxAttachments ? null : _attach,
+                      icon: const Icon(Icons.attach_file, size: 18),
+                      label: Text(_files.isEmpty ? 'Attach files' : 'Attach more'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: _busy || _repo == null || (widget.resume == null && !can.any((p) => p.id == _provider)) ? null : _start,
                   icon: const Icon(Icons.play_arrow),
-                  label: Text(widget.resume != null ? 'Resume in tmux' : 'Start in tmux'),
+                  label: Text(_uploading ?? (widget.resume != null ? 'Resume in tmux' : 'Start in tmux')),
                 ),
                 const SizedBox(height: 8),
                 Text('Runs on ${_client.info.displayName} inside a tmux session you can also attach to from a terminal.', style: Theme.of(context).textTheme.bodySmall),

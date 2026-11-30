@@ -75,9 +75,11 @@ at the keyboard.
 - A message you send while Claude is busy shows at once as a faded bubble
   marked "Queued", and so do messages queued at the keyboard; see
   [Messages sent while Claude is busy](../guide/sessions.md#messages-sent-while-claude-is-busy).
-- The **attach** button in the message box sends a photo or a picture from
-  the library for Claude to look at. Images in the conversation show inline;
-  tap one to see it full size. See [Images](../guide/sessions.md#images).
+- The **attach** button in the message box sends photos, videos or any
+  other files to the agent, several at once. Images in the conversation show
+  inline; a video, PDF or text file an agent names by path gets a tile to
+  download and open. See
+  [Images and files](../guide/sessions.md#images-and-files).
 - A session that has started subagents shows a strip under its title with
   their count, how many are still working and their tokens. Tap it for the
   list; see [Subagents](../guide/sessions.md#subagents).
@@ -93,7 +95,8 @@ Code**, **Codex**, **Antigravity**, **Copilot**), a repository (see
 [choosing where sessions start](../guide/sessions.md#choosing-where-sessions-start)),
 a permission mode where the agent has them (**Manual**, **Plan mode**,
 **Accept edits**, **Auto mode**), a [model and effort](../guide/sessions.md#model-and-effort)
-if you do not want the agent's defaults, and an optional first prompt. The session runs inside a tmux session
+if you do not want the agent's defaults, and an optional first prompt with
+any files to go with it. The session runs inside a tmux session
 you can also attach to from a terminal.
 
 ### Machines

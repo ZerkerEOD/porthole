@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,7 +53,7 @@ void main() {
   testWidgets('an attached image is uploaded, then the message names its path', (tester) async {
     final c = await pumpSession(tester, key, sessions: [session(key, status: 'idle')]);
     final state = tester.state<ComposerState>(find.byType(Composer));
-    state.attachForTest(PendingImage(bytes: Uint8List.fromList(png), name: 'shot.png', mediaType: 'image/png'));
+    state.attachForTest(LocalFile(name: 'shot.png', size: png.length, open: () => Stream.value(png), thumb: png));
     await tester.pump();
     expect(find.byKey(const ValueKey('pending-image')), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'what is wrong here');
@@ -114,7 +113,7 @@ void main() {
     expect(find.textContaining('Attached image:'), findsNothing);
 
     final state = tester.state<ComposerState>(find.byType(Composer));
-    state.attachForTest(PendingImage(bytes: Uint8List.fromList(png), name: 'shot.png', mediaType: 'image/png'));
+    state.attachForTest(LocalFile(name: 'shot.png', size: png.length, open: () => Stream.value(png), thumb: png));
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'and this one');
     await tester.tap(find.byIcon(Icons.send));

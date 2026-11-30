@@ -52,6 +52,8 @@ dependencies:
   image_picker: ^1.2.4
   path_provider: ^2.1.6
   scrollable_positioned_list: ^0.3.8
+  file_picker: ^13.4.1
+  open_filex: ^5.0.0
 
 dev_dependencies:
   flutter_test:

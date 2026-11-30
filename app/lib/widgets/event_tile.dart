@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 
 import '../client.dart';
+import '../files.dart';
 import '../models.dart';
+import 'files.dart';
 import 'images.dart';
 
 /// How a shell block from the chat is run: typed into the session as
@@ -52,6 +54,10 @@ class EventTile extends StatelessWidget {
         );
       case 'assistant.text':
         final bare = bareImagePaths(event.text);
+        // Other files the reply names by path get a tile each, where the
+        // machine can serve them.
+        final c = client, k = sessionKey;
+        final files = c != null && k != null && c.filesHttp ? bareFilePaths(event.text) : const <String>[];
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -61,12 +67,14 @@ class EventTile extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium,
               codeBuilder: (context, name, code, closed) => CodeBlockView(lang: name, code: code, onRun: closed ? onRun : null, canBang: canBang, bangBlockedReason: bangBlockedReason),
               imageBuilder: (context, url, width, height) => _markdownImage(url),
+              onLinkTap: (url, _) => openLink(context, url, client: c, sessionKey: k),
             ),
             if (bare.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(spacing: 6, runSpacing: 6, children: [for (final p in bare) _markdownImage(p)]),
               ),
+            if (files.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: FileTiles(client: c!, sessionKey: k!, paths: files)),
             if (event.truncated) _truncNote(context),
           ]),
         );
@@ -111,11 +119,12 @@ class EventTile extends StatelessWidget {
   Widget _userContent(ColorScheme cs) {
     final c = client;
     final k = sessionKey;
-    final parts = c != null && k != null ? splitAttachedImages(event.text) : (text: event.text, images: const <String>[]);
-    if (event.images.isEmpty && parts.images.isEmpty) return SelectableText(event.text, style: TextStyle(color: cs.onPrimaryContainer));
+    final parts = c != null && k != null ? splitAttachments(event.text) : (text: event.text, images: const <String>[], files: const <String>[]);
+    if (event.images.isEmpty && parts.images.isEmpty && parts.files.isEmpty) return SelectableText(event.text, style: TextStyle(color: cs.onPrimaryContainer));
     return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
       if (event.images.isNotEmpty) EventImages(images: event.images),
       if (parts.images.isNotEmpty) AttachedImages(client: c!, sessionKey: k!, paths: parts.images),
+      if (parts.files.isNotEmpty) FileTiles(client: c!, sessionKey: k!, paths: parts.files, showUnavailable: true),
       if (parts.text.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: SelectableText(parts.text, style: TextStyle(color: cs.onPrimaryContainer))),
     ]);
   }
@@ -174,7 +183,7 @@ class PendingBubble extends StatelessWidget {
     final labelText = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: caption);
     final c = client;
     final k = sessionKey;
-    final parts = c != null && k != null ? splitAttachedImages(text) : (text: text, images: const <String>[]);
+    final parts = c != null && k != null ? splitAttachments(text) : (text: text, images: const <String>[], files: const <String>[]);
     return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
       Align(
         alignment: Alignment.centerRight,
@@ -185,10 +194,17 @@ class PendingBubble extends StatelessWidget {
             margin: userBubbleMargin.copyWith(bottom: 2),
             padding: userBubblePadding,
             decoration: userBubbleDecoration(cs),
-            child: parts.images.isEmpty
+            child: parts.images.isEmpty && parts.files.isEmpty
                 ? Text(text, style: TextStyle(color: cs.onPrimaryContainer))
                 : Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-                    AttachedImages(client: c!, sessionKey: k!, paths: parts.images),
+                    if (parts.images.isNotEmpty) AttachedImages(client: c!, sessionKey: k!, paths: parts.images),
+                    // Names only: the file is on its way, not there to open yet.
+                    for (final f in parts.files)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(fileIcon(fileKind(f)), size: 16, color: cs.onPrimaryContainer),
+                        const SizedBox(width: 6),
+                        Flexible(child: Text(fileName(f), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer, fontSize: 13))),
+                      ]),
                     if (parts.text.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(parts.text, style: TextStyle(color: cs.onPrimaryContainer))),
                   ]),
           ),
