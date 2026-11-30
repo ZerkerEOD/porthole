@@ -278,6 +278,53 @@ func TestUploadRoute(t *testing.T) {
 	}
 }
 
+// Before sending, a client asks; the answer is what the upload would get.
+func TestUploadCheck(t *testing.T) {
+	e := newHTTPEnv(t, func(c *config.Config) { c.Files.MaxUploadMB = 1 })
+	check := func(query string) (int, string) {
+		rec := e.do("GET", "/v1/uploads/check?"+query, nil, nil)
+		return rec.Code, strings.TrimSpace(rec.Body.String())
+	}
+	k := url.QueryEscape(e.key)
+	for name, c := range map[string]struct {
+		query string
+		code  int
+		body  string
+	}{
+		"may go ahead":       {"size=1000&key=" + k, 200, "{}"},
+		"without a session":  {"size=1000", 200, "{}"},
+		"at the limit":       {"size=1048576", 200, "{}"},
+		"too large":          {"size=1048577&key=" + k, http.StatusRequestEntityTooLarge, "file larger than 1 MB"},
+		"empty":              {"size=0", http.StatusBadRequest, "empty file"},
+		"an unknown session": {"size=10&key=fake:nope", http.StatusNotFound, "unknown session"},
+		"no size":            {"key=" + k, http.StatusBadRequest, "bad request"},
+		"a negative size":    {"size=-5", http.StatusBadRequest, "bad request"},
+		"a long client id":   {"size=10&client_id=" + strings.Repeat("x", maxClientIDLen+1), http.StatusBadRequest, "bad request"},
+	} {
+		if code, body := check(c.query); code != c.code || body != c.body {
+			t.Errorf("%s: %d %q, want %d %q", name, code, body, c.code, c.body)
+		}
+	}
+	// One already stored under this id is answered with where it is, and
+	// the upload itself, sent again, is read to the end and answered the same.
+	_, first := e.put("name=a.txt&client_id=abc&key="+k, []byte("hello"))
+	code, body := check("size=5&client_id=abc&key=" + k)
+	var res UploadResult
+	if err := json.Unmarshal([]byte(body), &res); code != 200 || err != nil || res != first {
+		t.Fatalf("already stored: %d %q", code, body)
+	}
+	rec := e.do("PUT", "/v1/uploads?name=a.txt&client_id=abc&key="+k, bytes.NewReader([]byte("hello")), nil)
+	if rec.Code != 200 {
+		t.Fatalf("resent: %d", rec.Code)
+	}
+	if rec := e.do("GET", "/v1/uploads/check?size=10", nil, map[string]string{"Authorization": ""}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no token: %d", rec.Code)
+	}
+	if ms, _ := filepath.Glob(filepath.Join(e.uploads, "*", "*")); len(ms) != 1 {
+		t.Fatalf("%d files stored", len(ms))
+	}
+}
+
 func TestUploadLimit(t *testing.T) {
 	e := newHTTPEnv(t, func(c *config.Config) { c.Files.MaxUploadMB = 1 })
 	big := make([]byte, 1<<20+1)

@@ -149,6 +149,8 @@ Every refusal, including an unknown session and a missing file, is `404` with th
 
 `PUT /v1/uploads?name=<file name>[&key=<session key>][&client_id=<id>]` stores the request body, of any type, up to `[files] max_upload_mb` (default 250), and answers `{path, bytes}`. With `key` the file goes to `uploads/<session id>/`; without, to a directory of its own under `uploads/`, for `session.spawn {attachments}`. The stored name keeps only `[A-Za-z0-9._-]` and a short extension; the file is mode 0600 and removed after seven days. A repeated `client_id` (≤ 64 characters, per device, remembered for ten minutes) answers with the first result. `413` when too large, `429` when four uploads are already running.
 
+`GET /v1/uploads/check?size=<bytes>[&key=][&client_id=]` says what an upload of that size would get, before any of it is sent: `{}` when it may go ahead, `{path, bytes}` when that `client_id` was already stored, otherwise the status and reason (`413` too large, `404` unknown session, `400` empty). A client asks first because a refusal of the upload itself arrives while the client is still writing the body, and is lost when the daemon closes the connection.
+
 `session.spawn {attachments}` takes up to ten paths that `PUT /v1/uploads` returned. Each must be a file in the uploads directory; the daemon adds one line per file to the end of the prompt, `Attached image: <path>` for a png, jpeg, webp or gif and `Attached file: <path>` for anything else, which is also how a message names a file sent to a running session.
 
 ## Local control socket

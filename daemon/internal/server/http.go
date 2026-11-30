@@ -150,6 +150,7 @@ func (s *Server) routes() http.Handler {
 	})))
 	mux.Handle("GET /v1/files", s.auth(http.HandlerFunc(s.handleFileGet)))
 	mux.Handle("PUT /v1/uploads", s.auth(http.HandlerFunc(s.handleUpload)))
+	mux.Handle("GET /v1/uploads/check", s.auth(http.HandlerFunc(s.handleUploadCheck)))
 	return s.guard(mux)
 }
 

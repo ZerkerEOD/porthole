@@ -1385,6 +1385,18 @@ class DaemonClient extends ChangeNotifier {
   Future<String> uploadFile(LocalFile file, {String? key, String? clientId, void Function(int sent, int total)? onProgress}) async {
     final client = pinnedClient(info.fingerprint);
     try {
+      // Asked first: a refusal of the upload itself arrives while the body
+      // is still being written and is lost with the connection, so the
+      // reason (too large, session gone) would never be seen. The same
+      // answer says when this id was already stored, after a lost reply.
+      final ask = await client.getUrl(_httpUri('/v1/uploads/check', {'size': '${file.size}', 'key': ?key, 'client_id': ?clientId}));
+      ask.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info.token}');
+      final told = await ask.close().timeout(const Duration(seconds: 15));
+      final answer = await utf8.decodeStream(told);
+      if (told.statusCode != 200) throw _httpRefusal(told, answer);
+      final stored = (jsonDecode(answer) as Map)['path'];
+      if (stored is String && stored.isNotEmpty) return stored;
+
       final req = await client.openUrl('PUT', _httpUri('/v1/uploads', {'name': file.name, 'key': ?key, 'client_id': ?clientId}));
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${info.token}');
       req.headers.contentType = ContentType.binary;

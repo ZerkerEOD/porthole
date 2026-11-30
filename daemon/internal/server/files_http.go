@@ -208,6 +208,57 @@ func (s *Server) handleFileGet(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// uploadCheck is what can be said about an upload before any of it is
+// read: that it was already stored under this client id (done), or why it
+// will not be taken (code and msg), or neither.
+func (s *Server) uploadCheck(d Device, key, cid string, size int64, now time.Time) (done *UploadResult, code int, msg string) {
+	if len(cid) > maxClientIDLen {
+		return nil, http.StatusBadRequest, "bad request"
+	}
+	if cid != "" {
+		if res, ok := s.hub.uploaded.get(d.ID, cid, now); ok {
+			return &res, 0, ""
+		}
+	}
+	if limit := s.cfg.Files.MaxUploadBytes(); size > limit {
+		return nil, http.StatusRequestEntityTooLarge, "file larger than " + strconv.FormatInt(limit>>20, 10) + " MB"
+	}
+	if size == 0 {
+		return nil, http.StatusBadRequest, errUploadEmpty.Error()
+	}
+	if key != "" {
+		if _, ok := s.reg.Get(key); !ok {
+			return nil, http.StatusNotFound, "unknown session"
+		}
+	}
+	return nil, 0, ""
+}
+
+// handleUploadCheck serves GET /v1/uploads/check?size=<bytes>[&key=]
+// [&client_id=]. A client asks before it sends, because a refusal of the
+// upload itself arrives while the client is still writing the body and is
+// lost with the connection. The answer is {} when the upload may go ahead,
+// the stored result when this client id was already taken in, and
+// otherwise the status and reason the upload would get.
+func (s *Server) handleUploadCheck(w http.ResponseWriter, r *http.Request) {
+	d := r.Context().Value(deviceKey).(Device)
+	q := r.URL.Query()
+	size, err := strconv.ParseInt(q.Get("size"), 10, 64)
+	if err != nil || size < 0 {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	done, code, msg := s.uploadCheck(d, q.Get("key"), q.Get("client_id"), size, time.Now())
+	switch {
+	case done != nil:
+		writeJSON(w, done)
+	case code != 0:
+		http.Error(w, msg, code)
+	default:
+		writeJSON(w, struct{}{})
+	}
+}
+
 // handleUpload serves PUT /v1/uploads?name=<name>[&key=<session>]
 // [&client_id=<id>]: the body is the file. With a session it is stored in
 // that session's upload directory; without one, in a staging directory of
@@ -220,31 +271,34 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("upload refused", "session", key, "device", d.ID, "err", msg)
 		http.Error(w, msg, code)
 	}
-	if len(cid) > maxClientIDLen || len(name) > 512 {
+	if len(name) > 512 {
 		refuse(http.StatusBadRequest, "bad request")
 		return
 	}
 	limit := s.cfg.Files.MaxUploadBytes()
-	tooLarge := "file larger than " + strconv.FormatInt(limit>>20, 10) + " MB"
-	if r.ContentLength > limit {
-		refuse(http.StatusRequestEntityTooLarge, tooLarge)
+	now := time.Now()
+	// A length that is not declared is checked as it arrives.
+	declared := r.ContentLength
+	if declared < 0 {
+		declared = 1
+	}
+	done, code, msg := s.uploadCheck(d, key, cid, declared, now)
+	if done != nil {
+		// Read what the client is sending before answering, or the answer
+		// is lost when the connection closes under it.
+		_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, limit))
+		writeJSON(w, done)
 		return
 	}
-	now := time.Now()
-	if cid != "" {
-		if res, ok := s.hub.uploaded.get(d.ID, cid, now); ok {
-			writeJSON(w, res)
-			return
-		}
+	if code != 0 {
+		refuse(code, msg)
+		return
 	}
 	dir := ""
 	if key != "" {
-		sess, ok := s.reg.Get(key)
-		if !ok {
-			refuse(http.StatusNotFound, "unknown session")
-			return
+		if sess, ok := s.reg.Get(key); ok {
+			dir = sess.ID
 		}
-		dir = sess.ID
 	}
 	// Without a session, or for one whose id cannot name a directory, the
 	// file gets a directory of its own.
@@ -267,7 +321,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	path, n, err := storeUpload(s.hub.uploadsDir(), dir, name, http.MaxBytesReader(w, r.Body, limit), now)
 	switch {
 	case errors.Is(err, errUploadTooLarge):
-		refuse(http.StatusRequestEntityTooLarge, tooLarge)
+		refuse(http.StatusRequestEntityTooLarge, "file larger than "+strconv.FormatInt(limit>>20, 10)+" MB")
 		return
 	case errors.Is(err, errUploadEmpty):
 		refuse(http.StatusBadRequest, err.Error())
