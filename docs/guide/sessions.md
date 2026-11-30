@@ -385,7 +385,8 @@ The copy on the phone sits in the app's temporary storage, which the system
 clears when it needs room.
 
 The path has to be one the daemon serves. By default that is: the session's
-own folder, its scratch space, the uploads, and any picture, video, audio,
+own folder (text files in its hidden folders excepted), its scratch space,
+the uploads, and any picture, video, audio,
 PDF or text file under your home directory or `/tmp` that is not inside a
 hidden folder. `[files] roots` in the [configuration](config.md) changes the
 last part; [what a phone can read](../reference/security.md#what-a-phone-can-read)

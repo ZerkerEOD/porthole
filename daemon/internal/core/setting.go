@@ -130,11 +130,14 @@ func (r *Registry) setSetting(ctx context.Context, key, setting, value string) (
 // modelChanged shows the model a session was switched to until its next
 // reply names the model itself.
 func (r *Registry) modelChanged(key, model string) {
-	r.mu.Lock()
-	if f := r.followers[key]; f != nil {
+	r.mu.RLock()
+	f := r.followers[key]
+	r.mu.RUnlock()
+	if f != nil {
+		f.mu.Lock()
 		f.model = model
+		f.mu.Unlock()
 	}
-	r.mu.Unlock()
 	if s, ok := r.Get(key); ok && s.Model != model {
 		s.Model = model
 		r.upsert(s)

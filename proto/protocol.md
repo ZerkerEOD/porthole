@@ -142,7 +142,7 @@ and is not a dotfile, and lies in one of:
 
 - the daemon's uploads directory;
 - the session's scratchpad;
-- the session's working directory, unless that is the home directory or above it;
+- the session's working directory, unless that is the home directory or above it. A text file there is not served from below a hidden folder (a project's `.claude/settings.local.json`); a picture, video, audio file or PDF is;
 - a directory in `[files] roots` (default `~` and `/tmp`), with no element of the path below the root starting with a dot. Below a root that is not inside the home directory, only files owned by the daemon's user.
 
 Every refusal, including an unknown session and a missing file, is `404` with the same body.

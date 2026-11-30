@@ -167,7 +167,9 @@ symbolic links are resolved:
     - the daemon's uploads directory;
     - the scratch directory of the session the request names;
     - that session's working directory, unless the session runs in your home
-      directory or above it;
+      directory or above it. Text files there are not served from a hidden
+      folder, so a project's `.claude/settings.local.json` or `.vscode`
+      settings stay out; a screenshot in `.playwright-mcp` is served;
     - a folder listed in `[files] roots`, by default your home directory and
       `/tmp`, and then only when no folder on the way down from the root
       starts with a dot. That keeps `~/.ssh`, `~/.config`, `~/.gnupg`,

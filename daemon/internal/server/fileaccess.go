@@ -46,6 +46,12 @@ var fileTypes = map[string]string{
 	".htm":  "text/html; charset=utf-8",
 }
 
+// textExts are the served types that are read as text. A text file is the
+// kind that holds a token or a setting, so one below a hidden folder is not
+// served even inside a session's own folder (a project's .claude or .vscode
+// settings, for instance), where a picture or a video is.
+var textExts = map[string]bool{".md": true, ".txt": true, ".log": true, ".csv": true, ".tsv": true, ".json": true, ".html": true, ".htm": true}
+
 // maxFilePathLen bounds a path a client may ask for.
 const maxFilePathLen = 4096
 
@@ -95,12 +101,13 @@ func hasHidden(rel string) bool {
 //   - the session's scratchpad;
 //   - the session's working directory, unless that directory is the home
 //     directory or above it, where it would admit everything a root does
-//     and the dot directories as well;
+//     and the dot directories as well. Below a hidden folder of it, media
+//     only: text is false for a picture, video, audio file or PDF;
 //   - a configured root, when no element of the path below the root starts
 //     with a dot (so nothing under ~/.ssh, ~/.config or an agent's own
 //     home). Below a root that is not inside the home directory, such as
 //     the shared /tmp, only files owned by the daemon's user.
-func (a fileAccess) allowed(s core.Session, real, home string) (needOwner, ok bool) {
+func (a fileAccess) allowed(s core.Session, real, home string, text bool) (needOwner, ok bool) {
 	if d := resolvedDir(a.uploads); d != "" && within(real, d) {
 		return false, true
 	}
@@ -109,7 +116,9 @@ func (a fileAccess) allowed(s core.Session, real, home string) (needOwner, ok bo
 	}
 	homeReal := resolvedDir(home)
 	if d := resolvedDir(s.Cwd); d != "" && within(real, d) && !(homeReal != "" && (homeReal == d || within(homeReal, d))) {
-		return false, true
+		if rel, err := filepath.Rel(d, real); err == nil && !(text && hasHidden(rel)) {
+			return false, true
+		}
 	}
 	for _, r := range a.roots {
 		d := resolvedDir(config.Expand(r))
@@ -149,11 +158,12 @@ func (a fileAccess) open(s core.Session, path string) (*openedFile, error) {
 		return nil, errFileUnavailable
 	}
 	name := filepath.Base(real)
-	mt, ok := fileTypes[strings.ToLower(filepath.Ext(name))]
+	ext := strings.ToLower(filepath.Ext(name))
+	mt, ok := fileTypes[ext]
 	if !ok || strings.HasPrefix(name, ".") {
 		return nil, errFileUnavailable
 	}
-	needOwner, ok := a.allowed(s, real, home)
+	needOwner, ok := a.allowed(s, real, home, textExts[ext])
 	if !ok {
 		return nil, errFileUnavailable
 	}

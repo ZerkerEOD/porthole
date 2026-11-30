@@ -70,6 +70,8 @@ func TestFileAccess(t *testing.T) {
 	clip := write(t, filepath.Join(e.home, "Videos", "launch", "clip.mp4"))
 	inProj := write(t, filepath.Join(e.proj, "out", "report.pdf"))
 	hiddenInProj := write(t, filepath.Join(e.proj, ".playwright-mcp", "shot.png"))
+	projSettings := write(t, filepath.Join(e.proj, ".claude", "settings.local.json"))
+	projHiddenNotes := write(t, filepath.Join(e.proj, "docs", ".drafts", "notes.md"))
 	dotConfig := write(t, filepath.Join(e.home, ".config", "app", "settings.json"))
 	agentHome := write(t, filepath.Join(e.home, ".claude", "creds.json"))
 	dotFile := write(t, filepath.Join(e.home, "Videos", ".draft.mp4"))
@@ -92,7 +94,10 @@ func TestFileAccess(t *testing.T) {
 		{"a file in the session folder", inProj, true},
 		{"the same, relative to the session folder", "out/report.pdf", true},
 		{"relative, climbing out into the home directory", "../Videos/launch/clip.mp4", true},
-		{"a hidden folder inside the session folder", hiddenInProj, true},
+		{"a picture in a hidden folder inside the session folder", hiddenInProj, true},
+		{"settings in a hidden folder inside the session folder", projSettings, false},
+		{"the same, relative", ".claude/settings.local.json", false},
+		{"text in a hidden folder further down the session folder", projHiddenNotes, false},
 		{"a root outside the home directory", shared, true},
 		{"an upload of another session", upload, true},
 		{"~/.config", dotConfig, false},
@@ -213,10 +218,10 @@ func TestFileAccessNotAFile(t *testing.T) {
 func TestFileAccessOwner(t *testing.T) {
 	e := newAccessEnv(t)
 	mine := write(t, filepath.Join(e.shared, "mine.png"))
-	if need, ok := e.a.allowed(e.s, mine, e.home); !ok || !need {
+	if need, ok := e.a.allowed(e.s, mine, e.home, false); !ok || !need {
 		t.Fatalf("shared root: needOwner=%v ok=%v", need, ok)
 	}
-	if need, ok := e.a.allowed(e.s, write(t, filepath.Join(e.home, "pic.png")), e.home); !ok || need {
+	if need, ok := e.a.allowed(e.s, write(t, filepath.Join(e.home, "pic.png")), e.home, false); !ok || need {
 		t.Fatalf("home root: needOwner=%v ok=%v", need, ok)
 	}
 	if os.Getuid() == 0 {
