@@ -400,14 +400,14 @@ func TestPinCodexNotify(t *testing.T) {
 func TestPinHelloFeatures(t *testing.T) {
 	e := newHookEnv(t, nil)
 	got := e.l.srv.features(t.Context())
-	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "copilot": true, "push": false, "tmux": false, "run_detached": false}
+	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "copilot": true, "push": false, "tmux": false, "run_detached": false, "files_http": true}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
 	off := false
 	e = newHookEnv(t, func(c *config.Config) { c.Codex.Enabled = &off; c.Push.RelayURL = "https://relay.example" })
 	got = e.l.srv.features(t.Context())
-	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "copilot": true, "push": true, "tmux": false, "run_detached": false}
+	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "copilot": true, "push": true, "tmux": false, "run_detached": false, "files_http": true}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}

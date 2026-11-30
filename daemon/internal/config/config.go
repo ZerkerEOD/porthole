@@ -40,6 +40,7 @@ type Config struct {
 	Hooks       HooksConfig    `toml:"hooks"`
 	Push        PushConfig     `toml:"push"`
 	Cswap       CswapConfig    `toml:"cswap"`
+	Files       FilesConfig    `toml:"files"`
 
 	// Path is the config.toml the values came from (set by Load).
 	Path string `toml:"-"`
@@ -102,6 +103,30 @@ type CswapConfig struct {
 	PollIntervalS int    `toml:"poll_interval_s"`
 }
 
+// FilesConfig controls which files a paired phone can open by path, and
+// how large a file it can send.
+type FilesConfig struct {
+	// Roots are directories whose files can be opened by path from any
+	// session, besides the session's own folder, its scratchpad and the
+	// uploads. An empty list turns that off.
+	Roots []string `toml:"roots"`
+	// MaxUploadMB is the largest file a phone can send, in megabytes.
+	MaxUploadMB int `toml:"max_upload_mb"`
+}
+
+// DefaultMaxUploadMB is the upload limit when the configuration names none.
+const DefaultMaxUploadMB = 250
+
+// MaxUploadBytes is the upload limit in bytes; a value below 1 MB or above
+// 16 GB falls back to the default.
+func (f FilesConfig) MaxUploadBytes() int64 {
+	mb := f.MaxUploadMB
+	if mb < 1 || mb > 16*1024 {
+		mb = DefaultMaxUploadMB
+	}
+	return int64(mb) << 20
+}
+
 // On reports whether cswap integration is enabled (default true, auto-detected).
 func (c CswapConfig) On() bool { return c.Enabled == nil || *c.Enabled }
 
@@ -120,6 +145,7 @@ func Default() *Config {
 		Tmux:        TmuxConfig{Binary: "tmux", SessionPrefix: "ph"},
 		Hooks:       HooksConfig{PermissionTimeoutS: 60, PermissionTimeoutDetachedS: 300},
 		Cswap:       CswapConfig{Binary: "cswap", PollIntervalS: 150},
+		Files:       FilesConfig{Roots: []string{"~", "/tmp"}, MaxUploadMB: DefaultMaxUploadMB},
 		Claude:      ProviderConfig{Binary: "claude"},
 		Codex:       ProviderConfig{Binary: "codex"},
 		Antigravity: ProviderConfig{Binary: "agy"},

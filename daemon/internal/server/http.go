@@ -46,6 +46,7 @@ type Server struct {
 func New(cfg *config.Config, reg *core.Registry, store *Store, log *slog.Logger, allowPublic bool) *Server {
 	h := newHub(reg, log)
 	h.store, h.name = store, cfg.Name
+	h.fileRoots = cfg.Files.Roots
 	reg.Permissions().SetPolicy(store.OpenedAny, reg.Tmux().Attached, time.Duration(cfg.Hooks.PermissionTimeoutDetachedS)*time.Second)
 	if cfg.Push.RelayURL != "" {
 		pc, err := push.NewClient(cfg.Push.RelayURL)
@@ -65,7 +66,9 @@ func (s *Server) features(ctx context.Context) map[string]bool {
 	tmuxOK := s.reg.Tmux().Available(ctx)
 	// run_detached: session.run also works for a running session whose agent
 	// is outside tmux (the command gets a tmux session of its own).
-	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK}
+	// files_http: GET /v1/files and PUT /v1/uploads exist, and session.spawn
+	// takes attachments.
+	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true}
 	for _, p := range s.reg.Providers() {
 		f[p.Name()] = s.reg.Enabled(p.Name())
 	}
@@ -128,9 +131,14 @@ func (s *Server) routes() http.Handler {
 	})))
 	mux.Handle("GET /v1/accounts", s.auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.reg.Accounts()) })))
 	mux.Handle("POST /v1/sessions/spawn", s.auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req core.SpawnRequest
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+		var sr SpawnReq
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&sr); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		req, err := withAttachments(s.hub.uploadsDir(), sr)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		sess, err := s.reg.Spawn(r.Context(), req)
@@ -140,6 +148,8 @@ func (s *Server) routes() http.Handler {
 		}
 		writeJSON(w, sess)
 	})))
+	mux.Handle("GET /v1/files", s.auth(http.HandlerFunc(s.handleFileGet)))
+	mux.Handle("PUT /v1/uploads", s.auth(http.HandlerFunc(s.handleUpload)))
 	return s.guard(mux)
 }
 

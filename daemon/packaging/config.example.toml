@@ -31,6 +31,10 @@ session_prefix = "ph"       # spawned sessions are named ph-<provider>-<id>
 [hooks]
 permission_timeout_s = 60   # how long a permission prompt waits for the phone
 
+[files]
+roots = ["~", "/tmp"]       # folders whose files the phone can open by path (hidden folders are never served)
+max_upload_mb = 250         # largest file the phone can send
+
 [cswap]
 enabled = true              # auto-off when cswap is not on PATH
 poll_interval_s = 150       # cache reads; cswap owns the real network cadence

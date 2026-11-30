@@ -56,11 +56,11 @@ that source out for a minute.
 | `run.dismiss` | `{key, id}` | | kills the window and drops the run |
 | `run.list` | `{key?}` | `{runs:[Run]}` |
 | `run.log` | `{key, id}` | `{id, text, truncated}` the run's log, up to 64 KB |
-| `file.put` | `{key, name, media_type, data}` | `{path}` stores a base64 image (png, jpeg, webp, gif; ≤ 10 MB) under the daemon's `uploads/<session id>/` and returns its path, for an "Attached image: <path>" line in the next message |
-| `file.get` | `{key, path}` | `{media_type, data, bytes}` an image file (≤ 10 MB) under the session's cwd, its uploads directory or its scratchpad; anything else is refused |
+| `file.put` | `{key, name, media_type, data}` | `{path}` stores a base64 image (png, jpeg, webp, gif; ≤ 10 MB) under the daemon's `uploads/<session id>/` and returns its path, for an "Attached image: <path>" line in the next message. Kept for apps from before `PUT /v1/uploads` |
+| `file.get` | `{key, path}` | `{media_type, data, bytes}` an image file (png, jpeg, webp, gif; ≤ 10 MB) the session may show, by the rule under [Files](#files-https-same-auth); anything else is refused. Kept for apps from before `GET /v1/files` |
 | `session.input` | `{key, text, enter, client_id?}` | | types literal text into the tmux pane (`enter` presses Enter). `client_id` (at most 64 characters, chosen by the client, new for every send) makes a retry safe: a request with an id this device already used in the last 10 minutes is answered `ok` without typing again |
 | `session.keys` | `{key, keys:[...]}` | | named keys: Enter Escape Tab BTab Up Down Left Right Home End PageUp PageDown C-c C-d C-u C-l C-z … or single printable characters |
-| `session.spawn` | `{provider, dir, resume?, prompt?, permission_mode?, model?, effort?}` | placeholder `Session` (`pending:true`); the real session replaces it with the same `pane_id` |
+| `session.spawn` | `{provider, dir, resume?, prompt?, permission_mode?, model?, effort?, attachments?:[path]}` | placeholder `Session` (`pending:true`); the real session replaces it with the same `pane_id` |
 | `pane.subscribe` | `{key, run_id?, pane_id?}` | `{key, run_id?, pane_id?, screen}` then `pane.snapshot` pushes; with `run_id` or a run's `pane_id`, the run window instead of the session's pane |
 | `pane.unsubscribe` | `{key, run_id?, pane_id?}` | |
 | `pane.resize` | `{key, cols, rows}` | | only for sessions Porthole spawned |
@@ -123,6 +123,31 @@ Push notices (kinds `permission`, `input`, `done`) go only to devices that are n
 ## REST (same auth)
 
 `GET /v1/health`, `GET /v1/sessions`, `GET /v1/sessions/{key}/history?before=&limit=`, `GET /v1/repos`, `GET /v1/skills?provider=&repo=`, `GET /v1/accounts`, `POST /v1/sessions/spawn`.
+
+## Files (HTTPS, same auth)
+
+Present when `hello.features.files_http` is true. Both routes stream, so a file does not have to fit in a WebSocket message.
+
+`GET /v1/files?key=<session key>&path=<path>` (and `HEAD`) serves one file with `Content-Type`, `Content-Length`, `Last-Modified` and `Accept-Ranges: bytes`; `Range` and `If-Range` work, so a download can be continued. `path` is absolute, home-relative (`~/…`) or relative to the session's working directory. A file is served when its real path (symbolic links resolved) is a regular file with one of these extensions:
+
+- images: `png jpg jpeg webp gif heic`
+- video: `mp4 mov m4v webm`
+- audio: `mp3 m4a wav ogg aac flac`
+- `pdf`
+- text: `md txt log csv tsv json html htm`
+
+and is not a dotfile, and lies in one of:
+
+- the daemon's uploads directory;
+- the session's scratchpad;
+- the session's working directory, unless that is the home directory or above it;
+- a directory in `[files] roots` (default `~` and `/tmp`), with no element of the path below the root starting with a dot. Below a root that is not inside the home directory, only files owned by the daemon's user.
+
+Every refusal, including an unknown session and a missing file, is `404` with the same body.
+
+`PUT /v1/uploads?name=<file name>[&key=<session key>][&client_id=<id>]` stores the request body, of any type, up to `[files] max_upload_mb` (default 250), and answers `{path, bytes}`. With `key` the file goes to `uploads/<session id>/`; without, to a directory of its own under `uploads/`, for `session.spawn {attachments}`. The stored name keeps only `[A-Za-z0-9._-]` and a short extension; the file is mode 0600 and removed after seven days. A repeated `client_id` (≤ 64 characters, per device, remembered for ten minutes) answers with the first result. `413` when too large, `429` when four uploads are already running.
+
+`session.spawn {attachments}` takes up to ten paths that `PUT /v1/uploads` returned. Each must be a file in the uploads directory; the daemon adds one line per file to the end of the prompt, `Attached image: <path>` for a png, jpeg, webp or gif and `Attached file: <path>` for anything else, which is also how a message names a file sent to a running session.
 
 ## Local control socket
 

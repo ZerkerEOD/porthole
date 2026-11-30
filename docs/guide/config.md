@@ -51,6 +51,10 @@ session_prefix = "ph"       # spawned sessions are named ph-<provider>-<id>
 permission_timeout_s = 60   # how long a permission prompt waits for a phone that is watching
 permission_timeout_detached_s = 300  # ... when no terminal is attached and the phone must answer
 
+[files]
+roots = ["~", "/tmp"]       # folders whose files the phone can open by path
+max_upload_mb = 250         # largest file the phone can send
+
 [cswap]
 enabled = true              # auto-off when cswap is not on PATH
 poll_interval_s = 150       # cache reads; cswap owns the real network cadence
@@ -94,6 +98,13 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 |---|---|---|
 | `permission_timeout_s` | `60` | How long a Claude Code permission prompt waits for a phone that has the session open before the terminal prompt takes over. |
 | `permission_timeout_detached_s` | `300` | The wait when no phone is watching, the session was opened from a phone, and no terminal is attached to its tmux session, so a push notification can be answered. With a terminal attached the prompt goes straight to the terminal; the phone can still answer it from the screen. |
+
+### `[files]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `roots` | `["~", "/tmp"]` | Folders whose files a paired phone can open by path from any session, when an agent names a file it wrote. Only pictures, video, audio, PDF and text files are served, never anything in a hidden folder, and under a folder outside your home directory only files you own. A session's own folder, its scratch space and the uploads are served whatever this says. Set `roots = []` to serve nothing else. See [what a phone can read](../reference/security.md#what-a-phone-can-read). |
+| `max_upload_mb` | `250` | The largest file the phone can send as an attachment, in megabytes. |
 
 ### `[cswap]`
 

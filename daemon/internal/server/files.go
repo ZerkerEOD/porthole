@@ -74,7 +74,10 @@ var unsafeNameRe = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 
 // safeUploadName reduces a client file name to its base name with only
 // [A-Za-z0-9._-], at most 64 characters, ending in ext.
-func safeUploadName(name, ext string) string {
+func safeUploadName(name, ext string) string { return safeName(name, ext, "image") }
+
+// safeName is safeUploadName with the name used when nothing is left.
+func safeName(name, ext, fallback string) string {
 	base := name
 	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
 		base = base[i+1:]
@@ -85,7 +88,7 @@ func safeUploadName(name, ext string) string {
 	}
 	base = strings.Trim(base, ".")
 	if base == "" {
-		base = "image"
+		base = fallback
 	}
 	if max := maxUploadNameLen - len(ext); len(base) > max {
 		base = base[:max]
@@ -252,65 +255,35 @@ func inScratchpad(real, sessionID string) bool {
 
 // errFileRefused is the one error file.get returns for a path it will not
 // serve, so a client cannot probe which files exist.
-var errFileRefused = errors.New("file not available: only png, jpeg, webp or gif files up to 10 MB in the session's directory, its uploads or its scratchpad")
+var errFileRefused = errors.New("file not available: only png, jpeg, webp or gif files up to 10 MB that the session can show")
 
-// getFile reads an image the session may show: one whose real path lies in
-// the session's working directory, its upload directory or its scratchpad.
-func getFile(uploadsRoot string, s core.Session, path string) (FileData, error) {
-	// The CLI and the model write home-relative paths as "~/…"; the app
-	// passes them on unchanged.
-	if strings.HasPrefix(path, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			path = filepath.Join(home, path[2:])
-		}
-	}
-	if path == "" || !filepath.IsAbs(path) {
-		return FileData{}, errors.New("path must be absolute")
-	}
-	real, err := filepath.EvalSymlinks(filepath.Clean(path))
+// getFile reads an image for file.get, the call apps from before the HTTP
+// route use: the same files as that route serves, but only the image types
+// the chat draws inline and only up to 10 MB, since the whole file travels
+// in one message.
+func getFile(a fileAccess, s core.Session, path string) (FileData, error) {
+	of, err := a.open(s, path)
 	if err != nil {
 		return FileData{}, errFileRefused
 	}
-	mt, ok := extMediaType[strings.ToLower(filepath.Ext(real))]
-	if !ok {
+	defer of.f.Close()
+	if !of.isImage() || of.info.Size() > maxFileBytes {
 		return FileData{}, errFileRefused
 	}
-	allowed := false
-	if d := resolvedDir(s.Cwd); d != "" && within(real, d) {
-		allowed = true
-	}
-	if !allowed && validSessionDir(s.ID) {
-		if d := resolvedDir(filepath.Join(uploadsRoot, s.ID)); d != "" && within(real, d) {
-			allowed = true
-		}
-	}
-	if !allowed && inScratchpad(real, s.ID) {
-		allowed = true
-	}
-	if !allowed {
-		return FileData{}, errFileRefused
-	}
-	// O_NOFOLLOW: the resolved path must not have become a link since.
-	f, err := os.OpenFile(real, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return FileData{}, errFileRefused
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxFileBytes {
-		return FileData{}, errFileRefused
-	}
-	b, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	b, err := io.ReadAll(io.LimitReader(of.f, maxFileBytes+1))
 	if err != nil || len(b) > maxFileBytes {
 		return FileData{}, errFileRefused
 	}
-	return FileData{MediaType: mt, Data: base64.StdEncoding.EncodeToString(b), Bytes: len(b)}, nil
+	return FileData{MediaType: extMediaType[strings.ToLower(filepath.Ext(of.real))], Data: base64.StdEncoding.EncodeToString(b), Bytes: len(b)}, nil
 }
 
-// uploadsDir is where file.put stores images, by session id.
+// uploadsDir is where files sent from phones are stored, by session id.
 func (h *hub) uploadsDir() string {
 	if h.uploads != "" {
 		return h.uploads
 	}
 	return filepath.Join(config.StateDir(), "uploads")
 }
+
+// access is the rule for reading files by path.
+func (h *hub) access() fileAccess { return fileAccess{uploads: h.uploadsDir(), roots: h.fileRoots} }

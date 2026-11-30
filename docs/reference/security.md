@@ -110,11 +110,13 @@ the WebSocket a phone can:
   the terminal prompt appears as usual;
 - start a session. The daemon builds the argv itself from the configured
   binary, the `--resume`, `--permission-mode` and `--model` values (at most 64
-  characters each, letters, digits and `-_.:[]` only), and the prompt after
-  `--`. The directory passes `insideWorkspace` in
+  characters each, letters, digits and `-_.:[]` only), an effort from the
+  agent's own list, and the prompt after `--`. The directory passes `insideWorkspace` in
   `daemon/internal/core/registry.go`: after symlink resolution it is inside a
   configured workspace or an added repository, or it is exactly a directory an
   agent session has already run in;
+- send a file to the machine and read certain files from it, described under
+  [What a phone can read](#what-a-phone-can-read);
 - register or clear its push grant.
 
 Per connection the daemon reads at most 64 KiB per message, allows 60 messages
@@ -139,6 +141,67 @@ when no phone answered, which leaves the decision to Copilot's own prompt.
 The daemon acts on a hook only when the transcript it
 names, after symlink resolution, lies in the session folder of a watched
 profile of that agent; otherwise it logs a warning and returns no decision.
+
+## What a phone can read
+
+Besides transcripts and terminal screens, a paired phone can fetch files by
+path, so that a picture, video or document an agent wrote can be opened on
+the phone. The daemon decides what is served; the app's own filtering is a
+convenience.
+
+A file is served only when all of this holds, checked on the real path after
+symbolic links are resolved:
+
+- it is a regular file whose extension is on a fixed list: images (`png`,
+  `jpg`, `jpeg`, `webp`, `gif`, `heic`), video (`mp4`, `mov`, `m4v`, `webm`),
+  audio (`mp3`, `m4a`, `wav`, `ogg`, `aac`, `flac`), `pdf`, and text (`md`,
+  `txt`, `log`, `csv`, `tsv`, `json`, `html`, `htm`). A file with no
+  extension is never served, nor a key, a database, a shell script, source
+  code or a `.env` file;
+- its name does not start with a dot;
+- it lies in one of these places:
+    - the daemon's uploads directory;
+    - the scratch directory of the session the request names;
+    - that session's working directory, unless the session runs in your home
+      directory or above it;
+    - a folder listed in `[files] roots`, by default your home directory and
+      `/tmp`, and then only when no folder on the way down from the root
+      starts with a dot. That keeps `~/.ssh`, `~/.config`, `~/.gnupg`,
+      `~/.aws` and each agent's own home (`~/.claude`, `~/.codex`,
+      `~/.gemini`, `~/.copilot`), with the credentials they hold, out of
+      reach. Under a root outside your home directory, such as the shared
+      `/tmp`, only files owned by the daemon's user are served.
+
+So with the defaults, a paired phone can read any picture, video, audio
+file, PDF, Markdown, text, CSV, JSON, log or HTML file in a visible folder
+of your home directory, whichever session it names. JSON and text files
+outside hidden folders can hold secrets too (an exported service-account
+key in `~/Downloads`, for example); the rule does not look inside files.
+To narrow it, list only the folders agents write to, or nothing:
+
+```toml
+[files]
+roots = ["~/Videos/marketing", "/tmp"]   # or [] for the session's own places only
+```
+
+The same phone can already type into an agent that runs as you, so this is
+not a new level of access; it is a shorter path to the same files, and the
+list above is what bounds it. Every fetch is written to the daemon's log
+with the device and the path. Every refusal gets the same answer,
+whether the file is missing, of another type or out of bounds, so a phone
+cannot use the route to find out which files exist.
+
+The file is opened with the kernel told to follow no symbolic link in the
+resolved path (Linux 5.6 and later), so a folder swapped for a link between
+the check and the read does not redirect it.
+
+Uploads go the other way: a phone can store a file of any type and up to
+`[files] max_upload_mb` (default 250 MB) in the daemon's state directory
+under `uploads/`, mode 0600, under a name reduced to letters, digits and
+`._-`. Nothing runs it; an agent reads it when a message names its path.
+At most four uploads run at once, and files older than seven days are
+removed. The daemon does not limit the total, so a paired phone can fill
+the disk the state directory is on.
 
 ## Push relay
 
@@ -196,4 +259,5 @@ service; the encryption, grant format and limits are unchanged.
 | Malicious prompt in a transcript driving the agent | Phone input is literal keystrokes; permission prompts reach the phone with tool name and input for a human decision | A prompt approved from the phone runs with the user's rights, as it would in the terminal |
 | Relay compromise | Notices are encrypted end to end with a key the relay never holds; grants bind one device id and push token | The relay operator learns push tokens, device ids, timing and the per-session collapse digest, and can suppress or delay pushes |
 | Hook tampering | Hook payloads are accepted only for transcripts under a watched profile; answers match a pending prompt id; a hook timeout yields no decision | Any process of the same user can connect to the socket and inject events, which equals that user's shell access |
+| A paired phone reading files it should not | Fixed list of file types, no dotfiles or hidden folders, configured roots, ownership check outside the home directory, links resolved before the check | Any served type in a visible folder under a root is readable, including a secret someone saved as a JSON or text file there |
 | Local user on the machine | State directory 0700, `devices.json`, `tls.key` and the socket 0600; the daemon refuses to run as root | The same user, or root, reads tokens, the push key and every transcript |

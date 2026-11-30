@@ -40,12 +40,18 @@ type hub struct {
 	lastPush map[string]time.Time
 	// uploads overrides the file.put directory (tests).
 	uploads string
+	// fileRoots are the configured directories files can be read from.
+	fileRoots []string
+	// uploaded remembers finished HTTP uploads by client id; uploadSlots
+	// bounds how many run at once.
+	uploaded    *uploaded
+	uploadSlots chan struct{}
 	// applied remembers sends already typed, by the id their client gave.
 	applied *applied
 }
 
 func newHub(reg *core.Registry, log *slog.Logger) *hub {
-	h := &hub{reg: reg, log: log, conns: map[*conn]struct{}{}, lastPush: map[string]time.Time{}, applied: newApplied()}
+	h := &hub{reg: reg, log: log, conns: map[*conn]struct{}{}, lastPush: map[string]time.Time{}, applied: newApplied(), uploaded: newUploaded(), uploadSlots: make(chan struct{}, maxUploadsAtOnce)}
 	reg.AddListener(h)
 	return h
 }
@@ -529,9 +535,14 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		}
 		c.reply(m.ID, true, "", nil)
 	case "session.spawn":
-		var r core.SpawnRequest
-		if err := json.Unmarshal(m.Payload, &r); err != nil {
+		var sr SpawnReq
+		if err := json.Unmarshal(m.Payload, &sr); err != nil {
 			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		r, err := withAttachments(c.h.uploadsDir(), sr)
+		if err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
 			return
 		}
 		s, err := reg.Spawn(ctx, r)
@@ -675,7 +686,7 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			c.reply(m.ID, false, "unknown session", nil)
 			return
 		}
-		fd, err := getFile(c.h.uploadsDir(), s, r.Path)
+		fd, err := getFile(c.h.access(), s, r.Path)
 		if err != nil {
 			c.log.Warn("file get refused", "session", r.Key, "device", c.device.ID)
 			c.reply(m.ID, false, err.Error(), nil)
