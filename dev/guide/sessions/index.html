@@ -623,6 +623,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#model-and-effort" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model and effort
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Model and effort">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-them-in-a-running-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing them in a running session
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-a-chat-opens" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -656,13 +684,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#images" class="md-nav__link">
+  <a href="#images-and-files" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Images
+        Images and files
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Images and files">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sending-files-to-an-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending files to an agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#opening-what-an-agent-made" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opening what an agent made
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1263,6 +1319,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#model-and-effort" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model and effort
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Model and effort">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-them-in-a-running-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing them in a running session
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-a-chat-opens" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1296,13 +1380,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#images" class="md-nav__link">
+  <a href="#images-and-files" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Images
+        Images and files
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Images and files">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sending-files-to-an-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending files to an agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#opening-what-an-agent-made" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opening what an agent made
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1434,18 +1546,32 @@ what the CLI reports:</p>
 <td>chosen at start, changed while running</td>
 </tr>
 <tr>
-<td>Queued messages, <strong>Run with !</strong>, subagents, images</td>
+<td>Model and effort</td>
+<td>chosen at start, changed while running</td>
+<td>chosen at start</td>
+<td>chosen at start</td>
+<td>chosen at start</td>
+</tr>
+<tr>
+<td>Queued messages, <strong>Run with !</strong>, subagents, images in the transcript</td>
 <td>yes</td>
 <td>no</td>
 <td>no</td>
 <td>no</td>
 </tr>
 <tr>
+<td>Attachments, and opening files an agent names by path</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
 <td>Account and usage</td>
 <td>with claude-swap</td>
 <td>rate limits</td>
-<td>no</td>
-<td>no</td>
+<td>account only</td>
+<td>credits used by the CLI this month</td>
 </tr>
 </tbody>
 </table>
@@ -1602,6 +1728,67 @@ prompt reaches the phone.</p>
 header notes the last one ("Auto mode blocked Bash, 2m ago") and the terminal
 lists them under <code>/permissions</code>. After several blocks Claude Code pauses auto
 mode and prompts normally, which the app then shows as above.</p>
+<h2 id="model-and-effort">Model and effort<a class="headerlink" href="#model-and-effort" title="Permanent link">&para;</a></h2>
+<p><strong>New session</strong> has a <strong>Model</strong> and an <strong>Effort</strong> list under the permission
+mode. Left on <strong>Agent default</strong>, Porthole passes nothing and the agent starts
+as it would at the keyboard. The app remembers the last choice for each agent.</p>
+<p>Where the model list comes from depends on the agent:</p>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>Models offered</th>
+<th>Effort</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code</td>
+<td>the aliases <code>fable</code>, <code>opus</code>, <code>sonnet</code> and <code>haiku</code>, then the full names your recent sessions ran on</td>
+<td><code>--effort</code>: low, medium, high, extra high, max</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>the list the CLI keeps in <code>models_cache.json</code>, in the order its own picker shows</td>
+<td>the efforts that file gives for the chosen model</td>
+</tr>
+<tr>
+<td>Antigravity CLI</td>
+<td>what <code>agy models</code> prints for your account</td>
+<td><code>--effort</code>: low to max. Many of its model names already end in an effort</td>
+</tr>
+<tr>
+<td>Copilot CLI</td>
+<td><code>auto</code> and the models your recent sessions ran on; the CLI shows its full list only in its own <code>/model</code> dialog</td>
+<td><code>--reasoning-effort</code>; which levels work depends on the model</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Custom…</strong> takes any name the agent's own <code>--model</code> flag accepts, for a
+model that is not listed. To replace a list, set <code>models</code> in that agent's
+section of the <a href="../config/">configuration</a>. The daemon reads the lists when it
+starts and every six hours; the app gets them when it connects.</p>
+<p>A name the agent does not know is the agent's to refuse: the session opens
+and shows its error in the terminal view.</p>
+<h3 id="changing-them-in-a-running-session">Changing them in a running session<a class="headerlink" href="#changing-them-in-a-running-session" title="Permanent link">&para;</a></h3>
+<p>For a Claude Code session in tmux, the session menu (⋮) has <strong>Model and
+effort…</strong>; tapping the status line under the title opens the same sheet. It
+lists the models with the current one marked, takes another name by hand,
+and has a button for each effort. The daemon types <code>/model &lt;name&gt;</code> or
+<code>/effort &lt;level&gt;</code> into the session, as you would at the keyboard, and the
+app shows Claude Code's own answer ("Model set to Fable 5.2").</p>
+<p>Two things follow from it being the agent's own command:</p>
+<ul>
+<li>It needs the agent at its prompt. While a turn is running, a prompt or
+  question is open, or messages are queued, the app says so and sends
+  nothing.</li>
+<li>Claude Code saves a model or effort set this way as its default for new
+  sessions on that machine as well. The sheet says so before you choose.
+  Picking a model or effort under <strong>New session</strong> does not: that applies
+  to the one session.</li>
+</ul>
+<p>Codex, Antigravity CLI and Copilot CLI sessions cannot be switched from
+the app yet; use the terminal view and the agent's own <code>/model</code> command.</p>
 <h2 id="where-a-chat-opens">Where a chat opens<a class="headerlink" href="#where-a-chat-opens" title="Permanent link">&para;</a></h2>
 <p>A chat opens at the bottom, and stays pinned there while you are at the
 bottom, so new messages and images that finish loading never leave you a
@@ -1639,6 +1826,12 @@ presses ctrl+x ctrl+s, the CLI's own key for that.</p>
 <p>When Claude's reply contains a shell block, the block carries three actions:
 <strong>Copy</strong>, <strong>Run with !</strong> and <strong>Run in a window</strong>. Both run paths show the
 exact command first and wait for you to confirm.</p>
+<p>A block counts as shell when it is labelled as one (<code>sh</code>, <code>bash</code>, <code>zsh</code>,
+<code>fish</code>, <code>shell</code>, <code>console</code>), or, without a label, when it starts like a
+command: a <code>$</code> prompt, a common command word (<code>git</code>, <code>bash</code>, <code>npm</code>, <code>gh</code>
+and the like, also after <code>NAME=value</code> settings), a path, or the <code>!</code> an
+agent writes when it wants you to run something yourself. The prompt and
+the <code>!</code> are not part of what runs.</p>
 <p><strong>Run with !</strong> uses a feature of Claude Code itself: a line that starts
 with <code>!</code> is run in a shell instead of being sent to the model, and the
 command and its output are written into the conversation, so Claude sees
@@ -1668,6 +1861,11 @@ card only. The finished window stays in tmux, named <code>ph-run-</code> and the
 id, for ten minutes and is then closed; <strong>Dismiss</strong> closes it at once. The
 daemon only ever closes windows it opened itself. The card keeps the output
 either way.</p>
+<p>A session whose agent was started outside tmux takes no typed input, so
+<strong>Run with !</strong> is unavailable there. <strong>Run in a window</strong> still works: the
+command runs in a tmux session of its own, named <code>ph-run-</code> and the run's
+id, in the session's folder. Its output stays on the card and is not sent
+to the agent.</p>
 <p>Both actions run with your account on the machine, exactly as typing into
 the terminal would; the daemon logs every run with the device that asked
 and the exit code, and <code>porthole status</code> lists the last ten.</p>
@@ -1676,25 +1874,53 @@ rebuild followed by <code>porthole install</code>) is picked up by the new daemo
 finishes the card, sends the output to the session if you asked for it, and
 closes the window after ten minutes. A card marked "recovered" went through
 that. <strong>Full output</strong> on a finished card shows the whole log.</p>
-<h2 id="images">Images<a class="headerlink" href="#images" title="Permanent link">&para;</a></h2>
-<p>Images travel both ways between the phone and the machine, and never
-anywhere else.</p>
+<h2 id="images-and-files">Images and files<a class="headerlink" href="#images-and-files" title="Permanent link">&para;</a></h2>
+<p>Files travel both ways between the phone and the machine, and never anywhere
+else.</p>
+<h3 id="sending-files-to-an-agent">Sending files to an agent<a class="headerlink" href="#sending-files-to-an-agent" title="Permanent link">&para;</a></h3>
+<p>The attach button in the message box offers <strong>Camera</strong>, <strong>Photos and
+videos</strong> and <strong>Files</strong>. Pick up to ten; each uploads to the daemon with its
+progress shown, and your message gets one line per file with its path on the
+machine: <code>Attached image: …</code> for a picture, <code>Attached file: …</code> for anything
+else. The agent reads the file from there, so you can hand it a screenshot,
+a PDF brief, a recording or a video to cut.</p>
+<p>Any kind of file is accepted, up to 250 MB each
+(<code>[files] max_upload_mb</code> in the <a href="../config/">configuration</a>). Video straight
+from a phone camera at 1080p runs 60 to 130 MB a minute, so the limit is
+two to four minutes of it; a clip exported for social media is far smaller,
+usually 10 to 60 MB a minute. Photos from the camera or the library are
+scaled to 2048 pixels on the long side first. Uploads live under the daemon's state directory in
+<code>uploads/</code>, readable only by your user, and are removed after seven days.</p>
+<p><strong>New session</strong> has the same button under the first prompt. The files go up
+before the session starts and are named at the end of its first prompt.</p>
+<h3 id="opening-what-an-agent-made">Opening what an agent made<a class="headerlink" href="#opening-what-an-agent-made" title="Permanent link">&para;</a></h3>
 <ul>
-<li>The attach button in the message box takes a photo or picks one from the
-  library, uploads it to the daemon, and adds an "Attached image:" line with
-  the file's path to your message. Claude reads the file from there with its
-  Read tool, so you can ask about a screenshot, a whiteboard or an error on
-  another screen. PNG, JPEG, WebP and GIF up to 10 MB are accepted. Uploads
-  live under the daemon's state directory in <code>uploads/&lt;session id&gt;/</code>,
-  readable only by your user, and are removed after seven days.</li>
 <li>Images in the transcript are shown inline: what you pasted in the terminal
   and what Claude looked at with its Read tool. Tap one to view it full size.
   Images over 1.5 MB are listed by size instead of shown.</li>
-<li>An image Claude writes and refers to by path, or embeds in markdown, is
-  fetched from the machine and shown inline. The daemon serves only image
-  files under the session's directory, its uploads folder, or its scratch
-  space, and only to a paired phone.</li>
+<li>An image an agent refers to by path, or embeds in markdown, is fetched
+  from the machine and shown inline.</li>
+<li>A video, audio file, PDF or text file an agent names by path gets a tile
+  under the message with its name and size. <strong>Download</strong> fetches it to the
+  phone, showing progress; an interrupted download carries on where it
+  stopped. <strong>Open</strong> then hands it to the phone: Quick Look on iOS, the app
+  you choose on Android. Porthole has no video player of its own. Markdown,
+  text, CSV, JSON and log files up to 2 MB open inside the app.</li>
+<li>A link in a reply is tappable: a web address opens in the browser, and a
+  link to a file opens that file the same way.</li>
 </ul>
+<p>The copy on the phone sits in the app's temporary storage, which the system
+clears when it needs room.</p>
+<p>The path has to be one the daemon serves. By default that is: the session's
+own folder (text files in its hidden folders excepted), its scratch space,
+the uploads, and any picture, video, audio,
+PDF or text file under your home directory or <code>/tmp</code> that is not inside a
+hidden folder. <code>[files] roots</code> in the <a href="../config/">configuration</a> changes the
+last part; <a href="../../reference/security/#what-a-phone-can-read">what a phone can read</a>
+has the exact rule. A path the daemon will not serve stays plain text in the
+chat.</p>
+<p>A daemon older than this feature takes one image of up to 10 MB at a time
+and serves images only; the app then offers just that.</p>
 <h2 id="subagents">Subagents<a class="headerlink" href="#subagents" title="Permanent link">&para;</a></h2>
 <p>When Claude Code hands work to a subagent (its Agent tool), the CLI writes
 that agent's transcript to its own file next to the session's. The daemon
@@ -1801,6 +2027,35 @@ machine's <code>PATH</code>, the daemon reads its cached account list. The app s
 active account and quota windows under <strong>Accounts &amp; usage</strong> and tags each
 session with the account doing the work. Turn this off with
 <code>[cswap] enabled = false</code> in <a href="../config/">config.toml</a>.</p>
+<p>The other agents each get a card when someone is signed in. The daemon
+reads only files the CLI keeps on the machine: it never calls the provider
+and never opens a credential. What that gives differs by agent:</p>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>Account</th>
+<th>Usage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex</td>
+<td>the address in its sign-in file</td>
+<td>The rate limits Codex was last told, taken from its newest session file: the 5-hour and weekly windows and the plan. They are as old as that session. A window whose reset time has passed is shown empty, with the date it reset.</td>
+</tr>
+<tr>
+<td>Copilot</td>
+<td>the GitHub login</td>
+<td>The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not counted, and the allowance itself is not stored anywhere on the machine, so there is no percentage.</td>
+</tr>
+<tr>
+<td>Antigravity</td>
+<td>the address its CLI last signed in as, from its log</td>
+<td>None. The CLI asks Google for its quota when it needs it and keeps no copy.</td>
+</tr>
+</tbody>
+</table>
 
 
 

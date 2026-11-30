@@ -1364,6 +1364,9 @@ at the keyboard.</p>
 <li>The <strong>mode chip</strong> in the header (Manual, Edits, Plan, Auto) shows the
   session's permission mode. Tap it to change it; see
   <a href="../../guide/sessions/#permission-mode">Permission mode</a>.</li>
+<li><strong>Model and effort…</strong> in the session menu changes the model or the
+  reasoning effort of a running Claude Code session; see
+  <a href="../../guide/sessions/#model-and-effort">Model and effort</a>.</li>
 <li>A shell command in one of Claude's replies has <strong>Copy</strong>, <strong>Run with !</strong>
   and <strong>Run in a window</strong> under it. Either run path shows you the command
   and asks before running; see
@@ -1373,9 +1376,11 @@ at the keyboard.</p>
 <li>A message you send while Claude is busy shows at once as a faded bubble
   marked "Queued", and so do messages queued at the keyboard; see
   <a href="../../guide/sessions/#messages-sent-while-claude-is-busy">Messages sent while Claude is busy</a>.</li>
-<li>The <strong>attach</strong> button in the message box sends a photo or a picture from
-  the library for Claude to look at. Images in the conversation show inline;
-  tap one to see it full size. See <a href="../../guide/sessions/#images">Images</a>.</li>
+<li>The <strong>attach</strong> button in the message box sends photos, videos or any
+  other files to the agent, several at once. Images in the conversation show
+  inline; a video, PDF or text file an agent names by path gets a tile to
+  download and open. See
+  <a href="../../guide/sessions/#images-and-files">Images and files</a>.</li>
 <li>A session that has started subagents shows a strip under its title with
   their count, how many are still working and their tokens. Tap it for the
   list; see <a href="../../guide/sessions/#subagents">Subagents</a>.</li>
@@ -1388,7 +1393,9 @@ read-only notice; see <a href="../../guide/sessions/#controllable-or-read-only">
 Code</strong>, <strong>Codex</strong>, <strong>Antigravity</strong>, <strong>Copilot</strong>), a repository (see
 <a href="../../guide/sessions/#choosing-where-sessions-start">choosing where sessions start</a>),
 a permission mode where the agent has them (<strong>Manual</strong>, <strong>Plan mode</strong>,
-<strong>Accept edits</strong>, <strong>Auto mode</strong>) and an optional first prompt. The session runs inside a tmux session
+<strong>Accept edits</strong>, <strong>Auto mode</strong>), a <a href="../../guide/sessions/#model-and-effort">model and effort</a>
+if you do not want the agent's defaults, and an optional first prompt with
+any files to go with it. The session runs inside a tmux session
 you can also attach to from a terminal.</p>
 <h3 id="machines">Machines<a class="headerlink" href="#machines" title="Permanent link">&para;</a></h3>
 <p>Machines shows one entry per paired daemon with its reported name, version and
@@ -1405,9 +1412,12 @@ is the only place the app talks about addresses; everywhere else a machine is
 just online, reconnecting, offline or unreachable.</p>
 <h3 id="accounts-usage">Accounts &amp; usage<a class="headerlink" href="#accounts-usage" title="Permanent link">&para;</a></h3>
 <p>With <a href="https://github.com/ZerkerEOD/claude-swap">claude-swap</a> installed on the
-machine, this page shows which account is active, how much of each quota
-window is used and when it resets. Codex rate limits appear when the CLI
-reports them. Pull down to refresh; the back arrow returns to the list.</p>
+machine, this page shows which Claude account is active, how much of each
+quota window is used and when it resets. The other agents get a card each,
+with whatever their own files hold: Codex its rate limits, Copilot the AI
+credits its CLI has used this month, Antigravity the account only. See
+<a href="../../guide/sessions/#accounts-and-usage">Accounts and usage</a> for what each
+figure covers. Pull down to refresh; the back arrow returns to the list.</p>
 <h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Open chats at</strong> chooses where a conversation opens: <strong>Bottom</strong> (the

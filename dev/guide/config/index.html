@@ -691,6 +691,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [files]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cswap" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1237,6 +1248,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [files]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cswap" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1368,13 +1390,17 @@ profiles, and offers the repositories it has seen sessions in.
 <a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="n">permission_timeout_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span><span class="w">   </span><span class="c1"># how long a permission prompt waits for a phone that is watching</span>
 <a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a><span class="n">permission_timeout_detached_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">300</span><span class="w">  </span><span class="c1"># ... when no terminal is attached and the phone must answer</span>
 <a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="k">[cswap]</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a><span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">              </span><span class="c1"># auto-off when cswap is not on PATH</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="n">poll_interval_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">150</span><span class="w">       </span><span class="c1"># cache reads; cswap owns the real network cadence</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="k">[files]</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a><span class="n">roots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"~"</span><span class="p">,</span><span class="w"> </span><span class="s2">"/tmp"</span><span class="p">]</span><span class="w">       </span><span class="c1"># folders whose files the phone can open by path</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="n">max_upload_mb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">250</span><span class="w">         </span><span class="c1"># largest file the phone can send</span>
 <a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a><span class="k">[push]</span>
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a><span class="n">relay_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span><span class="w">              </span><span class="c1"># empty = push off. The relay the app uses, without its credential</span>
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a><span class="w">                            </span><span class="c1"># (e.g. https://relay.zerkersec.io or your own Worker).</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a><span class="k">[cswap]</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a><span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">              </span><span class="c1"># auto-off when cswap is not on PATH</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a><span class="n">poll_interval_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">150</span><span class="w">       </span><span class="c1"># cache reads; cswap owns the real network cadence</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a><span class="k">[push]</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a><span class="n">relay_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span><span class="w">              </span><span class="c1"># empty = push off. The relay the app uses, without its credential</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a><span class="w">                            </span><span class="c1"># (e.g. https://relay.zerkersec.io or your own Worker).</span>
 </code></pre></div>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
 <h3 id="top-level">Top level<a class="headerlink" href="#top-level" title="Permanent link">&para;</a></h3>
@@ -1439,6 +1465,11 @@ profiles, and offers the repositories it has seen sessions in.
 <td><code>claude</code> / <code>codex</code> / <code>agy</code> / <code>copilot</code></td>
 <td>Name or path of the CLI used to start new sessions.</td>
 </tr>
+<tr>
+<td><code>models</code></td>
+<td>not set</td>
+<td>The models the app offers under <strong>New session</strong> for this agent, each as the CLI's own model flag takes it (<code>["fable", "opus[1m]"]</code>). When set it replaces the list Porthole works out for itself; see <a href="../sessions/#model-and-effort">Model and effort</a>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="tmux"><code>[tmux]</code><a class="headerlink" href="#tmux" title="Permanent link">&para;</a></h3>
@@ -1482,6 +1513,28 @@ profiles, and offers the repositories it has seen sessions in.
 <td><code>permission_timeout_detached_s</code></td>
 <td><code>300</code></td>
 <td>The wait when no phone is watching, the session was opened from a phone, and no terminal is attached to its tmux session, so a push notification can be answered. With a terminal attached the prompt goes straight to the terminal; the phone can still answer it from the screen.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="files"><code>[files]</code><a class="headerlink" href="#files" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>roots</code></td>
+<td><code>["~", "/tmp"]</code></td>
+<td>Folders whose files a paired phone can open by path from any session, when an agent names a file it wrote. Only pictures, video, audio, PDF and text files are served, never anything in a hidden folder, and under a folder outside your home directory only files you own. A session's own folder, its scratch space and the uploads are served whatever this says. Set <code>roots = []</code> to serve nothing else. See <a href="../../reference/security/#what-a-phone-can-read">what a phone can read</a>.</td>
+</tr>
+<tr>
+<td><code>max_upload_mb</code></td>
+<td><code>250</code></td>
+<td>The largest file the phone can send as an attachment, in megabytes.</td>
 </tr>
 </tbody>
 </table>
