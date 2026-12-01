@@ -220,7 +220,9 @@ func TestListPanesSkipsDeadWindow(t *testing.T) {
 	if _, err := c.NewSession(ctx, "d1", t.TempDir(), []string{"sh", "-c", "sleep 30"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	pane, err := c.NewWindow(ctx, "d1", "ph-run-dead", t.TempDir(), []string{"true"})
+	// The program lives long enough for its window's name to be read: one
+	// that ends at once can be gone before the question is asked.
+	pane, err := c.NewWindow(ctx, "d1", "ph-run-dead", t.TempDir(), []string{"sh", "-c", "sleep 0.5"})
 	if err != nil {
 		t.Fatal(err)
 	}
