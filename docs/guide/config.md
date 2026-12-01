@@ -55,6 +55,10 @@ permission_timeout_detached_s = 300  # ... when no terminal is attached and the 
 roots = ["~", "/tmp"]       # folders whose files the phone can open by path
 max_upload_mb = 250         # largest file the phone can send
 
+[accounts]
+live = true                 # ask each agent's CLI for current usage when the account page is opened
+live_ttl_s = 300            # how long an answer is kept
+
 [cswap]
 enabled = true              # auto-off when cswap is not on PATH
 poll_interval_s = 150       # cache reads; cswap owns the real network cadence
@@ -105,6 +109,13 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 |---|---|---|
 | `roots` | `["~", "/tmp"]` | Folders whose files a paired phone can open by path from any session, when an agent names a file it wrote. Only pictures, video, audio, PDF and text files are served, never anything in a hidden folder, and under a folder outside your home directory only files you own. A session's own folder, its scratch space and the uploads are served whatever this says. Set `roots = []` to serve nothing else. See [what a phone can read](../reference/security.md#what-a-phone-can-read). |
 | `max_upload_mb` | `250` | The largest file the phone can send as an attachment, in megabytes. |
+
+### `[accounts]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `live` | `true` | When someone opens **Accounts & usage**, ask each agent's own CLI for the account's current usage: `codex app-server` for Codex, `gh api /copilot_internal/user` for Copilot, and Antigravity's `/usage` view in a tmux session of the daemon's own. `false` shows only what the tools left in their files. See [Accounts and usage](sessions.md#accounts-and-usage). |
+| `live_ttl_s` | `300` | How long an answer is kept before the tool is asked again, in seconds (at least 30). Antigravity's is kept for at least fifteen minutes whatever this says. |
 
 ### `[cswap]`
 

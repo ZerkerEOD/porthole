@@ -17,12 +17,16 @@ func TestMapCLIProcsIgnoresDeadAndRunPanes(t *testing.T) {
 		200: {PID: 200, PPID: 1, Name: "sh"},
 		201: {PID: 201, PPID: 200, Name: "claude", Args: "claude -p"},
 		300: {PID: 300, PPID: 1, Name: "claude", Args: "claude"},
+		// The daemon's own: a CLI started to read usage off its screen.
+		400: {PID: 400, PPID: 1, Name: "claude", Args: "claude"},
+		401: {PID: 401, PPID: 400, Name: "claude", Args: "claude --child"},
 	}
 	panes := []tmux.Pane{
 		{PaneID: "%1", PID: 100, SessionName: "main", WindowName: "main"},
 		{PaneID: "%17", PID: 0, SessionName: "main", WindowName: "ph-run-abcd1234", Dead: true},
 		{PaneID: "%18", PID: 0, SessionName: "main", WindowName: "other"},
 		{PaneID: "%19", PID: 200, SessionName: "main", WindowName: "ph-run-ffff0000"},
+		{PaneID: "%20", PID: 400, SessionName: "ph-usage-claude", WindowName: "ph-usage-claude"},
 	}
 	got := mapCLIProcs(panes, procs, provider.All())
 	if len(got) != 3 {
@@ -36,5 +40,10 @@ func TestMapCLIProcsIgnoresDeadAndRunPanes(t *testing.T) {
 	}
 	if got[300].pane.PaneID != "" {
 		t.Fatalf("claude outside tmux got a pane: %+v", got[300])
+	}
+	for _, pid := range []int{400, 401} {
+		if _, ok := got[pid]; ok {
+			t.Fatalf("a CLI in a usage window was taken for a session: %+v", got[pid])
+		}
 	}
 }

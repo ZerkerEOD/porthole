@@ -47,6 +47,9 @@ type Registry struct {
 	cs     *cswap.Client
 	accts  AccountsSnapshot
 	acctMu sync.RWMutex
+	// live is what each provider's CLI last answered about its account's
+	// usage, by provider name (guarded by acctMu).
+	live map[string]*liveEntry
 
 	// provs are the agent CLIs this registry handles, in matching order.
 	// profiles holds each one's home directories, by provider name.
@@ -118,6 +121,7 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		profiles:     map[string][]provider.Profile{},
 		summaries:    map[string]summaryEntry{},
 		models:       map[string][]provider.Model{},
+		live:         map[string]*liveEntry{},
 		screenStatus: map[string]string{},
 		runs:         map[string]map[string]*runState{},
 		cs:           &cswap.Client{Binary: cfg.Cswap.Binary},
@@ -356,10 +360,16 @@ type liveProc struct {
 // runWindowPrefix names the windows of commands started from the app.
 const runWindowPrefix = "ph-run-"
 
+// usageWindowPrefix names the windows a provider starts its own CLI in to
+// read the account's usage off its screen (provider.UsageWindowPrefix).
+// Like a run window, one never hosts a session.
+const usageWindowPrefix = provider.UsageWindowPrefix
+
 // mapCLIProcs maps the pid of every process of one of provs to the pane it
 // runs under; when two providers match a process the earlier one has it.
 // Run windows never host a session, so their panes are skipped even while
 // the command runs; a CLI started inside one shows as running outside tmux.
+// A CLI in a usage window is the daemon's own and is left out altogether.
 // Processes in no pane are listed without one.
 func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider.Provider) map[int]liveProc {
 	match := func(p tmux.Process) string {
@@ -371,8 +381,19 @@ func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider
 		return ""
 	}
 	byPID := map[int]liveProc{}
+	// A CLI the daemon started itself to read usage off its screen is not
+	// anybody's session, in a pane or out of one.
+	usagePIDs := map[int]bool{}
 	for _, pn := range panes {
-		if pn.Dead || pn.PID <= 0 || strings.HasPrefix(pn.WindowName, runWindowPrefix) {
+		if pn.PID > 0 && strings.HasPrefix(pn.WindowName, usageWindowPrefix) {
+			usagePIDs[pn.PID] = true
+			for _, d := range tmux.Descendants(procs, pn.PID) {
+				usagePIDs[d.PID] = true
+			}
+		}
+	}
+	for _, pn := range panes {
+		if pn.Dead || pn.PID <= 0 || strings.HasPrefix(pn.WindowName, runWindowPrefix) || strings.HasPrefix(pn.WindowName, usageWindowPrefix) {
 			continue
 		}
 		own, ok := procs[pn.PID]
@@ -387,7 +408,7 @@ func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider
 		}
 	}
 	for pid, p := range procs {
-		if _, ok := byPID[pid]; ok {
+		if _, ok := byPID[pid]; ok || usagePIDs[pid] {
 			continue
 		}
 		if name := match(p); name != "" {

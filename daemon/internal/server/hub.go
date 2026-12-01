@@ -803,8 +803,16 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		_ = json.Unmarshal(m.Payload, &r)
 		c.reply(m.ID, true, "", reg.Skills(r.Provider, r.Repo))
 	case "accounts.get":
-		// Asked for by a person looking at the page: read the files again.
+		// Asked for by a person looking at the page: read the files again,
+		// and ask the agents' CLIs for current figures unless what is held
+		// is recent. The answer goes out at once; an update follows when a
+		// CLI has answered.
+		var r struct {
+			Force bool `json:"force"`
+		}
+		_ = json.Unmarshal(m.Payload, &r)
 		reg.RefreshAccounts(ctx)
+		reg.RefreshLiveUsage(r.Force)
 		c.reply(m.ID, true, "", reg.Accounts())
 	case "push.register":
 		var r struct {

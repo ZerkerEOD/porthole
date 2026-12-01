@@ -59,7 +59,7 @@ func stripLineComments(b []byte) []byte {
 // credit.
 const nanoPerCredit = 1e9
 
-const usageNote = "Copilot keeps no record of the allowance on this machine. These are the AI credits its CLI sessions here have used since the first of the month."
+const usageNote = "Copilot keeps no record of the allowance on this machine. These count what its CLI sessions here have used since the first of the month; Copilot in an editor or elsewhere is not in them."
 
 // sessionUsage is the credits and premium requests one session's log shows
 // for a month, cached until the log changes.
@@ -123,10 +123,11 @@ func (Provider) AccountUsage(profileDir string, now time.Time) provider.AccountU
 	if nano == 0 && reqs == 0 {
 		return provider.AccountUsage{Note: usageNote}
 	}
+	since := "CLI on this machine since " + month.Format("2 Jan")
 	return provider.AccountUsage{
 		Stats: []provider.AccountStat{
-			{Label: "AI credits", Value: formatCredits(nano / nanoPerCredit), Detail: "this month, from this machine"},
-			{Label: "Premium requests", Value: strconv.FormatFloat(reqs, 'f', -1, 64), Detail: "this month, from this machine"},
+			{Label: "AI credits", Value: formatCredits(nano / nanoPerCredit), Detail: since},
+			{Label: "Premium requests", Value: strconv.FormatFloat(reqs, 'f', -1, 64), Detail: since},
 		},
 		Note: usageNote,
 	}

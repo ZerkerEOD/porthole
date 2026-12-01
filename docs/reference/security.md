@@ -121,6 +121,9 @@ the WebSocket a phone can:
   prompt;
 - send a file to the machine and read certain files from it, described under
   [What a phone can read](#what-a-phone-can-read);
+- look at the account view, which makes the daemon run each agent's own
+  CLI to ask for the account's usage; see
+  [Account usage](#account-usage);
 - register or clear its push grant.
 
 Per connection the daemon reads at most 64 KiB per message, allows 60 messages
@@ -208,6 +211,33 @@ under `uploads/`, mode 0600, under a name reduced to letters, digits and
 At most four uploads run at once, and files older than seven days are
 removed. The daemon does not limit the total, so a paired phone can fill
 the disk the state directory is on.
+
+## Account usage
+
+The account view shows each agent's limits as its service has them. The
+daemon gets them without holding a credential and without calling a
+service itself: it runs a program that carries its own sign-in, with fixed
+arguments, and reads the answer. Nothing a phone sends reaches those
+command lines; a phone can only cause the asking, by opening the page.
+
+| Agent | What the daemon runs | What that program contacts |
+| --- | --- | --- |
+| Codex | `codex app-server`, one `account/rateLimits/read` request on its standard input, then it is stopped | OpenAI, as Codex does for its own status line |
+| Copilot | `gh api /copilot_internal/user`, and only when its answer names the account Copilot is signed in as | GitHub's API, with the GitHub CLI's token |
+| Antigravity | `agy` in a tmux session named `ph-usage-antigravity`, started in the empty directory `usage/antigravity` under the daemon's state directory; the daemon types `/usage`, reads the screen and ends the session | Google, as the CLI does when it starts |
+
+Antigravity asks whether to trust the folder it is started in. The daemon
+answers yes for that one directory, which it creates itself with mode 0700
+and refuses to use unless it is empty, so the answer covers no file of
+yours. The CLI then lists the directory under `trustedWorkspaces` in its
+settings. No prompt is sent to any agent, so no conversation is created and
+no quota is used.
+
+Each program is asked at most once per `live_ttl_s` (five minutes by
+default; Antigravity fifteen), a failure is not retried for a minute, and
+each run is ended after at most 30 seconds if it has not answered. Nothing is
+run while nobody looks at the page. `[accounts] live = false` turns all of
+this off, and the view goes back to what the tools left in their own files.
 
 ## Push relay
 

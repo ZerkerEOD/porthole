@@ -120,13 +120,15 @@ just online, reconnecting, offline or unreachable.
 
 ### Accounts & usage
 
-With [claude-swap](https://github.com/ZerkerEOD/claude-swap) installed on the
-machine, this page shows which Claude account is active, how much of each
-quota window is used and when it resets. The other agents get a card each,
-with whatever their own files hold: Codex its rate limits, Copilot the AI
-credits its CLI has used this month, Antigravity the account only. See
-[Accounts and usage](../guide/sessions.md#accounts-and-usage) for what each
-figure covers. Pull down to refresh; the back arrow returns to the list.
+One section per agent. With [claude-swap](https://github.com/ZerkerEOD/claude-swap)
+installed on the machine, Claude Code's section shows which account is
+active, how much of each quota window is used and when it resets. Codex,
+Antigravity and Copilot each show their account, plan and limits; opening
+the page has the machine ask each tool for current figures, and each
+section says whether what it shows is live or read from the tool's files.
+See [Accounts and usage](../guide/sessions.md#accounts-and-usage) for what
+each figure covers. Pull down to ask again; the back arrow returns to the
+list.
 
 ### Settings
 

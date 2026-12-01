@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -41,6 +42,7 @@ type Config struct {
 	Push        PushConfig     `toml:"push"`
 	Cswap       CswapConfig    `toml:"cswap"`
 	Files       FilesConfig    `toml:"files"`
+	Accounts    AccountsConfig `toml:"accounts"`
 
 	// Path is the config.toml the values came from (set by Load).
 	Path string `toml:"-"`
@@ -103,6 +105,40 @@ type CswapConfig struct {
 	PollIntervalS int    `toml:"poll_interval_s"`
 }
 
+// AccountsConfig controls the account view.
+type AccountsConfig struct {
+	// Live lets the daemon ask each agent's own CLI for the account's
+	// current usage when someone opens the account view (default true).
+	// Off, the view shows only what the CLIs left in their files.
+	Live *bool `toml:"live"`
+	// LiveTTLS is how long an answer is kept before the CLI is asked again,
+	// in seconds.
+	LiveTTLS int `toml:"live_ttl_s"`
+}
+
+// DefaultLiveTTLS is how long live usage is kept when the configuration
+// names no time.
+const DefaultLiveTTLS = 300
+
+// LiveOn reports whether live usage is asked for (default true).
+func (a AccountsConfig) LiveOn() bool { return a.Live == nil || *a.Live }
+
+// LiveTTL is how long live usage is kept: at least 30 seconds, at most a
+// day, and the default when unset.
+func (a AccountsConfig) LiveTTL() time.Duration {
+	s := a.LiveTTLS
+	if s <= 0 {
+		s = DefaultLiveTTLS
+	}
+	if s < 30 {
+		s = 30
+	}
+	if s > 86400 {
+		s = 86400
+	}
+	return time.Duration(s) * time.Second
+}
+
 // FilesConfig controls which files a paired phone can open by path, and
 // how large a file it can send.
 type FilesConfig struct {
@@ -146,6 +182,7 @@ func Default() *Config {
 		Hooks:       HooksConfig{PermissionTimeoutS: 60, PermissionTimeoutDetachedS: 300},
 		Cswap:       CswapConfig{Binary: "cswap", PollIntervalS: 150},
 		Files:       FilesConfig{Roots: []string{"~", "/tmp"}, MaxUploadMB: DefaultMaxUploadMB},
+		Accounts:    AccountsConfig{LiveTTLS: DefaultLiveTTLS},
 		Claude:      ProviderConfig{Binary: "claude"},
 		Codex:       ProviderConfig{Binary: "codex"},
 		Antigravity: ProviderConfig{Binary: "agy"},

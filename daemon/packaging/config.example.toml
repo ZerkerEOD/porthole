@@ -35,6 +35,10 @@ permission_timeout_s = 60   # how long a permission prompt waits for the phone
 roots = ["~", "/tmp"]       # folders whose files the phone can open by path (hidden folders are never served)
 max_upload_mb = 250         # largest file the phone can send
 
+[accounts]
+live = true                 # ask each agent's own CLI for current usage when the account page is opened
+live_ttl_s = 300            # how long an answer is kept, in seconds
+
 [cswap]
 enabled = true              # auto-off when cswap is not on PATH
 poll_interval_s = 150       # cache reads; cswap owns the real network cadence

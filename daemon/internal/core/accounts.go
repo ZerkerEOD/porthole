@@ -2,10 +2,14 @@ package core
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/accounts/cswap"
+	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -20,16 +24,202 @@ const (
 	legacyAccount = "codex"  // the provider whose account has its own wire key
 )
 
-// ProviderAccount is one provider's signed-in account as far as local files
-// and transcripts show it.
+// ProviderAccount is one provider's signed-in account: what its files and
+// transcripts show, and over that what its CLI answered when last asked.
 type ProviderAccount struct {
 	Email      string                 `json:"email,omitempty"`
 	RateLimits *transcript.RateLimits `json:"rate_limits,omitempty"`
 	SeenAt     time.Time              `json:"seen_at,omitempty"`
-	// Stats are figures the provider adds up from its own files, and Note
-	// says what they cover or why there are none.
+	// Limits are allowances that are not a five-hour and weekly pair.
+	Limits []provider.AccountLimit `json:"limits,omitempty"`
+	Plan   string                  `json:"plan,omitempty"`
+	// Stats are figures without a bar, and Note says what the figures
+	// cover or why there are none.
 	Stats []provider.AccountStat `json:"stats,omitempty"`
 	Note  string                 `json:"note,omitempty"`
+	// Source says where the usage figures come from: SourceLive when the
+	// provider's CLI was asked, SourceFiles when they are what it left on
+	// disk. AsOf is when they were true.
+	Source string    `json:"source,omitempty"`
+	AsOf   time.Time `json:"as_of,omitzero"`
+	// Refreshing is set while the CLI is being asked; an update follows.
+	Refreshing bool `json:"refreshing,omitempty"`
+	// LiveError is why the last attempt to ask failed.
+	LiveError string `json:"live_error,omitempty"`
+}
+
+// Where an account's usage figures come from.
+const (
+	SourceLive  = "live"
+	SourceFiles = "files"
+)
+
+// How live usage is paced: how long a failed attempt is left alone, how
+// soon a person pulling the page down may ask again, and how long one
+// attempt may take.
+var (
+	liveFailWait  = 60 * time.Second
+	liveForceWait = 30 * time.Second
+	liveTimeout   = 40 * time.Second
+)
+
+// liveEntry is what a provider's CLI last said about an account's usage.
+type liveEntry struct {
+	account  string // the account it was asked about
+	usage    provider.AccountUsage
+	at       time.Time // when usage was obtained; zero before the first answer
+	tried    time.Time // when the last attempt started
+	err      string    // why the last attempt failed; "" when it did not
+	hint     string    // why there is nothing to ask, for the person
+	inflight bool
+}
+
+// overlayLive lays what the provider's CLI last answered over the figures
+// from its files, in a copy that is about to be handed out. acctMu must be
+// held.
+func (r *Registry) overlayLive(name string, a *ProviderAccount) {
+	a.Source = SourceFiles
+	if a.RateLimits != nil {
+		a.AsOf = a.SeenAt
+	}
+	le := r.live[name]
+	if le == nil || le.account != a.Email {
+		return
+	}
+	a.Refreshing = le.inflight
+	a.LiveError = le.err
+	if le.hint != "" {
+		// Nothing to ask here: the files' figures stand, with what would
+		// change that.
+		if a.Note != "" {
+			a.Note += " "
+		}
+		a.Note += le.hint
+	}
+	if le.at.IsZero() {
+		return
+	}
+	u := le.usage
+	a.Source, a.AsOf = SourceLive, le.at
+	if u.RateLimits != nil {
+		// Limits a session reported after the answer are newer still.
+		if a.RateLimits == nil || !a.SeenAt.After(le.at) {
+			a.RateLimits, a.SeenAt = u.RateLimits, le.at
+		} else {
+			a.AsOf = a.SeenAt
+		}
+	}
+	a.Limits, a.Plan = u.Limits, u.Plan
+	if a.Plan == "" && a.RateLimits != nil {
+		a.Plan = a.RateLimits.Plan
+	}
+	// The answer's figures first, then what the files add up.
+	a.Stats = append(append([]provider.AccountStat(nil), u.Stats...), a.Stats...)
+	a.Note = u.Note
+}
+
+// RefreshLiveUsage asks the CLIs of the providers that can for their
+// accounts' current usage, in the background, and tells the listeners as
+// each answers. It is for when a person looks at the account view: an
+// answer younger than the configured time is kept, a failure is left alone
+// for a minute, and force (the person pulled the page down) shortens the
+// wait to half a minute. It reports whether anything was started.
+func (r *Registry) RefreshLiveUsage(force bool) bool {
+	if !r.cfg.Accounts.LiveOn() {
+		return false
+	}
+	now := time.Now()
+	ttl := r.cfg.Accounts.LiveTTL()
+	type job struct {
+		name string
+		lr   provider.LiveUsageReader
+		env  provider.LiveUsageEnv
+	}
+	var jobs []job
+	for _, p := range r.provs {
+		lr, ok := p.(provider.LiveUsageReader)
+		if !ok || !r.Enabled(p.Name()) {
+			continue
+		}
+		profs := r.profilesOf(p.Name())
+		if len(profs) == 0 {
+			continue
+		}
+		name := p.Name()
+		r.acctMu.Lock()
+		var held *ProviderAccount
+		if name == legacyAccount {
+			held = r.accts.Codex
+		} else {
+			held = r.accts.Providers[name]
+		}
+		if held == nil || held.Email == "" {
+			// Nobody is signed in: nothing to ask about.
+			r.acctMu.Unlock()
+			continue
+		}
+		le := r.live[name]
+		if le == nil || le.account != held.Email {
+			le = &liveEntry{account: held.Email}
+			r.live[name] = le
+		}
+		wait, floor := ttl, time.Duration(0)
+		if pc, ok := p.(provider.LiveUsagePacer); ok {
+			var keep time.Duration
+			if keep, floor = pc.LiveUsagePace(); keep > wait {
+				wait = keep
+			}
+		}
+		if le.err != "" && liveFailWait < wait {
+			wait = liveFailWait
+		}
+		if force && liveForceWait < wait {
+			wait = liveForceWait
+		}
+		if wait < floor {
+			wait = floor
+		}
+		if le.inflight || (!le.tried.IsZero() && now.Sub(le.tried) < wait) {
+			r.acctMu.Unlock()
+			continue
+		}
+		le.inflight, le.tried = true, now
+		r.acctMu.Unlock()
+		jobs = append(jobs, job{name, lr, provider.LiveUsageEnv{Binary: r.Binary(p), ProfileDir: profs[0].Dir, Account: held.Email, Tmux: r.tm, WorkDir: filepath.Join(config.StateDir(), "usage")}})
+	}
+	for _, j := range jobs {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), liveTimeout)
+			defer cancel()
+			started := time.Now()
+			u, err := j.lr.LiveUsage(ctx, j.env)
+			r.acctMu.Lock()
+			le := r.live[j.name]
+			if le == nil || le.account != j.env.Account {
+				// The account changed meanwhile; this answer is about the old one.
+				r.acctMu.Unlock()
+				return
+			}
+			le.inflight = false
+			switch {
+			case err == nil:
+				le.usage, le.at, le.err, le.hint = u, time.Now(), "", ""
+			case errors.Is(err, provider.ErrNoLiveSource):
+				le.err, le.hint = "", strings.TrimPrefix(err.Error(), provider.ErrNoLiveSource.Error()+": ")
+			default:
+				le.err, le.hint = err.Error(), ""
+			}
+			snap := r.snapshot()
+			r.acctMu.Unlock()
+			if err != nil {
+				r.log.Info("live usage", "provider", j.name, "err", err, "took", time.Since(started).Round(time.Millisecond))
+			} else {
+				r.log.Info("live usage", "provider", j.name, "took", time.Since(started).Round(time.Millisecond))
+			}
+			r.each(func(l Listener) { l.AccountsUpdated(snap) })
+		}()
+	}
+	return len(jobs) > 0
 }
 
 // account returns the entry for a provider, creating it. acctMu must be held.
@@ -57,12 +247,14 @@ func (r *Registry) snapshot() AccountsSnapshot {
 	snap := r.accts
 	if snap.Codex != nil {
 		cp := *snap.Codex
+		r.overlayLive(legacyAccount, &cp)
 		snap.Codex = &cp
 	}
 	if snap.Providers != nil {
 		m := make(map[string]*ProviderAccount, len(snap.Providers))
 		for k, v := range snap.Providers {
 			cp := *v
+			r.overlayLive(k, &cp)
 			m[k] = &cp
 		}
 		snap.Providers = m
@@ -221,7 +413,8 @@ func (r *Registry) accountsLoop(ctx context.Context) {
 
 // RefreshAccounts triggers an out-of-band account refresh (a model switch
 // hook, or someone asking for the account view). cswap itself rate-limits
-// the network and the providers only read their own files, so this is cheap.
+// the network and the providers only read their own files here, so this is
+// cheap; asking their CLIs is RefreshLiveUsage.
 func (r *Registry) RefreshAccounts(ctx context.Context) {
 	var claude any
 	if r.cfg.Cswap.On() && r.cs.Available() {

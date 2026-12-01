@@ -24,7 +24,7 @@ what the CLI reports:
 | Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start |
 | Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
 | Attachments, and opening files an agent names by path | yes | yes | yes | yes |
-| Account and usage | with claude-swap | rate limits | account only | credits used by the CLI this month |
+| Account and usage | with claude-swap | live rate limits | live limits per model group | live plan quotas, with the GitHub CLI |
 
 The sections below that describe prompts, modes, queued messages, commands,
 images and subagents are about Claude Code unless they say otherwise.
@@ -473,12 +473,21 @@ active account and quota windows under **Accounts & usage** and tags each
 session with the account doing the work. Turn this off with
 `[cswap] enabled = false` in [config.toml](config.md).
 
-The other agents each get a card when someone is signed in. The daemon
-reads only files the CLI keeps on the machine: it never calls the provider
-and never opens a credential. What that gives differs by agent:
+The other agents each get a section when someone is signed in. When you
+open the page, the daemon asks each agent's own CLI for the account's
+current usage and keeps the answer for five minutes; pulling the page down
+asks again (at most every 30 seconds). Each section says whether its figures
+are **live** or **from files**, and how old they are. Nothing is asked while
+nobody is looking at the page.
 
-| Agent | Account | Usage |
-|---|---|---|
-| Codex | the address in its sign-in file | The rate limits Codex was last told, taken from its newest session file: the 5-hour and weekly windows and the plan. They are as old as that session. A window whose reset time has passed is shown empty, with the date it reset. |
-| Copilot | the GitHub login | The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not counted, and the allowance itself is not stored anywhere on the machine, so there is no percentage. |
-| Antigravity | the address its CLI last signed in as, from its log | None. The CLI asks Google for its quota when it needs it and keeps no copy. |
+| Agent | Account | Live usage | Without it |
+|---|---|---|---|
+| Codex | the address in its sign-in file | The 5-hour and weekly limits and the plan, as the service has them now: the same figures as the usage page on the web, whichever of Codex, ChatGPT Work or another surface used them. The daemon runs `codex app-server` and makes one request. | The limits Codex last wrote to a session file on this machine, which can be months old. Once their windows have reset the page says so and draws no bars. |
+| Copilot | the GitHub login | Each quota of the plan (premium requests, chat, completions), what is left and when it resets, for the whole account. The Copilot CLI has no command for this, so the daemon runs `gh api /copilot_internal/user` with the GitHub CLI, which needs `gh` installed and signed in as the same account. | The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not in that figure. |
+| Antigravity | the address its CLI last signed in as, from its log | The weekly and 5-hour limit of each model group. The CLI shows these only in its `/usage` view, so the daemon starts `agy` in a tmux session nobody is attached to, in an empty folder of its own, opens that view, reads it and ends the session. No prompt is sent. This takes about six seconds and is kept for fifteen minutes. | None: the CLI keeps no copy of its quota. |
+
+The daemon holds no credential for any of this and calls no service
+itself: each tool signs its own request. If a tool cannot be asked (not
+signed in, offline, an older version), the section keeps the figures it
+had and says why. To go back to files only, set `live = false` under
+`[accounts]` in the [configuration](config.md).

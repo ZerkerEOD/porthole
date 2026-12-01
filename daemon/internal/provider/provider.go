@@ -17,7 +17,8 @@ import (
 //
 // A provider that offers more than the baseline also implements the optional
 // interfaces below (HookInstaller, HookDecoder, SessionExtras,
-// AccountReader, UsageReader, ModelLister, SettingSwitcher, LegacyHookRoute),
+// AccountReader, UsageReader, LiveUsageReader, ModelLister, SettingSwitcher,
+// LegacyHookRoute),
 // which callers find by type
 // assertion.
 type Provider interface {
@@ -404,14 +405,29 @@ type AccountStat struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// AccountUsage is what a CLI's own files say about how much of an account's
-// allowance is used.
+// AccountLimit is one allowance of an account and how much of it is used,
+// for limits that are not the five-hour and weekly pair of RateLimits.
+type AccountLimit struct {
+	Label       string    `json:"label"`
+	UsedPercent float64   `json:"used_percent"`
+	ResetsAt    time.Time `json:"resets_at,omitzero"`
+	// Detail is a short figure beside the bar: "140 of 300 left".
+	Detail string `json:"detail,omitempty"`
+}
+
+// AccountUsage is what is known about how much of an account's allowance
+// is used: from a CLI's own files (UsageReader) or asked for just now
+// (LiveUsageReader).
 type AccountUsage struct {
 	// RateLimits as last reported to the CLI, and when that was. Nil when
-	// the files hold none.
+	// there are none.
 	RateLimits *transcript.RateLimits
 	SeenAt     time.Time
-	// Stats are figures the provider can add up locally.
+	// Limits are allowances of any other shape.
+	Limits []AccountLimit
+	// Plan names the account's plan, when known.
+	Plan string
+	// Stats are figures with no bar to draw.
 	Stats []AccountStat
 	// Note says, in a sentence for the person, what the figures cover or
 	// why there are none.
@@ -423,6 +439,48 @@ type AccountUsage struct {
 // and never touches credentials.
 type UsageReader interface {
 	AccountUsage(profileDir string, now time.Time) AccountUsage
+}
+
+// LiveUsageEnv is what LiveUsage works from.
+type LiveUsageEnv struct {
+	// Binary is the provider's CLI.
+	Binary     string
+	ProfileDir string
+	// Account is the signed-in account as AccountReader names it.
+	Account string
+	// Tmux and WorkDir are for a CLI that shows its usage only on its own
+	// screen: a tmux to start it in, out of sight, and a directory that
+	// belongs to the daemon to start it from. Tmux is nil when there is
+	// none.
+	Tmux    *tmux.Client
+	WorkDir string
+}
+
+// UsageWindowPrefix starts the name of a tmux session and window a provider
+// opens to read usage off its CLI's screen. The registry does not take a
+// CLI running in one for a session.
+const UsageWindowPrefix = "ph-usage-"
+
+// LiveUsagePacer is implemented by a LiveUsageReader that costs more to ask
+// than the configured pace allows for: keep is the least time an answer is
+// kept, floor the least time between two attempts whoever asks.
+type LiveUsagePacer interface {
+	LiveUsagePace() (keep, floor time.Duration)
+}
+
+// ErrNoLiveSource is wrapped by LiveUsage when there is nothing on this
+// machine to ask (a companion tool is missing, or signed in as someone
+// else). The rest of the message says what would change that, as a
+// sentence for the person. It is not a failure to retry soon.
+var ErrNoLiveSource = errors.New("no live source")
+
+// LiveUsageReader is implemented by providers that can ask for an account's
+// current usage. It runs the provider's own CLI, or a tool that carries its
+// own sign-in, and so reaches the provider's service; it never reads a
+// credential itself. The registry calls it only when someone looks at the
+// account view, and keeps the answer for a while.
+type LiveUsageReader interface {
+	LiveUsage(ctx context.Context, env LiveUsageEnv) (AccountUsage, error)
 }
 
 // ---- registry ----
