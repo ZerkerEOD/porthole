@@ -1021,8 +1021,13 @@ class DaemonClient extends ChangeNotifier {
   }
 
   /// Asks the daemon for the current account snapshot.
-  Future<void> refreshAccounts() async {
-    final r = await request('accounts.get');
+  /// Asks the machine for its account view. It answers with what it holds
+  /// and, unless that is recent, asks its agents' CLIs for current usage; an
+  /// `accounts.update` follows when they have answered. [force] is a person
+  /// asking again (pull to refresh), which shortens how long an answer is
+  /// kept.
+  Future<void> refreshAccounts({bool force = false}) async {
+    final r = await request('accounts.get', {if (force) 'force': true});
     if (r['data'] is Map) {
       accounts = (r['data'] as Map).cast<String, dynamic>();
       notifyListeners();

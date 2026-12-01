@@ -662,7 +662,35 @@ Map<String, dynamic> accounts([String machine = demoDaemonId]) {
         'primary': {'used_percent': bb ? 12 : 31, 'window_minutes': 300, 'resets_at': DateTime.now().add(const Duration(hours: 3)).toUtc().toIso8601String()},
         'secondary': {'used_percent': bb ? 40 : 12, 'window_minutes': 10080, 'resets_at': DateTime.now().add(const Duration(days: 5)).toUtc().toIso8601String()},
       },
-      'seen_at': _iso(const Duration(minutes: 12)),
+      'seen_at': _iso(const Duration(minutes: 1)),
+      'plan': 'plus',
+      'source': 'live',
+      'as_of': _iso(const Duration(minutes: 1)),
+    },
+    'providers': {
+      'antigravity': {
+        'email': 'dev@example.com',
+        'source': 'live',
+        'as_of': _iso(const Duration(minutes: 6)),
+        'limits': [
+          {'label': 'Gemini weekly', 'used_percent': bb ? 22 : 9},
+          {'label': 'Gemini 5h', 'used_percent': bb ? 48 : 15},
+        ],
+        'note': "Read from the CLI's own /usage view. Within a group, the models share both limits.",
+      },
+      'copilot': {
+        'email': 'octodev',
+        'source': 'live',
+        'as_of': _iso(const Duration(minutes: 1)),
+        'plan': 'individual',
+        'limits': [
+          {'label': 'Premium requests', 'used_percent': bb ? 71 : 36, 'resets_at': DateTime.now().add(const Duration(days: 19)).toUtc().toIso8601String(), 'detail': bb ? '87 of 300 left' : '192 of 300 left'},
+        ],
+        'stats': [
+          {'label': 'Chat', 'value': 'unlimited'},
+        ],
+        'note': "The plan's figures are GitHub's own, for the whole account: every Copilot client counts.",
+      },
     },
   };
 }
