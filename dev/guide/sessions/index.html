@@ -1569,9 +1569,9 @@ what the CLI reports:</p>
 <tr>
 <td>Account and usage</td>
 <td>with claude-swap</td>
-<td>rate limits</td>
-<td>account only</td>
-<td>credits used by the CLI this month</td>
+<td>live rate limits</td>
+<td>live limits per model group</td>
+<td>live plan quotas, with the GitHub CLI</td>
 </tr>
 </tbody>
 </table>
@@ -2027,35 +2027,47 @@ machine's <code>PATH</code>, the daemon reads its cached account list. The app s
 active account and quota windows under <strong>Accounts &amp; usage</strong> and tags each
 session with the account doing the work. Turn this off with
 <code>[cswap] enabled = false</code> in <a href="../config/">config.toml</a>.</p>
-<p>The other agents each get a card when someone is signed in. The daemon
-reads only files the CLI keeps on the machine: it never calls the provider
-and never opens a credential. What that gives differs by agent:</p>
+<p>The other agents each get a section when someone is signed in. When you
+open the page, the daemon asks each agent's own CLI for the account's
+current usage and keeps the answer for five minutes; pulling the page down
+asks again (at most every 30 seconds). Each section says whether its figures
+are <strong>live</strong> or <strong>from files</strong>, and how old they are. Nothing is asked while
+nobody is looking at the page.</p>
 <table>
 <thead>
 <tr>
 <th>Agent</th>
 <th>Account</th>
-<th>Usage</th>
+<th>Live usage</th>
+<th>Without it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Codex</td>
 <td>the address in its sign-in file</td>
-<td>The rate limits Codex was last told, taken from its newest session file: the 5-hour and weekly windows and the plan. They are as old as that session. A window whose reset time has passed is shown empty, with the date it reset.</td>
+<td>The 5-hour and weekly limits and the plan, as the service has them now: the same figures as the usage page on the web, whichever of Codex, ChatGPT Work or another surface used them. The daemon runs <code>codex app-server</code> and makes one request.</td>
+<td>The limits Codex last wrote to a session file on this machine, which can be months old. Once their windows have reset the page says so and draws no bars.</td>
 </tr>
 <tr>
 <td>Copilot</td>
 <td>the GitHub login</td>
-<td>The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not counted, and the allowance itself is not stored anywhere on the machine, so there is no percentage.</td>
+<td>Each quota of the plan (premium requests, chat, completions), what is left and when it resets, for the whole account. The Copilot CLI has no command for this, so the daemon runs <code>gh api /copilot_internal/user</code> with the GitHub CLI, which needs <code>gh</code> installed and signed in as the same account.</td>
+<td>The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not in that figure.</td>
 </tr>
 <tr>
 <td>Antigravity</td>
 <td>the address its CLI last signed in as, from its log</td>
-<td>None. The CLI asks Google for its quota when it needs it and keeps no copy.</td>
+<td>The weekly and 5-hour limit of each model group. The CLI shows these only in its <code>/usage</code> view, so the daemon starts <code>agy</code> in a tmux session nobody is attached to, in an empty folder of its own, opens that view, reads it and ends the session. No prompt is sent. This takes about six seconds and is kept for fifteen minutes.</td>
+<td>None: the CLI keeps no copy of its quota.</td>
 </tr>
 </tbody>
 </table>
+<p>The daemon holds no credential for any of this and calls no service
+itself: each tool signs its own request. If a tool cannot be asked (not
+signed in, offline, an older version), the section keeps the figures it
+had and says why. To go back to files only, set <code>live = false</code> under
+<code>[accounts]</code> in the <a href="../config/">configuration</a>.</p>
 
 
 

@@ -702,6 +702,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#accounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [accounts]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cswap" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1259,6 +1270,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#accounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [accounts]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cswap" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1394,13 +1416,17 @@ profiles, and offers the repositories it has seen sessions in.
 <a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a><span class="n">roots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"~"</span><span class="p">,</span><span class="w"> </span><span class="s2">"/tmp"</span><span class="p">]</span><span class="w">       </span><span class="c1"># folders whose files the phone can open by path</span>
 <a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="n">max_upload_mb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">250</span><span class="w">         </span><span class="c1"># largest file the phone can send</span>
 <a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a><span class="k">[cswap]</span>
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a><span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">              </span><span class="c1"># auto-off when cswap is not on PATH</span>
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a><span class="n">poll_interval_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">150</span><span class="w">       </span><span class="c1"># cache reads; cswap owns the real network cadence</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a><span class="k">[accounts]</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a><span class="n">live</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">                 </span><span class="c1"># ask each agent's CLI for current usage when the account page is opened</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a><span class="n">live_ttl_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">300</span><span class="w">            </span><span class="c1"># how long an answer is kept</span>
 <a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a><span class="k">[push]</span>
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a><span class="n">relay_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span><span class="w">              </span><span class="c1"># empty = push off. The relay the app uses, without its credential</span>
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a><span class="w">                            </span><span class="c1"># (e.g. https://relay.zerkersec.io or your own Worker).</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a><span class="k">[cswap]</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a><span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">              </span><span class="c1"># auto-off when cswap is not on PATH</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a><span class="n">poll_interval_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">150</span><span class="w">       </span><span class="c1"># cache reads; cswap owns the real network cadence</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a><span class="k">[push]</span>
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a><span class="n">relay_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span><span class="w">              </span><span class="c1"># empty = push off. The relay the app uses, without its credential</span>
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a><span class="w">                            </span><span class="c1"># (e.g. https://relay.zerkersec.io or your own Worker).</span>
 </code></pre></div>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
 <h3 id="top-level">Top level<a class="headerlink" href="#top-level" title="Permanent link">&para;</a></h3>
@@ -1535,6 +1561,28 @@ profiles, and offers the repositories it has seen sessions in.
 <td><code>max_upload_mb</code></td>
 <td><code>250</code></td>
 <td>The largest file the phone can send as an attachment, in megabytes.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="accounts"><code>[accounts]</code><a class="headerlink" href="#accounts" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>live</code></td>
+<td><code>true</code></td>
+<td>When someone opens <strong>Accounts &amp; usage</strong>, ask each agent's own CLI for the account's current usage: <code>codex app-server</code> for Codex, <code>gh api /copilot_internal/user</code> for Copilot, and Antigravity's <code>/usage</code> view in a tmux session of the daemon's own. <code>false</code> shows only what the tools left in their files. See <a href="../sessions/#accounts-and-usage">Accounts and usage</a>.</td>
+</tr>
+<tr>
+<td><code>live_ttl_s</code></td>
+<td><code>300</code></td>
+<td>How long an answer is kept before the tool is asked again, in seconds (at least 30). Antigravity's is kept for at least fifteen minutes whatever this says.</td>
 </tr>
 </tbody>
 </table>
