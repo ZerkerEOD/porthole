@@ -48,9 +48,15 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
 ## Sessions
 
 **A session is read-only**
-:   Only sessions running inside tmux can be controlled. Start them with
-    `porthole wrap claude` (or `codex`), or from the app's **New session**. A
-    finished session can be restarted under tmux with **Resume in tmux…**.
+:   Only sessions running inside tmux or a Crabitty window can be controlled.
+    Start them with `porthole wrap claude` (or `codex`), in a Crabitty window,
+    or from the app's **New session**. A finished session can be restarted in
+    a terminal with **Resume in tmux…** or **Resume in Crabitty…**. An agent in
+    a Crabitty window that still shows read-only: run `porthole doctor`,
+    which says when the installed Crabitty or its running service is too old
+    (restart Crabitty after an upgrade), and check that the window was not
+    opened with a one-off command or its own configuration file, which makes
+    an ordinary window.
     See [Sessions](../guide/sessions.md#controllable-or-read-only).
 
 **A session is missing**
@@ -93,7 +99,7 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
 :   The daemon that started the run has restarted, usually because the
     command itself reinstalled it. The new daemon picks the run up from
     disk, finishes the card and sends the output if asked; the card then
-    says "recovered". A window whose command has ended stays in tmux for ten
+    says "recovered". A window or tab whose command has ended stays for ten
     minutes and is closed by the daemon; the app never follows a dead window,
     so use **Full output** on the card instead.
 

@@ -2,7 +2,8 @@
 
 Follow and control Claude Code, Codex, Antigravity CLI and GitHub Copilot CLI
 sessions from a phone. A daemon on the machine where the agents run reads
-their transcript files and drives their tmux sessions; the app connects to it
+their transcript files and drives their terminal sessions (tmux, or Crabitty);
+the app connects to it
 over your LAN or VPN.
 
 Documentation: <https://zerkersec.io/porthole/docs/>
@@ -15,7 +16,7 @@ From the phone you can:
 - answer permission prompts and plan approvals, and switch the permission
   mode (manual, accept edits, plan, auto);
 - run a command Claude suggested, either inside the session with Claude
-  Code's `!` prefix or in a separate tmux window, and have the output land in
+  Code's `!` prefix or in a separate terminal window, and have the output land in
   the conversation;
 - send a photo for Claude to look at, and see the images Claude looked at or
   produced;
@@ -64,7 +65,7 @@ hosted one, available to supporters at
 The daemon binds only loopback, private and VPN addresses. Connections use
 TLS 1.3 with the certificate pinned by the app at pairing. Each phone holds a
 device token that the daemon stores hashed. Pairing codes are single use.
-Input reaches tmux as literal keystrokes. Details:
+Input reaches the terminal as literal keystrokes. Details:
 [security](https://zerkersec.io/porthole/docs/latest/reference/security/).
 
 ## License

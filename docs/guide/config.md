@@ -47,6 +47,13 @@ binary = "copilot"
 binary = "tmux"
 session_prefix = "ph"       # spawned sessions are named ph-<provider>-<id>
 
+[crabitty]
+enabled = true              # used when Crabitty is installed
+binary = "crabitty"
+
+[terminal]
+default = ""                # "" = Crabitty when installed, else tmux; or "tmux" / "crabitty"
+
 [hooks]
 permission_timeout_s = 60   # how long a permission prompt waits for a phone that is watching
 permission_timeout_detached_s = 300  # ... when no terminal is attached and the phone must answer
@@ -94,14 +101,29 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | Key | Default | Meaning |
 |---|---|---|
 | `binary` | `tmux` | Name or path of tmux. |
-| `session_prefix` | `ph` | Sessions started from the app are named `<prefix>-<provider>-<id>`. |
+| `session_prefix` | `ph` | Sessions started from the app are named `<prefix>-<provider>-<id>`, in tmux and in Crabitty. A session with such a name is one the daemon may close ten minutes after its agent exits. |
+
+### `[crabitty]`
+
+Crabitty is not publicly available yet; without it these keys do nothing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Drive Crabitty when it is installed. `false` leaves it alone: agents in Crabitty windows are then read-only. |
+| `binary` | `crabitty` | Name or path of the `crabitty` command. The daemon runs only this command; it never talks to Crabitty's service directly. |
+
+### `[terminal]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `default` | not set | The terminal a session started from the app runs in when the app names none: `"tmux"` or `"crabitty"`. Not set, it is Crabitty when installed and new enough, else tmux. `porthole doctor` prints which. |
 
 ### `[hooks]`
 
 | Key | Default | Meaning |
 |---|---|---|
 | `permission_timeout_s` | `60` | How long a Claude Code permission prompt waits for a phone that has the session open before the terminal prompt takes over. |
-| `permission_timeout_detached_s` | `300` | The wait when no phone is watching, the session was opened from a phone, and no terminal is attached to its tmux session, so a push notification can be answered. With a terminal attached the prompt goes straight to the terminal; the phone can still answer it from the screen. |
+| `permission_timeout_detached_s` | `300` | The wait when no phone is watching, the session was opened from a phone, and no terminal is attached to its terminal session (no tmux client, no Crabitty window), so a push notification can be answered. With a terminal attached the prompt goes straight to the terminal; the phone can still answer it from the screen. |
 
 ### `[files]`
 
@@ -114,7 +136,7 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `live` | `true` | When someone opens **Accounts & usage**, ask each agent's own CLI for the account's current usage: `codex app-server` for Codex, `gh api /copilot_internal/user` for Copilot, and Antigravity's `/usage` view in a tmux session of the daemon's own. `false` shows only what the tools left in their files. See [Accounts and usage](sessions.md#accounts-and-usage). |
+| `live` | `true` | When someone opens **Accounts & usage**, ask each agent's own CLI for the account's current usage: `codex app-server` for Codex, `gh api /copilot_internal/user` for Copilot, and Antigravity's `/usage` view in a terminal session of the daemon's own. `false` shows only what the tools left in their files. See [Accounts and usage](sessions.md#accounts-and-usage). |
 | `live_ttl_s` | `300` | How long an answer is kept before the tool is asked again, in seconds (at least 30). Antigravity's is kept for at least fifteen minutes whatever this says. |
 
 ### `[cswap]`

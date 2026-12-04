@@ -11,20 +11,22 @@ The phone app talks to the daemon over a WebSocket on a LAN or VPN address,
 with TLS 1.3 and a self-signed certificate the app pins at pairing. The daemon
 runs as the user who owns the agent sessions and refuses to start as root. It
 reads agent transcripts from disk, receives hook events over a local unix
-socket, drives terminals through tmux, and, when a relay URL is configured,
+socket, drives terminals through tmux and Crabitty, and, when a relay URL is configured,
 posts encrypted notices to the relay, which forwards them through FCM. The
 phone and the hook process cross a boundary (the pinned certificate with the
-device token, and the socket file permission); the daemon and the user's tmux
-panes and transcript files do not, since the daemon has the same access as the
-user.
+device token, and the socket file permission); the daemon and the user's
+terminal panes and transcript files do not, since the daemon has the same
+access as the user. The daemon reaches Crabitty only by running the
+`crabitty` command as that user, which Crabitty's session service accepts
+from the same account on the same machine and from no other.
 
 ```
 [Phone app] ──wss, TLS 1.3, pinned certificate, bearer device token──┐
    (LAN or VPN address only)                                          ▼
                                                       [porthole daemon, runs as the user]
                                                         │        │           │
-   transcript JSONL (read only) ◄───────────────────────┘        │           └──► [tmux] send-keys, paste-buffer, capture-pane
-   the agents' own session folders                               │
+   transcript JSONL (read only) ◄───────────────────────┘        │           ├──► [tmux] send-keys, paste-buffer, capture-pane, kill-pane
+   the agents' own session folders                               │           └──► [crabitty] send, capture, stream, new, kill
                                                                  │
    [agent CLI hook process] ──unix socket, mode 0600────────────►┘
                                                                  │
@@ -95,12 +97,14 @@ Every paired phone holds the same rights; there are no per-device scopes. Over
 the WebSocket a phone can:
 
 - list sessions, including title and working directory, and subscribe to the
-  transcript events and the tmux screen of any session the daemon discovers;
+  transcript events and the terminal screen of any session the daemon discovers;
 - page through transcript history (the daemon only reads transcript files);
-- send text to a session that has a tmux pane. The daemon passes the text to
-  `send-keys -l` (or `set-buffer` and `paste-buffer` for multi-line text) as a
-  separate argument, never through a shell, and takes the pane id from its own
-  session list rather than from the client;
+- send text to a session that has a pane in tmux or Crabitty. The daemon
+  passes the text to tmux's `send-keys -l` (or `set-buffer` and
+  `paste-buffer` for multi-line text) or to `crabitty send` (after `--`, or
+  on standard input for a paste) as a separate argument, never through a
+  shell, and takes the pane id from its own session list rather than from
+  the client;
 - press named keys from a fixed allowlist (Enter, Escape, arrows, C-c and the
   like) or single printable characters, up to 32 per message;
 - answer a pending permission prompt with allow or deny. The daemon holds the
@@ -108,7 +112,22 @@ the WebSocket a phone can:
   random id, and accepts an answer only for an id that is still pending. After
   `hooks.permission_timeout_s` (default 60) the hook returns no decision and
   the terminal prompt appears as usual;
-- start a session. The daemon builds the argv itself from the configured
+- list every tmux and Crabitty session of the user, with or without an
+  agent in it: its name, its windows or tabs, and for each pane the program
+  running, its working directory and its title, with control characters
+  removed;
+- close a pane, the window or tab that holds it, or a whole terminal
+  session, which ends the programs in it, an agent or not. For an agent
+  session the daemon first checks that the pane still holds that agent's
+  process. For a pane from the list the phone must return the token listed
+  with it, which stops matching once the pane, its session or its program
+  is another one. The daemon names what to close by the terminal's own ids,
+  never by a name the phone sent, and refuses the session it uses to read
+  an account's usage. An agent whose pane was closed and which still runs
+  is sent SIGTERM after two seconds and SIGKILL three seconds later, and
+  only while its process id still names the same process. On Linux,
+  Crabitty itself ends what is left in a closed pane after two seconds;
+- start a session, in tmux or Crabitty. The daemon builds the argv itself from the configured
   binary, the `--resume`, `--permission-mode` and `--model` values (at most 64
   characters each, letters, digits and `-_.:[]` only), an effort from the
   agent's own list, and the prompt after `--`. The directory passes `insideWorkspace` in
@@ -132,8 +151,9 @@ coalesces screen snapshots per session so a fast terminal cannot queue
 unbounded output.
 
 A stolen phone or token therefore reads code and conversations, types into
-running agents, answers their permission prompts and starts new agents in the
-allowed directories, from any address that reaches the daemon. There is no
+running agents, answers their permission prompts, starts new agents in the
+allowed directories, and sees and closes the user's tmux and Crabitty
+sessions, from any address that reaches the daemon. There is no
 second factor; the mitigation is `porthole devices revoke`, which takes effect
 within a second, and keeping the daemon reachable only over the VPN.
 
@@ -224,7 +244,7 @@ command lines; a phone can only cause the asking, by opening the page.
 | --- | --- | --- |
 | Codex | `codex app-server`, one `account/rateLimits/read` request on its standard input, then it is stopped | OpenAI, as Codex does for its own status line |
 | Copilot | `gh api /copilot_internal/user`, and only when its answer names the account Copilot is signed in as | GitHub's API, with the GitHub CLI's token |
-| Antigravity | `agy` in a tmux session named `ph-usage-antigravity`, started in the empty directory `usage/antigravity` under the daemon's state directory; the daemon types `/usage`, reads the screen and ends the session | Google, as the CLI does when it starts |
+| Antigravity | `agy` in a tmux or Crabitty session named `ph-usage-antigravity`, started in the empty directory `usage/antigravity` under the daemon's state directory; the daemon types `/usage`, reads the screen and ends the session | Google, as the CLI does when it starts |
 
 Antigravity asks whether to trust the folder it is started in. The daemon
 answers yes for that one directory, which it creates itself with mode 0700

@@ -49,15 +49,17 @@ prompts, replies, tool calls and results, and with **Show thinking** the
 model's thinking. It opens at the bottom unless you change **Open chats at**
 in Settings, and while you are at the bottom it stays there as new messages
 and images arrive. Scroll up to **Load earlier**. The input bar types into the
-session's tmux window, so slash commands and your own skills work as they do
+session's terminal pane, so slash commands and your own skills work as they do
 at the keyboard.
 
-- **Terminal view** switches to the live tmux pane for menus, prompts and
+- **Terminal view** switches to the live terminal pane for menus, prompts and
   anything the chat view cannot show, with a key bar for Enter, Escape, arrows
   and control keys.
 - **Interrupt (Esc)** stops the agent mid-turn.
-- **Resume in tmux…** restarts a finished session inside tmux so it becomes
-  controllable.
+- **Resume in tmux…** (or **Resume in Crabitty…**) restarts a finished session
+  in a terminal so it becomes controllable.
+- **Close…** ends the agent and closes its pane, its window or tab, or its
+  whole terminal session; see [Closing sessions and terminals](../guide/sessions.md#closing-sessions-and-terminals).
 - A permission request appears as a card with the tool name and input and
   **Allow** and **Deny** buttons. A prompt the terminal is already showing,
   or a plan waiting for approval, appears as a card with the same choices the
@@ -88,8 +90,8 @@ at the keyboard.
   list; see [Subagents](../guide/sessions.md#subagents).
 
 The header shows the machine, session status, repository, model and the
-account doing the work. A session that is not running inside tmux shows a
-read-only notice; see [Sessions](../guide/sessions.md#controllable-or-read-only).
+account doing the work. A session that is not running in tmux or a Crabitty
+window shows a read-only notice; see [Sessions](../guide/sessions.md#controllable-or-read-only).
 
 ### New session
 
@@ -100,7 +102,8 @@ a permission mode where the agent has them (**Manual**, **Plan mode**,
 **Accept edits**, **Auto mode**), a [model and effort](../guide/sessions.md#model-and-effort)
 if you do not want the agent's defaults, and an optional first prompt with
 any files to go with it. The session runs inside a tmux session
-you can also attach to from a terminal.
+you can also attach to from a terminal, or, where Crabitty is installed, in
+a Crabitty session you can open in a window.
 
 ### Machines
 

@@ -4,7 +4,9 @@ The daemon runs on the computer where your agent CLIs run, as your own
 user. It needs:
 
 - Linux, macOS, or [Windows through WSL2](windows.md).
-- `tmux`, for sessions you want to control from the phone.
+- `tmux`, for sessions you want to control from the phone. (Crabitty, a
+  terminal by Porthole's author, does the same without tmux, but is not
+  publicly available yet.)
 - At least one agent CLI on your `PATH`: `claude`, `codex`, `agy` (Antigravity CLI) or `copilot`.
 - A private address the phone can reach: the same Wi-Fi, or a VPN such as
   WireGuard, Tailscale or NetBird. The daemon never listens on a public address.
@@ -30,15 +32,15 @@ porthole install
 
 1. Copies the running binary to `~/.local/bin/porthole` if it is not already there.
 2. Sets up a user service so the daemon starts at login and restarts if it crashes.
-   Sessions started from the app run in tmux outside the service, so restarting or
-   upgrading the daemon leaves them running:
+   Sessions started from the app run in tmux or Crabitty outside the service, so
+   restarting or upgrading the daemon leaves them running:
     - Linux: writes `~/.config/systemd/user/porthole.service`, runs
       `systemctl --user daemon-reload` and `systemctl --user enable --now porthole`,
       then tries `loginctl enable-linger` so the service also runs while you are
       logged out. If linger needs root it prints the `sudo` command to run.
     - macOS: writes `~/Library/LaunchAgents/io.zerkersec.porthole.daemon.plist`
       and loads it.
-3. Runs the same checks as [`porthole doctor`](../guide/cli.md#doctor): tmux, the CLIs, the
+3. Runs the same checks as [`porthole doctor`](../guide/cli.md#doctor): the terminals, the CLIs, the
    profiles it will watch, and whether the daemon answers.
 4. Installs the hooks of the agent CLIs it finds, the same as
    [`porthole install-hooks`](../guide/cli.md#install-hooks). The hooks deliver

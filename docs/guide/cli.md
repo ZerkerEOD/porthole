@@ -41,7 +41,8 @@ checks and installs the hooks, then prints what to do next.
 porthole doctor
 ```
 
-Prints the config file in use, the workspaces, where `tmux`, each agent CLI
+Prints the config file in use, the workspaces, where `tmux`, `crabitty` (or
+why it is not used), the terminal new sessions start in, each agent CLI
 (`claude`, `codex`, `agy`, `copilot`) and `cswap` were found, each agent profile the
 daemon will watch and whether the hooks are installed in it, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
@@ -128,7 +129,7 @@ porthole status
 ```
 
 Prints the version, machine name, pid, uptime, session and device counts,
-whether tmux and cswap were detected, the bound addresses with the interface
+whether a terminal the daemon can drive and cswap were detected, the bound addresses with the interface
 and kind (loopback, lan, vpn) of each, the last ten connection attempts
 from phones (time, source address, path, result and device), and the last
 ten commands run from a phone with **Run in a window** (id, session, state,
@@ -140,7 +141,7 @@ exit code and start time).
 porthole sessions [--json]
 ```
 
-Lists the sessions the daemon knows about: provider, status, the tmux session
+Lists the sessions the daemon knows about: provider, status, the terminal session
 when controllable, repository, title, last update and id. `--json` prints the
 raw records.
 
@@ -219,7 +220,9 @@ porthole wrap <claude|codex|antigravity|copilot> [args...]
 
 Starts the CLI inside a tmux session in the current directory, so the app can
 control it, and attaches your terminal. Extra arguments are passed to the CLI.
-Inside tmux already, it opens a new window instead of nesting.
+Inside tmux already, it opens a new window instead of nesting. In a Crabitty
+window, where the CLI is controllable as it is, it starts the CLI in place
+and tmux is not needed.
 
 ## Internal commands
 

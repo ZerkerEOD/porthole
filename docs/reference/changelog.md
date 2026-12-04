@@ -4,6 +4,31 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
+## Unreleased
+
+Needs an app build that has the Terminals screen; older apps keep working and
+show a Crabitty session as an ordinary controllable one.
+
+- **Close from the phone.** A controllable session's menu has **Close…**: end
+  the agent and close its pane, its window or tab, or its whole terminal
+  session. The confirmation says what each choice takes.
+- **Terminals.** A new screen per machine lists every tmux and Crabitty
+  session with its windows or tabs and panes, whether or not an agent runs in
+  it, and closes any of them. Stray shells and leftover sessions no longer
+  have to be cleaned up at the machine.
+- **Sessions started from the app clean up after themselves.** The pane is
+  kept for ten minutes after the agent exits, so its last screen can be read,
+  and is then closed. Earlier it stayed in tmux until you removed it.
+- **Crabitty as a second terminal.** An agent started in a Crabitty window is
+  controllable with nothing started first, and the window stays usable at the
+  machine while the phone types. Where Crabitty is installed, **New session**
+  starts there unless you pick tmux; `[terminal] default` sets it for the
+  machine. Crabitty is a terminal by Porthole's author and is not publicly
+  available yet. See [Controllable or read-only](../guide/sessions.md#controllable-or-read-only).
+- `porthole wrap` in a Crabitty window starts the CLI in place, without tmux.
+- `porthole doctor` reports both terminals and the one new sessions start in,
+  and honours `[tmux] binary`.
+
 ## 0.2.0 (2026-11-27)
 
 Needs app 1.0 or newer. If you upgrade from 0.1.0, read the

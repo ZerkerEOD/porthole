@@ -11,15 +11,15 @@ it.
 ## What each agent supports
 
 Every agent gets the chat, live and from history, starting and resuming from
-the app, typing into a session that runs in tmux, the terminal view, its
+the app, typing into a [controllable](#controllable-or-read-only) session, the terminal view, its
 slash commands, and a notification when a turn ends. The rest depends on
 what the CLI reports:
 
 | | Claude Code | Codex | Antigravity CLI | Copilot CLI |
 |---|---|---|---|---|
 | Working and ready status | hooks | the transcript, once you have opened the session | hooks and the terminal screen | hooks and the terminal screen |
-| Permission prompts on the phone | yes | in the terminal view | yes, for sessions in tmux | yes |
-| Multiple-choice questions | yes | in the terminal view | yes, for sessions in tmux | in the terminal view |
+| Permission prompts on the phone | yes | in the terminal view | yes, for controllable sessions | yes |
+| Multiple-choice questions | yes | in the terminal view | yes, for controllable sessions | in the terminal view |
 | Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
 | Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start |
 | Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
@@ -32,11 +32,26 @@ images and subagents are about Claude Code unless they say otherwise.
 ## Controllable or read-only
 
 The app can read any session the daemon can see. It can type into a session
-only when that session runs inside tmux, because tmux is how the daemon
-delivers keystrokes and captures the screen. There are two ways to get a
-controllable session:
+only when that session runs in a terminal the daemon can drive, because that
+terminal is how the daemon delivers keystrokes and reads the screen. Such a
+session is called controllable on this site. Porthole drives two terminals:
 
-- Start it from the terminal with `porthole wrap`:
+- **tmux.** An agent running in a tmux pane is controllable.
+- **Crabitty.** An agent running in a Crabitty window is controllable, with
+  nothing started first: every Crabitty window, tab and split is a session
+  of Crabitty's background service, which the daemon reads and types into
+  while the window stays open and usable at the machine. Crabitty is a
+  terminal by Porthole's author that is not publicly available yet; what
+  this site says about it applies once it is.
+
+There are three ways to get a controllable session:
+
+- Start the agent in a Crabitty window, the way you start it anywhere.
+  A window opened with a one-off command (`crabitty -e …`) or its own
+  configuration file is an ordinary window, not a session, and an agent in
+  it is read-only.
+
+- Start it from another terminal with `porthole wrap`:
 
     ```sh
     cd ~/code/my-project
@@ -46,15 +61,47 @@ controllable session:
 
     `wrap` opens a tmux session in the current directory and runs the CLI in
     it, attaching your terminal. If you are already inside tmux, it opens a new
-    window instead of nesting.
+    window instead of nesting. In a Crabitty window it starts the CLI in
+    place, since that is already controllable.
 
-- Start it from the app with **New session**. These run inside tmux, named
-  `ph-<provider>-<id>`, and you can attach to them from a terminal too.
+- Start it from the app with **New session**. These run in a terminal session
+  named `ph-<provider>-<id>` that nobody is looking at; you can attach to it
+  from a terminal (tmux) or open it in a Crabitty window. With both
+  terminals installed the app offers the choice and starts in Crabitty
+  unless you pick tmux; [`[terminal] default`](config.md#terminal) sets it
+  for the machine.
 
-A session started any other way (plain `claude` in a terminal, an IDE
+A session started any other way (plain `claude` in another terminal, an IDE
 integration) is shown read-only: you can follow it, but the input bar and the
-terminal view are disabled. Once it has finished, **Resume in tmux…** restarts
-it under tmux and makes it controllable.
+terminal view are disabled. Once it has finished, **Resume in tmux…** (or
+**Resume in Crabitty…**) restarts it in a terminal and makes it controllable.
+
+## Closing sessions and terminals
+
+A controllable session's menu (⋮) has **Close…**. It asks how much to close
+and says what each choice takes:
+
+- **Its pane**: the agent ends and its pane closes. A window or session
+  goes with it when that was its last pane.
+- **Its window** (tmux) or **Its tab** (Crabitty): every pane in it.
+- **The whole session**: every window or tab of the terminal session.
+
+Closing hangs the programs up, as closing a terminal window does. An agent
+that ignores the hang-up is ended within about five seconds. The
+conversation stays in the history and can be resumed.
+
+**Terminals**, in a machine's menu on the home screen and in the machine
+view's top bar, lists every tmux and Crabitty session on the machine with
+its windows or tabs and its panes: the ones an agent runs in, commands
+started from the app, and shells nothing of Porthole's runs in. Each pane,
+window or tab, and session has its own close button, with the same
+confirmation. The daemon closes only what was listed: if a pane changed
+hands between the list and your tap, it refuses and the list is read
+again.
+
+A session started from the app keeps its pane after the agent exits, so
+the last screen can be read at the machine. The daemon closes that pane ten
+minutes later. It never closes anything on its own that it did not start.
 
 ## Choosing where sessions start
 
@@ -103,8 +150,8 @@ ends while a background command is still running is not reported as finished
 until that command is done. The Antigravity app and IDE read the same file;
 the daemon ignores their events.
 
-Antigravity has no hook for a prompt that waits on screen, so for a session
-in tmux the daemon reads the terminal instead, every few seconds. A command
+Antigravity has no hook for a prompt that waits on screen, so for a
+controllable session the daemon reads the terminal instead, every few seconds. A command
 that needs approval, a question from the model and the "Do you trust this
 folder?" check at the first start in a directory each appear in the app as a
 card with the choices the terminal offers; tapping one presses that choice's
@@ -112,7 +159,7 @@ key. **Deny** presses Esc, which Antigravity treats as declining and which
 ends the turn. Antigravity's own menus (models, settings, conversations) are
 not read. The screen is also how the daemon learns that a turn was cancelled
 or ended on a declined command, because Antigravity runs no hook then. A
-session outside tmux has no screen to read: it can show as working after you
+read-only session has no screen to read: it can show as working after you
 cancel a turn at the keyboard, until its next turn ends.
 
 For Copilot CLI it writes one file of its own, `~/.copilot/hooks/porthole.json`,
@@ -125,8 +172,8 @@ draws its own prompt in the terminal, which the daemon then reads and shows
 with the terminal's choices; **Deny** there presses Esc, which stops the
 turn. The same goes for the "Do you trust the files in this folder?" check
 when a session starts in a folder Copilot has not seen. Copilot runs no hook
-when you interrupt a turn, so for a session in tmux the daemon takes that
-from the screen as well. Porthole installs no `preToolUse` hook: Copilot
+when you interrupt a turn, so for a controllable session the daemon takes
+that from the screen as well. Porthole installs no `preToolUse` hook: Copilot
 treats a failing one as a refusal of the tool call.
 
 An Antigravity conversation does not exist until its first message. A session
@@ -142,7 +189,8 @@ who should answer:
    tool name and input. Tap **Allow** or **Deny**; the answer goes back
    through the hook, bound to that request's id.
 2. No phone is watching, but you opened the session from a phone and no
-   terminal is attached to its tmux session: the daemon holds the prompt for
+   terminal is attached to its terminal session (no tmux client, no Crabitty
+   window): the daemon holds the prompt for
    `permission_timeout_detached_s` (5 minutes) and sends a push, so you have
    time to open the app and answer.
 3. A terminal is attached and no phone is watching: the hook returns at once
@@ -182,7 +230,7 @@ something else inside a dialog.
 An Antigravity CLI session has four modes: **Manual**, **Accept edits**,
 **Plan** and **Auto**. Choose one under **New session**; a session started
 without one runs in Manual, even where the CLI on its own would start in
-another mode. For a session in tmux the chip shows the mode the terminal's
+another mode. For a controllable session the chip shows the mode the terminal's
 status bar names, and tapping it changes the mode the same way as for Claude
 Code. Auto exists only on some accounts. Plan mode has no approval step: the
 agent writes its plan to a file and says so in the chat.
@@ -223,7 +271,7 @@ and shows its error in the terminal view.
 
 ### Changing them in a running session
 
-For a Claude Code session in tmux, the session menu (⋮) has **Model and
+For a controllable Claude Code session, the session menu (⋮) has **Model and
 effort…**; tapping the status line under the title opens the same sheet. It
 lists the models with the current one marked, takes another name by hand,
 and has a button for each effort. The daemon types `/model <name>` or
@@ -309,8 +357,9 @@ lines are plain commands (no heredocs, no line continuations); several
 lines are joined with `&&`.
 
 **Run in a window** is for long commands, multi-line blocks, or a session
-that is busy. The daemon opens a new window in the session's tmux session,
-runs the command there and streams the last lines into a card under the
+that is busy. The daemon opens a new window in the session's tmux session
+(a new tab in its Crabitty session), without showing it to anyone looking
+at the session, runs the command there and streams the last lines into a card under the
 session header, with **Stop**, **Open window** and **Dismiss**. **Open
 window** shows that window in the terminal view while the command runs;
 **Back to session** returns to the session's own pane. When the command
@@ -319,15 +368,16 @@ last 120 lines of output and the exit code, so the result reaches Claude
 the same way a pasted message would. If the session was busy, Claude Code
 queues that message as the next turn and the card says so. Switch **Send
 output to the session** off in the confirmation to keep the output on the
-card only. The finished window stays in tmux, named `ph-run-` and the run's
-id, for ten minutes and is then closed; **Dismiss** closes it at once. The
-daemon only ever closes windows it opened itself. The card keeps the output
+card only. The finished window or tab stays, named `ph-run-` and the run's
+id, for ten minutes and is then closed; **Dismiss** closes it at once. Apart
+from a [close you ask for](#closing-sessions-and-terminals), the daemon only
+closes what it opened itself. The card keeps the output
 either way.
 
-A session whose agent was started outside tmux takes no typed input, so
-**Run with !** is unavailable there. **Run in a window** still works: the
-command runs in a tmux session of its own, named `ph-run-` and the run's
-id, in the session's folder. Its output stays on the card and is not sent
+A read-only session takes no typed input, so **Run with !** is unavailable
+there. **Run in a window** still works: the command runs in a terminal
+session of its own, named `ph-run-` and the run's id, in the session's
+folder. Its output stays on the card and is not sent
 to the agent.
 
 Both actions run with your account on the machine, exactly as typing into
@@ -428,8 +478,8 @@ green is ready, grey is over, and crimson is reserved for errors.
 | checklist | plan ready to approve | Plan mode has written a plan and asks how to proceed. |
 | speech bubble | waiting for you | The turn ended; the session waits for your next message. |
 | check | ready | Idle, nothing pending. |
-| stop | ended | The CLI exited. **Resume in tmux…** restarts it. |
-| eye (trailing) | read-only | Not inside tmux, so the app can watch but not type. |
+| stop | ended | The CLI exited. **Resume in tmux…** or **Resume in Crabitty…** restarts it. |
+| eye (trailing) | read-only | Not in tmux or a Crabitty window, so the app can watch but not type. |
 | crimson corner mark | blocked … | Auto mode refused an action in the last 15 minutes. |
 
 Machines use a different set: a link for online, a spinning sync for
@@ -484,7 +534,7 @@ nobody is looking at the page.
 |---|---|---|---|
 | Codex | the address in its sign-in file | The 5-hour and weekly limits and the plan, as the service has them now: the same figures as the usage page on the web, whichever of Codex, ChatGPT Work or another surface used them. The daemon runs `codex app-server` and makes one request. | The limits Codex last wrote to a session file on this machine, which can be months old. Once their windows have reset the page says so and draws no bars. |
 | Copilot | the GitHub login | Each quota of the plan (premium requests, chat, completions), what is left and when it resets, for the whole account. The Copilot CLI has no command for this, so the daemon runs `gh api /copilot_internal/user` with the GitHub CLI, which needs `gh` installed and signed in as the same account. | The AI credits and premium requests its CLI sessions on this machine have used since the first of the month. Copilot in an editor or on another machine is not in that figure. |
-| Antigravity | the address its CLI last signed in as, from its log | The weekly and 5-hour limit of each model group. The CLI shows these only in its `/usage` view, so the daemon starts `agy` in a tmux session nobody is attached to, in an empty folder of its own, opens that view, reads it and ends the session. No prompt is sent. This takes about six seconds and is kept for fifteen minutes. | None: the CLI keeps no copy of its quota. |
+| Antigravity | the address its CLI last signed in as, from its log | The weekly and 5-hour limit of each model group. The CLI shows these only in its `/usage` view, so the daemon starts `agy` in a terminal session nobody is looking at, in an empty folder of its own, opens that view, reads it and ends the session. No prompt is sent. This takes about six seconds and is kept for fifteen minutes. | None: the CLI keeps no copy of its quota. |
 
 The daemon holds no credential for any of this and calls no service
 itself: each tool signs its own request. If a tool cannot be asked (not
