@@ -958,6 +958,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#020-2026-11-27" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1076,6 +1087,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#020-2026-11-27" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1121,6 +1143,30 @@
 <p>Releases of the daemon are on <a href="https://github.com/ZerkerEOD/porthole/releases">GitHub</a>.
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<p>Needs an app build that has the Terminals screen; older apps keep working and
+show a Crabitty session as an ordinary controllable one.</p>
+<ul>
+<li><strong>Close from the phone.</strong> A controllable session's menu has <strong>Close…</strong>: end
+  the agent and close its pane, its window or tab, or its whole terminal
+  session. The confirmation says what each choice takes.</li>
+<li><strong>Terminals.</strong> A new screen per machine lists every tmux and Crabitty
+  session with its windows or tabs and panes, whether or not an agent runs in
+  it, and closes any of them. Stray shells and leftover sessions no longer
+  have to be cleaned up at the machine.</li>
+<li><strong>Sessions started from the app clean up after themselves.</strong> The pane is
+  kept for ten minutes after the agent exits, so its last screen can be read,
+  and is then closed. Earlier it stayed in tmux until you removed it.</li>
+<li><strong>Crabitty as a second terminal.</strong> An agent started in a Crabitty window is
+  controllable with nothing started first, and the window stays usable at the
+  machine while the phone types. Where Crabitty is installed, <strong>New session</strong>
+  starts there unless you pick tmux; <code>[terminal] default</code> sets it for the
+  machine. Crabitty is a terminal by Porthole's author and is not publicly
+  available yet. See <a href="../../guide/sessions/#controllable-or-read-only">Controllable or read-only</a>.</li>
+<li><code>porthole wrap</code> in a Crabitty window starts the CLI in place, without tmux.</li>
+<li><code>porthole doctor</code> reports both terminals and the one new sessions start in,
+  and honours <code>[tmux] binary</code>.</li>
+</ul>
 <h2 id="020-2026-11-27">0.2.0 (2026-11-27)<a class="headerlink" href="#020-2026-11-27" title="Permanent link">&para;</a></h2>
 <p>Needs app 1.0 or newer. If you upgrade from 0.1.0, read the
 <a href="../../getting-started/install/#upgrading">upgrading note</a> first.</p>

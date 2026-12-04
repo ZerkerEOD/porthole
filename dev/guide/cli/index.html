@@ -1635,7 +1635,8 @@ checks and installs the hooks, then prints what to do next.</p>
 <h3 id="doctor"><code>doctor</code><a class="headerlink" href="#doctor" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>porthole doctor
 </code></pre></div>
-<p>Prints the config file in use, the workspaces, where <code>tmux</code>, each agent CLI
+<p>Prints the config file in use, the workspaces, where <code>tmux</code>, <code>crabitty</code> (or
+why it is not used), the terminal new sessions start in, each agent CLI
 (<code>claude</code>, <code>codex</code>, <code>agy</code>, <code>copilot</code>) and <code>cswap</code> were found, each agent profile the
 daemon will watch and whether the hooks are installed in it, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
@@ -1740,7 +1741,7 @@ to start as root and refuses to bind a public address.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>porthole status
 </code></pre></div>
 <p>Prints the version, machine name, pid, uptime, session and device counts,
-whether tmux and cswap were detected, the bound addresses with the interface
+whether a terminal the daemon can drive and cswap were detected, the bound addresses with the interface
 and kind (loopback, lan, vpn) of each, the last ten connection attempts
 from phones (time, source address, path, result and device), and the last
 ten commands run from a phone with <strong>Run in a window</strong> (id, session, state,
@@ -1748,7 +1749,7 @@ exit code and start time).</p>
 <h3 id="sessions"><code>sessions</code><a class="headerlink" href="#sessions" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>porthole sessions [--json]
 </code></pre></div>
-<p>Lists the sessions the daemon knows about: provider, status, the tmux session
+<p>Lists the sessions the daemon knows about: provider, status, the terminal session
 when controllable, repository, title, last update and id. <code>--json</code> prints the
 raw records.</p>
 <h2 id="phones">Phones<a class="headerlink" href="#phones" title="Permanent link">&para;</a></h2>
@@ -1825,7 +1826,9 @@ under workspaces, and recent directories.</p>
 </code></pre></div>
 <p>Starts the CLI inside a tmux session in the current directory, so the app can
 control it, and attaches your terminal. Extra arguments are passed to the CLI.
-Inside tmux already, it opens a new window instead of nesting.</p>
+Inside tmux already, it opens a new window instead of nesting. In a Crabitty
+window, where the CLI is controllable as it is, it starts the CLI in place
+and tmux is not needed.</p>
 <h2 id="internal-commands">Internal commands<a class="headerlink" href="#internal-commands" title="Permanent link">&para;</a></h2>
 <p>The hooks call <code>porthole hook</code> and <code>porthole codex-notify</code>. Both are hidden
 and exit without an error when the daemon is down, so the CLIs keep working. <code>porthole client</code> is a hidden developer tool: a pinned-TLS WebSocket

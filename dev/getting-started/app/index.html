@@ -1347,15 +1347,17 @@ prompts, replies, tool calls and results, and with <strong>Show thinking</strong
 model's thinking. It opens at the bottom unless you change <strong>Open chats at</strong>
 in Settings, and while you are at the bottom it stays there as new messages
 and images arrive. Scroll up to <strong>Load earlier</strong>. The input bar types into the
-session's tmux window, so slash commands and your own skills work as they do
+session's terminal pane, so slash commands and your own skills work as they do
 at the keyboard.</p>
 <ul>
-<li><strong>Terminal view</strong> switches to the live tmux pane for menus, prompts and
+<li><strong>Terminal view</strong> switches to the live terminal pane for menus, prompts and
   anything the chat view cannot show, with a key bar for Enter, Escape, arrows
   and control keys.</li>
 <li><strong>Interrupt (Esc)</strong> stops the agent mid-turn.</li>
-<li><strong>Resume in tmux…</strong> restarts a finished session inside tmux so it becomes
-  controllable.</li>
+<li><strong>Resume in tmux…</strong> (or <strong>Resume in Crabitty…</strong>) restarts a finished session
+  in a terminal so it becomes controllable.</li>
+<li><strong>Close…</strong> ends the agent and closes its pane, its window or tab, or its
+  whole terminal session; see <a href="../../guide/sessions/#closing-sessions-and-terminals">Closing sessions and terminals</a>.</li>
 <li>A permission request appears as a card with the tool name and input and
   <strong>Allow</strong> and <strong>Deny</strong> buttons. A prompt the terminal is already showing,
   or a plan waiting for approval, appears as a card with the same choices the
@@ -1386,8 +1388,8 @@ at the keyboard.</p>
   list; see <a href="../../guide/sessions/#subagents">Subagents</a>.</li>
 </ul>
 <p>The header shows the machine, session status, repository, model and the
-account doing the work. A session that is not running inside tmux shows a
-read-only notice; see <a href="../../guide/sessions/#controllable-or-read-only">Sessions</a>.</p>
+account doing the work. A session that is not running in tmux or a Crabitty
+window shows a read-only notice; see <a href="../../guide/sessions/#controllable-or-read-only">Sessions</a>.</p>
 <h3 id="new-session">New session<a class="headerlink" href="#new-session" title="Permanent link">&para;</a></h3>
 <p>Pick the machine, the agent (the ones that machine has installed: <strong>Claude
 Code</strong>, <strong>Codex</strong>, <strong>Antigravity</strong>, <strong>Copilot</strong>), a repository (see
@@ -1396,7 +1398,8 @@ a permission mode where the agent has them (<strong>Manual</strong>, <strong>Pla
 <strong>Accept edits</strong>, <strong>Auto mode</strong>), a <a href="../../guide/sessions/#model-and-effort">model and effort</a>
 if you do not want the agent's defaults, and an optional first prompt with
 any files to go with it. The session runs inside a tmux session
-you can also attach to from a terminal.</p>
+you can also attach to from a terminal, or, where Crabitty is installed, in
+a Crabitty session you can open in a window.</p>
 <h3 id="machines">Machines<a class="headerlink" href="#machines" title="Permanent link">&para;</a></h3>
 <p>Machines shows one entry per paired daemon with its reported name, version and
 running sessions. Rename it, toggle <strong>Auto-connect</strong> (connect when the app

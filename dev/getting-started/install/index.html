@@ -1210,7 +1210,9 @@
 user. It needs:</p>
 <ul>
 <li>Linux, macOS, or <a href="../windows/">Windows through WSL2</a>.</li>
-<li><code>tmux</code>, for sessions you want to control from the phone.</li>
+<li><code>tmux</code>, for sessions you want to control from the phone. (Crabitty, a
+  terminal by Porthole's author, does the same without tmux, but is not
+  publicly available yet.)</li>
 <li>At least one agent CLI on your <code>PATH</code>: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI) or <code>copilot</code>.</li>
 <li>A private address the phone can reach: the same Wi-Fi, or a VPN such as
   WireGuard, Tailscale or NetBird. The daemon never listens on a public address.</li>
@@ -1229,8 +1231,8 @@ for your OS and architecture, verifies the checksum, and runs <code>porthole ins
 <ol>
 <li>Copies the running binary to <code>~/.local/bin/porthole</code> if it is not already there.</li>
 <li>Sets up a user service so the daemon starts at login and restarts if it crashes.
-   Sessions started from the app run in tmux outside the service, so restarting or
-   upgrading the daemon leaves them running:<ul>
+   Sessions started from the app run in tmux or Crabitty outside the service, so
+   restarting or upgrading the daemon leaves them running:<ul>
 <li>Linux: writes <code>~/.config/systemd/user/porthole.service</code>, runs
   <code>systemctl --user daemon-reload</code> and <code>systemctl --user enable --now porthole</code>,
   then tries <code>loginctl enable-linger</code> so the service also runs while you are
@@ -1239,7 +1241,7 @@ for your OS and architecture, verifies the checksum, and runs <code>porthole ins
   and loads it.</li>
 </ul>
 </li>
-<li>Runs the same checks as <a href="../../guide/cli/#doctor"><code>porthole doctor</code></a>: tmux, the CLIs, the
+<li>Runs the same checks as <a href="../../guide/cli/#doctor"><code>porthole doctor</code></a>: the terminals, the CLIs, the
    profiles it will watch, and whether the daemon answers.</li>
 <li>Installs the hooks of the agent CLIs it finds, the same as
    <a href="../../guide/cli/#install-hooks"><code>porthole install-hooks</code></a>. The hooks deliver
