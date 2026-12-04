@@ -11,6 +11,7 @@ import (
 	"github.com/ZerkerEOD/porthole/daemon/internal/accounts/cswap"
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -185,7 +186,7 @@ func (r *Registry) RefreshLiveUsage(force bool) bool {
 		}
 		le.inflight, le.tried = true, now
 		r.acctMu.Unlock()
-		jobs = append(jobs, job{name, lr, provider.LiveUsageEnv{Binary: r.Binary(p), ProfileDir: profs[0].Dir, Account: held.Email, Tmux: r.tm, WorkDir: filepath.Join(config.StateDir(), "usage")}})
+		jobs = append(jobs, job{name, lr, provider.LiveUsageEnv{Binary: r.Binary(p), ProfileDir: profs[0].Dir, Account: held.Email, Term: r.usageTerm(), WorkDir: filepath.Join(config.StateDir(), "usage")}})
 	}
 	for _, j := range jobs {
 		go func() {
@@ -440,4 +441,16 @@ func (r *Registry) RefreshAccountsFor(ctx context.Context, prov string) {
 	if prov == cswapProvider {
 		r.RefreshAccounts(ctx)
 	}
+}
+
+// usageTerm is the terminal a provider may start its own CLI in to read
+// usage off its screen, or nil when the machine has none.
+func (r *Registry) usageTerm() term.Backend {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	b, err := r.newSessionTerm(ctx, "")
+	if err != nil {
+		return nil
+	}
+	return b
 }

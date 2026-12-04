@@ -47,7 +47,7 @@ func New(cfg *config.Config, reg *core.Registry, store *Store, log *slog.Logger,
 	h := newHub(reg, log)
 	h.store, h.name = store, cfg.Name
 	h.fileRoots = cfg.Files.Roots
-	reg.Permissions().SetPolicy(store.OpenedAny, reg.Tmux().Attached, time.Duration(cfg.Hooks.PermissionTimeoutDetachedS)*time.Second)
+	reg.Permissions().SetPolicy(store.OpenedAny, reg.Terms().AttachedTo, time.Duration(cfg.Hooks.PermissionTimeoutDetachedS)*time.Second)
 	if cfg.Push.RelayURL != "" {
 		pc, err := push.NewClient(cfg.Push.RelayURL)
 		if err != nil {
@@ -60,15 +60,36 @@ func New(cfg *config.Config, reg *core.Registry, store *Store, log *slog.Logger,
 	return &Server{cfg: cfg, reg: reg, store: store, hub: h, log: log, allowPublic: allowPublic, conns: newConnLog(connLogSize), listeners: map[netip.Addr]net.Listener{}}
 }
 
+// terminalLabels are the names of the terminals as people read them.
+var terminalLabels = map[string]string{"tmux": "tmux", "crabitty": "Crabitty"}
+
+// terminals is hello.terminals.
+func (s *Server) terminals(ctx context.Context) []TerminalInfo {
+	out := []TerminalInfo{}
+	def := s.reg.DefaultTerminal(ctx)
+	for _, b := range s.reg.Terms().Backends() {
+		label := terminalLabels[b.Name()]
+		if label == "" {
+			label = b.Name()
+		}
+		out = append(out, TerminalInfo{ID: b.Name(), Label: label, Available: b.Available(ctx), Default: b.Name() == def})
+	}
+	return out
+}
+
 // features is hello.features: one switch per provider, plus what the
-// daemon itself can do.
+// daemon itself can do. "tmux" is set when any terminal the daemon drives
+// is available: it is what apps older than hello.terminals read to know
+// whether a session can be started and typed into.
 func (s *Server) features(ctx context.Context) map[string]bool {
-	tmuxOK := s.reg.Tmux().Available(ctx)
+	tmuxOK := s.reg.Terms().Available(ctx)
 	// run_detached: session.run also works for a running session whose agent
 	// is outside tmux (the command gets a tmux session of its own).
 	// files_http: GET /v1/files and PUT /v1/uploads exist, and session.spawn
 	// takes attachments.
-	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true}
+	// close: session.close works. terminals: terminal.list and
+	// terminal.close work. Both need a terminal the daemon can drive.
+	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true, "close": tmuxOK, "terminals": tmuxOK}
 	for _, p := range s.reg.Providers() {
 		f[p.Name()] = s.reg.Enabled(p.Name())
 	}
@@ -324,7 +345,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	s.conns.add(ConnAttempt{From: remoteHost(r.RemoteAddr), Path: PathWebSocket, Result: ResultAccepted, Device: d.ID, Name: d.Name})
 	c.log.Info("connected", "from", r.RemoteAddr)
 	hello := Hello{Name: s.cfg.Name, Version: version.Version, Protocol: version.Protocol, Device: d.ID, Hosts: AdvertiseAddrs(s.BoundAddrs()), Sessions: s.reg.Sessions(), Accounts: s.reg.Accounts(), Permissions: s.reg.Permissions().Pending(), Runs: s.reg.AllRuns(),
-		Features: s.features(ctx), Providers: s.providers()}
+		Features: s.features(ctx), Providers: s.providers(), Terminals: s.terminals(ctx)}
 	c.push("hello", hello)
 	for {
 		_, data, err := ws.Read(ctx)

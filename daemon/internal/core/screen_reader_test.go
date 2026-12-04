@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -355,13 +356,13 @@ func TestScreenReaderSpawnedPlaceholder(t *testing.T) {
 	// Long after the start it is still there while the pane runs the CLI…
 	s.StartedAt = time.Now().Add(-10 * time.Minute)
 	e.r.upsert(s)
-	panes := []tmux.Pane{{PaneID: "%1", PID: 4194000, SessionName: ph.TmuxSession, WindowName: "main", Path: e.repo}}
-	e.r.scanWith(context.Background(), map[int]tmux.Process{4194000: {PID: 4194000, PPID: 1, Name: "agy", Args: "agy"}}, panes)
+	panes := []term.Pane{{PaneID: "%1", PID: 4194000, SessionName: ph.TmuxSession, WindowName: "main", Path: e.repo}}
+	e.r.scanWith(context.Background(), map[int]proc.Process{4194000: {PID: 4194000, PPID: 1, Name: "agy", Args: "agy"}}, panes)
 	if _, ok := e.r.Get(ph.Key); !ok {
 		t.Fatal("the placeholder was dropped while its CLI still runs")
 	}
 	// …and goes once the CLI has.
-	e.r.scanWith(context.Background(), map[int]tmux.Process{4194000: {PID: 4194000, PPID: 1, Name: "fish", Args: "fish"}}, panes)
+	e.r.scanWith(context.Background(), map[int]proc.Process{4194000: {PID: 4194000, PPID: 1, Name: "fish", Args: "fish"}}, panes)
 	if _, ok := e.r.Get(ph.Key); ok {
 		t.Fatal("the placeholder outlived its CLI")
 	}

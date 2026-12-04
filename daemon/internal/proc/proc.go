@@ -1,4 +1,6 @@
-package tmux
+// Package proc reads the process table: which processes run, their parents,
+// environment, open files and working directory.
+package proc
 
 import (
 	"bufio"
@@ -157,4 +159,37 @@ func Cwd(pid int) string {
 		}
 	}
 	return ""
+}
+
+// Identity returns a value that stays the same for as long as pid names the
+// same process and differs once the number is reused: the start time as the
+// system records it. It is empty when there is no such process.
+func Identity(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	if runtime.GOOS == "linux" {
+		b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+		if err != nil {
+			return ""
+		}
+		// The command name sits in brackets and may hold spaces and
+		// brackets itself; the fields are counted from its last ")".
+		i := bytes.LastIndexByte(b, ')')
+		if i < 0 {
+			return ""
+		}
+		f := strings.Fields(string(b[i+1:]))
+		// f[0] is the state (field 3); the start time is field 22. A zombie
+		// is a process that has ended.
+		if len(f) < 20 || f[0] == "Z" {
+			return ""
+		}
+		return f[19]
+	}
+	out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -55,7 +55,7 @@ func (e *eventRec) SessionUpserted(Session) { e.upserts++ }
 func (e *eventRec) Events(key, _ string, evs []transcript.Event) {
 	e.events[key] += len(evs)
 }
-func (e *eventRec) Pane(string, *tmux.Screen) {}
+func (e *eventRec) Pane(string, *term.Screen) {}
 
 func TestAgentsOnSessionAndFollow(t *testing.T) {
 	parent, agent := copyAgentFixture(t)

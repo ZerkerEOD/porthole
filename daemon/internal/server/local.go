@@ -107,7 +107,7 @@ func (l *Local) routes() http.Handler {
 				running++
 			}
 		}
-		writeJSON(w, Status{Version: version.Version, Name: l.cfg.Name, PID: os.Getpid(), Uptime: time.Since(l.start).Round(time.Second).String(), Bound: bound, Listeners: DescribeAddrs(addrs, l.cfg.Port), Sessions: len(ss), Running: running, Devices: len(l.store.Devices()), Tmux: l.reg.Tmux().Available(r.Context()), Cswap: l.reg.Accounts().Claude != nil, StartedAt: l.start, RecentConnections: l.srv.RecentConnections()})
+		writeJSON(w, Status{Version: version.Version, Name: l.cfg.Name, PID: os.Getpid(), Uptime: time.Since(l.start).Round(time.Second).String(), Bound: bound, Listeners: DescribeAddrs(addrs, l.cfg.Port), Sessions: len(ss), Running: running, Devices: len(l.store.Devices()), Tmux: l.reg.Terms().Available(r.Context()), Cswap: l.reg.Accounts().Claude != nil, StartedAt: l.start, RecentConnections: l.srv.RecentConnections()})
 	})
 	mux.HandleFunc("POST /pair/new", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

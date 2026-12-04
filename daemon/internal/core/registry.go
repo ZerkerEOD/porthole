@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -17,7 +18,10 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/accounts/cswap"
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/crabitty"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -25,7 +29,7 @@ import (
 // Registry discovers sessions and streams their transcripts.
 type Registry struct {
 	cfg *config.Config
-	tm  *tmux.Client
+	tm  *term.Mux
 	log *slog.Logger
 
 	mu        sync.RWMutex
@@ -78,6 +82,21 @@ type Registry struct {
 	modelMu sync.RWMutex
 	models  map[string][]provider.Model
 
+	// kick asks Run for a scan ahead of its tick. deadSince is when each
+	// pane of a session the daemon started was first seen with its program
+	// ended (guarded by mu); deadAfter and closeGrace override the timings
+	// of closing (tests).
+	kick chan struct{}
+	// follows are the running screen follows, one per terminal that can
+	// report changes; followRetry overrides the wait after one ends (tests).
+	follows       follows
+	followRetry   time.Duration
+	deadSince     map[string]time.Time
+	deadAfter     time.Duration
+	closeGrace    time.Duration
+	spawnNameOnce sync.Once
+	spawnNameRe   *regexp.Regexp
+
 	// dirMu guards the reloadable directory lists (workspaces, repos).
 	dirMu      sync.RWMutex
 	workspaces []string
@@ -107,7 +126,7 @@ func New(cfg *config.Config, log *slog.Logger) *Registry {
 func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *Registry {
 	r := &Registry{
 		cfg:          cfg,
-		tm:           &tmux.Client{Binary: cfg.Tmux.Binary},
+		tm:           term.NewMux(terminals(cfg)...),
 		log:          log,
 		sessions:     map[string]*Session{},
 		followers:    map[string]*follower{},
@@ -124,6 +143,8 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		live:         map[string]*liveEntry{},
 		screenStatus: map[string]string{},
 		runs:         map[string]map[string]*runState{},
+		kick:         make(chan struct{}, 1),
+		deadSince:    map[string]time.Time{},
 		cs:           &cswap.Client{Binary: cfg.Cswap.Binary},
 		workspaces:   append([]string(nil), cfg.Workspaces...),
 		repos:        append([]string(nil), cfg.Repos...),
@@ -137,6 +158,35 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		return ok && s.Running && backgroundWork(s)
 	})
 	return r
+}
+
+// terminals are the terminals a daemon with this configuration drives, the
+// one sessions start in by default first: Crabitty when it is switched on,
+// then tmux. PORTHOLE_NO_CRABITTY leaves Crabitty out whatever the
+// configuration says; the daemon's own tests set it, so none of them ever
+// reaches the Crabitty of the person running them.
+func terminals(cfg *config.Config) []term.Backend {
+	var ts []term.Backend
+	if cfg.Crabitty.On() && os.Getenv("PORTHOLE_NO_CRABITTY") == "" {
+		ts = append(ts, &crabitty.Client{Binary: cfg.Crabitty.Binary})
+	}
+	return append(ts, &tmux.Client{Binary: cfg.Tmux.Binary})
+}
+
+// newSessionTerm is the terminal something the daemon starts goes in: the
+// one named, else the configured default, else the first available.
+func (r *Registry) newSessionTerm(ctx context.Context, want string) (term.Backend, error) {
+	return r.tm.Default(ctx, firstNonEmpty(want, r.cfg.Terminal.Default))
+}
+
+// DefaultTerminal names the terminal a session starts in when the app
+// names none, or "" when there is none to start one in.
+func (r *Registry) DefaultTerminal(ctx context.Context) string {
+	b, err := r.newSessionTerm(ctx, "")
+	if err != nil {
+		return ""
+	}
+	return b.Name()
 }
 
 // Providers returns the agent CLIs this registry handles.
@@ -232,8 +282,8 @@ func (r *Registry) each(fn func(l Listener)) {
 	}
 }
 
-// Tmux exposes the tmux client for the server layer.
-func (r *Registry) Tmux() *tmux.Client { return r.tm }
+// Terms exposes the terminals for the server layer.
+func (r *Registry) Terms() *term.Mux { return r.tm }
 
 // Config exposes the configuration.
 func (r *Registry) Config() *config.Config { return r.cfg }
@@ -266,6 +316,8 @@ func (r *Registry) Run(ctx context.Context) {
 		case <-scanT.C:
 			r.scan(ctx)
 			r.gate.Tick()
+		case <-r.kick:
+			r.scan(ctx)
 		case <-tailT.C:
 			r.pumpAll()
 		case <-paneT.C:
@@ -352,8 +404,8 @@ func (r *Registry) remove(key string) {
 // ---- discovery ----
 
 type liveProc struct {
-	pane     tmux.Pane
-	proc     tmux.Process
+	pane     term.Pane
+	proc     proc.Process
 	provider string
 }
 
@@ -371,8 +423,8 @@ const usageWindowPrefix = provider.UsageWindowPrefix
 // the command runs; a CLI started inside one shows as running outside tmux.
 // A CLI in a usage window is the daemon's own and is left out altogether.
 // Processes in no pane are listed without one.
-func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider.Provider) map[int]liveProc {
-	match := func(p tmux.Process) string {
+func mapCLIProcs(panes []term.Pane, procs map[int]proc.Process, provs []provider.Provider) map[int]liveProc {
+	match := func(p proc.Process) string {
 		for _, pv := range provs {
 			if pv.Match(p) {
 				return pv.Name()
@@ -385,19 +437,19 @@ func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider
 	// anybody's session, in a pane or out of one.
 	usagePIDs := map[int]bool{}
 	for _, pn := range panes {
-		if pn.PID > 0 && strings.HasPrefix(pn.WindowName, usageWindowPrefix) {
+		if pn.PID > 0 && isUsagePane(pn) {
 			usagePIDs[pn.PID] = true
-			for _, d := range tmux.Descendants(procs, pn.PID) {
+			for _, d := range proc.Descendants(procs, pn.PID) {
 				usagePIDs[d.PID] = true
 			}
 		}
 	}
 	for _, pn := range panes {
-		if pn.Dead || pn.PID <= 0 || strings.HasPrefix(pn.WindowName, runWindowPrefix) || strings.HasPrefix(pn.WindowName, usageWindowPrefix) {
+		if pn.Dead || pn.PID <= 0 || isRunPane(pn) || isUsagePane(pn) {
 			continue
 		}
 		own, ok := procs[pn.PID]
-		cands := tmux.Descendants(procs, pn.PID)
+		cands := proc.Descendants(procs, pn.PID)
 		if ok {
 			cands = append(cands, own)
 		}
@@ -419,21 +471,23 @@ func mapCLIProcs(panes []tmux.Pane, procs map[int]tmux.Process, provs []provider
 }
 
 func (r *Registry) scan(ctx context.Context) {
-	procs, err := tmux.Processes(ctx)
+	procs, err := proc.Processes(ctx)
 	if err != nil {
 		r.log.Warn("process scan failed", "err", err)
 		return
 	}
 	panes, err := r.tm.ListPanes(ctx)
-	if err != nil && !errors.Is(err, tmux.ErrNoServer) {
-		r.log.Debug("tmux list-panes", "err", err)
+	if err != nil {
+		r.log.Debug("terminal panes", "err", err)
 	}
 	r.scanWith(ctx, procs, panes)
+	r.reapDead(ctx, panes)
+	r.unpinAttached(ctx, panes)
 }
 
 // discoverProfiles refreshes the profile directories of every provider from
 // the configuration and the environment of the running CLI processes.
-func (r *Registry) discoverProfiles(procs map[int]tmux.Process) {
+func (r *Registry) discoverProfiles(procs map[int]proc.Process) {
 	found := make(map[string][]provider.Profile, len(r.provs))
 	for _, p := range r.provs {
 		found[p.Name()] = p.Profiles(r.cfg.Profiles, procs)
@@ -456,7 +510,7 @@ func (r *Registry) enabledProviders() []provider.Provider {
 
 // scanWith maps one snapshot of the process table and the tmux panes to the
 // running sessions, and marks sessions that are gone as exited.
-func (r *Registry) scanWith(ctx context.Context, procs map[int]tmux.Process, panes []tmux.Pane) {
+func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, panes []term.Pane) {
 	enabled := r.enabledProviders()
 	byPID := mapCLIProcs(panes, procs, enabled)
 
@@ -476,6 +530,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]tmux.Process, pan
 			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, StartedAt: l.StartedAt}
 			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
 				s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
+				s.Terminal = lp.pane.Backend
 			}
 			r.finishLive(&s, l.Path)
 			seen[s.Key] = true
@@ -510,6 +565,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]tmux.Process, pan
 	r.mu.RUnlock()
 	for _, s := range gone {
 		s.Running, s.Controllable, s.PaneID, s.PID, s.Status = false, false, "", 0, transcript.StatusExited
+		s.Terminal = ""
 		s.Question, s.Queued = nil, nil
 		s.Agents = stopAgents(s.Agents)
 		r.upsert(s)
@@ -1023,7 +1079,7 @@ func firstLine(s string, max int) string {
 // ---- panes ----
 
 // SubscribePane starts screen polling for a session's pane.
-func (r *Registry) SubscribePane(ctx context.Context, key string) (*tmux.Screen, error) {
+func (r *Registry) SubscribePane(ctx context.Context, key string) (*term.Screen, error) {
 	s, ok := r.Get(key)
 	if !ok || s.PaneID == "" {
 		return nil, errors.New("session has no controllable pane")
@@ -1037,7 +1093,7 @@ func (r *Registry) SubscribePane(ctx context.Context, key string) (*tmux.Screen,
 // SubscribeRunPane starts screen polling for the window of one of the
 // session's runs. Snapshots reach listeners through Pane with the key
 // RunPaneKey(key, id); UnsubscribePane takes the same key.
-func (r *Registry) SubscribeRunPane(ctx context.Context, key, id string) (*tmux.Screen, error) {
+func (r *Registry) SubscribeRunPane(ctx context.Context, key, id string) (*term.Screen, error) {
 	pane, ok := r.runPane(key, id)
 	if !ok {
 		return nil, errors.New("run has no open window")
@@ -1062,12 +1118,31 @@ func (r *Registry) UnsubscribePane(key string) {
 }
 
 func (r *Registry) pollPanes(ctx context.Context) {
-	r.mu.RLock()
-	type target struct {
-		key, pane string
-		run       bool
+	ts := r.paneTargets()
+	followed := r.syncFollow(ctx, ts)
+	for _, t := range ts {
+		if followed[t.pane] {
+			continue
+		}
+		scr, err := r.tm.Capture(ctx, t.pane, 200)
+		if err != nil {
+			continue
+		}
+		r.deliverPane(t.key, scr, t.run)
 	}
-	var ts []target
+}
+
+// paneTarget is one pane subscription: the key its snapshots go out under
+// and the pane they are read from.
+type paneTarget struct {
+	key, pane string
+	run       bool
+}
+
+// paneTargets lists what is subscribed to now.
+func (r *Registry) paneTargets() []paneTarget {
+	r.mu.RLock()
+	var ts []paneTarget
 	var runKeys []string
 	for k, n := range r.paneSubs {
 		if n <= 0 {
@@ -1076,45 +1151,50 @@ func (r *Registry) pollPanes(ctx context.Context) {
 		if _, _, ok := SplitRunPaneKey(k); ok {
 			runKeys = append(runKeys, k)
 		} else if r.sessions[k] != nil && r.sessions[k].PaneID != "" {
-			ts = append(ts, target{key: k, pane: r.sessions[k].PaneID})
+			ts = append(ts, paneTarget{key: k, pane: r.sessions[k].PaneID})
 		}
 	}
 	r.mu.RUnlock()
 	for _, k := range runKeys {
 		key, id, _ := SplitRunPaneKey(k)
 		if pane, ok := r.runPane(key, id); ok {
-			ts = append(ts, target{key: k, pane: pane, run: true})
+			ts = append(ts, paneTarget{key: k, pane: pane, run: true})
 		}
 	}
-	for _, t := range ts {
-		scr, err := r.tm.Capture(ctx, t.pane, 200)
-		if err != nil {
-			continue
-		}
-		h := fnv.New64a()
-		for _, l := range scr.Lines {
-			h.Write([]byte(l))
-			h.Write([]byte{0})
-		}
-		fmt.Fprintf(h, "%d,%d", scr.CursorX, scr.CursorY)
-		sum := h.Sum64()
-		r.mu.Lock()
-		changed := r.paneHash[t.key] != sum
-		r.paneHash[t.key] = sum
+	return ts
+}
+
+// deliverPane sends a pane's screen to the listeners when it differs from
+// the last one sent under key, and reads the permission mode off it.
+func (r *Registry) deliverPane(key string, scr *term.Screen, run bool) {
+	h := fnv.New64a()
+	for _, l := range scr.Lines {
+		h.Write([]byte(l))
+		h.Write([]byte{0})
+	}
+	fmt.Fprintf(h, "%d,%d", scr.CursorX, scr.CursorY)
+	sum := h.Sum64()
+	r.mu.Lock()
+	if r.paneSubs[key] <= 0 {
 		r.mu.Unlock()
-		if changed {
-			r.each(func(l Listener) { l.Pane(t.key, scr) })
-			if t.run {
-				continue
-			}
-			s, ok := r.Get(t.key)
-			if !ok || !r.caps(s.Provider).Screen {
-				continue
-			}
-			if m, ok := r.modeOn(s.Provider, scr.Lines); ok {
-				r.SetPermissionMode(t.key, m)
-			}
-		}
+		return
+	}
+	changed := r.paneHash[key] != sum
+	r.paneHash[key] = sum
+	r.mu.Unlock()
+	if !changed {
+		return
+	}
+	r.each(func(l Listener) { l.Pane(key, scr) })
+	if run {
+		return
+	}
+	s, ok := r.Get(key)
+	if !ok || !r.caps(s.Provider).Screen {
+		return
+	}
+	if m, ok := r.modeOn(s.Provider, scr.Lines); ok {
+		r.SetPermissionMode(key, m)
 	}
 }
 
@@ -1148,6 +1228,9 @@ type SpawnRequest struct {
 	Provider string `json:"provider"` // a provider name
 	Dir      string `json:"dir"`
 	Resume   string `json:"resume,omitempty"` // session id to resume
+	// Terminal names the terminal to start in ("tmux", "crabitty"); empty
+	// is the daemon's default.
+	Terminal string `json:"terminal,omitempty"`
 	Prompt   string `json:"prompt,omitempty"`
 	// Extra CLI flags from a small allowlist (e.g. "--permission-mode plan").
 	PermissionMode string `json:"permission_mode,omitempty"`
@@ -1180,13 +1263,17 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	}
 	var rnd [4]byte
 	_, _ = rand.Read(rnd[:])
-	name := fmt.Sprintf("%s-%s-%s", firstNonEmpty(r.cfg.Tmux.SessionPrefix, "ph"), req.Provider, hex.EncodeToString(rnd[:]))
-	pane, err := r.tm.NewSession(ctx, name, dir, argv, nil)
+	name := fmt.Sprintf("%s-%s-%s", r.sessionPrefix(), req.Provider, hex.EncodeToString(rnd[:]))
+	tb, err := r.newSessionTerm(ctx, req.Terminal)
 	if err != nil {
 		return Session{}, err
 	}
-	r.log.Info("spawned", "provider", req.Provider, "dir", dir, "tmux", name, "pane", pane)
-	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…", Model: req.Model}
+	pane, err := tb.NewSession(ctx, name, "", dir, argv)
+	if err != nil {
+		return Session{}, err
+	}
+	r.log.Info("spawned", "provider", req.Provider, "dir", dir, "terminal", tb.Name(), "terminal_session", name, "pane", pane)
+	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, Terminal: tb.Name(), StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…", Model: req.Model}
 	if modes := p.Caps().Modes; len(modes) > 0 {
 		// The first mode is the one the CLI starts in when asked for none.
 		ph.PermissionMode = firstNonEmpty(req.PermissionMode, modes[0])

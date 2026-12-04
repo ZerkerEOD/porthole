@@ -16,7 +16,8 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -241,13 +242,13 @@ func TestPinLiveScan(t *testing.T) {
 		`[{"pid":%d,"cwd":%q,"kind":"interactive","startedAt":1767323045000,"sessionId":%q,"name":"fix-login","status":"busy"},`+
 			`{"pid":4000001,"cwd":"/x","kind":"background","startedAt":0,"sessionId":"","name":"no id yet","status":"idle"}]`,
 		claudePID, pinCwd, pinClaudeID))
-	procs := map[int]tmux.Process{
+	procs := map[int]proc.Process{
 		900001:    {PID: 900001, PPID: 1, Name: "fish", Args: "fish"},
 		900002:    {PID: 900002, PPID: 1, Name: "fish", Args: "fish"},
 		claudePID: {PID: claudePID, PPID: 900001, Name: "claude", Args: "claude"},
 		codexPID:  {PID: codexPID, PPID: 900002, Name: "codex", Args: "codex"},
 	}
-	panes := []tmux.Pane{
+	panes := []term.Pane{
 		{PaneID: "%1", PID: 900001, SessionName: "work", WindowName: "main", Path: pinCwd},
 		{PaneID: "%2", PID: 900002, SessionName: "ph-codex-1", WindowName: "main", Path: pinCwd},
 	}
@@ -261,7 +262,7 @@ func TestPinLiveScan(t *testing.T) {
 
 	// Claude Code no longer lists the session and neither process is left.
 	r.cfg.Claude.Binary = fakeClaude(t, `[]`)
-	r.scanWith(context.Background(), map[int]tmux.Process{}, nil)
+	r.scanWith(context.Background(), map[int]proc.Process{}, nil)
 	checkGolden(t, "pin_live_gone.golden.json", pinSessions(t, r, home, since, labels))
 }
 
@@ -277,11 +278,11 @@ func TestPinLiveScanClaudeFallback(t *testing.T) {
 	pinFixtures(t, home, time.Now())
 	r := pinRegistry(t)
 	r.cfg.Claude.Binary = fakeClaude(t, `[]`)
-	procs := map[int]tmux.Process{
+	procs := map[int]proc.Process{
 		900001:    {PID: 900001, PPID: 1, Name: "fish", Args: "fish"},
 		claudePID: {PID: claudePID, PPID: 900001, Name: "node", Args: "node /usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude --resume x"},
 	}
-	panes := []tmux.Pane{{PaneID: "%1", PID: 900001, SessionName: "work", WindowName: "main", Path: pinCwd}}
+	panes := []term.Pane{{PaneID: "%1", PID: 900001, SessionName: "work", WindowName: "main", Path: pinCwd}}
 	r.scanWith(context.Background(), procs, panes)
 	checkGolden(t, "pin_live_fallback.golden.json", pinSessions(t, r, home, since, map[int]int{claudePID: 101}))
 }
@@ -298,7 +299,7 @@ func TestPinLiveScanDisabled(t *testing.T) {
 	off := false
 	r.cfg.Claude.Enabled, r.cfg.Codex.Enabled = &off, &off
 	r.cfg.Claude.Binary = fakeClaude(t, fmt.Sprintf(`[{"pid":%d,"cwd":%q,"kind":"interactive","sessionId":%q,"status":"busy"}]`, claudePID, pinCwd, pinClaudeID))
-	procs := map[int]tmux.Process{
+	procs := map[int]proc.Process{
 		claudePID: {PID: claudePID, PPID: 1, Name: "claude", Args: "claude"},
 		codexPID:  {PID: codexPID, PPID: 1, Name: "codex", Args: "codex"},
 	}

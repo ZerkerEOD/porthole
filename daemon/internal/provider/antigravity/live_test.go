@@ -131,7 +131,7 @@ func liveTmux(t *testing.T, trust bool, behave string) (provider.LiveUsageEnv, f
 	}
 	tm := &tmux.Client{Binary: wrap}
 	has := func(name string) bool { return tm.HasSession(context.Background(), name) }
-	return provider.LiveUsageEnv{Binary: agy, Tmux: tm, WorkDir: filepath.Join(dir, "usage"), Account: "dev@example.com"}, has
+	return provider.LiveUsageEnv{Binary: agy, Term: tm, WorkDir: filepath.Join(dir, "usage"), Account: "dev@example.com"}, has
 }
 
 func TestLiveUsageReadsTheUsageView(t *testing.T) {
@@ -192,7 +192,7 @@ func TestLiveUsageFailures(t *testing.T) {
 		t.Errorf("a folder with a file in it: %v", err)
 	}
 	// Without tmux there is nowhere to start it: said, not failed.
-	env.Tmux = nil
+	env.Term = nil
 	if _, err := (Provider{}).LiveUsage(t.Context(), env); !errors.Is(err, provider.ErrNoLiveSource) {
 		t.Errorf("no tmux: %v", err)
 	}

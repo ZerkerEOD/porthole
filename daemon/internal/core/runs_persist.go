@@ -162,7 +162,7 @@ func (r *Registry) loadRun(ctx context.Context, id string) {
 		}
 		alive := false
 		if !exited && run.PaneID != "" {
-			name, err := r.tm.WindowName(ctx, run.PaneID)
+			name, err := r.tm.TabName(ctx, run.PaneID)
 			alive = err == nil && name == runWindowPrefix+id
 		}
 		switch {

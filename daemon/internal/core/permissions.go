@@ -24,9 +24,9 @@ type permissionBroker struct {
 	recovered map[string]*PermissionRequest // by request id
 	// Policy hooks set by the server: whether any device opened the session
 	// (so a push can reach someone), and whether a terminal is attached to
-	// its tmux session (so someone at the keyboard could answer).
+	// its terminal session (so someone at the keyboard could answer).
 	openedBy func(sessionKey string) bool
-	attached func(ctx context.Context, tmuxSession string) bool
+	attached func(ctx context.Context, paneID, session string) bool
 	// detachedTimeout is how long to hold the hook when no phone is watching
 	// but the phone is the only way to answer.
 	detachedTimeout time.Duration
@@ -41,9 +41,9 @@ func newPermissionBroker(r *Registry) *permissionBroker {
 	return &permissionBroker{r: r, pending: map[string]*pendingPerm{}, recovered: map[string]*PermissionRequest{}, detachedTimeout: 5 * time.Minute}
 }
 
-// SetPolicy wires the device store and tmux checks used to decide how long
+// SetPolicy wires the device store and terminal checks used to decide how long
 // a hook is held.
-func (b *permissionBroker) SetPolicy(openedBy func(string) bool, attached func(context.Context, string) bool, detached time.Duration) {
+func (b *permissionBroker) SetPolicy(openedBy func(string) bool, attached func(ctx context.Context, paneID, session string) bool, detached time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.openedBy, b.attached = openedBy, attached
@@ -146,7 +146,7 @@ func (b *permissionBroker) holdFor(ctx context.Context, s Session, timeout time.
 	if !opened {
 		return 0, "never opened from a phone"
 	}
-	if attached != nil && s.TmuxSession != "" && attached(ctx, s.TmuxSession) {
+	if attached != nil && s.TmuxSession != "" && attached(ctx, s.PaneID, s.TmuxSession) {
 		return 0, "terminal attached"
 	}
 	return detached, "phone is the only way to answer"

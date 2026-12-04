@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -58,9 +58,9 @@ func (Provider) Caps() provider.Caps {
 }
 
 // Match recognises the CLI by its process name; it is a native binary.
-func (Provider) Match(p tmux.Process) bool { return p.Name == "agy" }
+func (Provider) Match(p proc.Process) bool { return p.Name == "agy" }
 
-func (Provider) Profiles(extra []string, _ map[int]tmux.Process) []provider.Profile {
+func (Provider) Profiles(extra []string, _ map[int]proc.Process) []provider.Profile {
 	var out []provider.Profile
 	for _, p := range Profiles(extra) {
 		out = append(out, provider.Profile{Dir: p.Dir, Store: p.Brain})
@@ -74,7 +74,7 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 	var out []provider.Live
 	seen := map[string]bool{}
 	for _, pr := range env.Procs {
-		files := tmux.OpenFiles(pr.PID)
+		files := proc.OpenFiles(pr.PID)
 		for _, pp := range env.Profiles {
 			prof := Profile{Dir: pp.Dir, Brain: pp.Store}
 			id := conversationOf(prof, files)
@@ -87,11 +87,11 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 				seen[id] = true
 				// The conversation's workspace is where the CLI was started,
 				// which the pane may have left since.
-				cwd := tmux.Cwd(pr.PID)
+				cwd := proc.Cwd(pr.PID)
 				if cwd == "" {
 					cwd = pr.PaneCwd
 				}
-				out = append(out, provider.Live{SessionID: id, Cwd: cwd, ProfileDir: pp.Dir, Path: TranscriptPath(prof, id), PID: pr.PID, Kind: "interactive", Status: transcript.StatusUnknown, StartedAt: tmux.StartTime(pr.PID)})
+				out = append(out, provider.Live{SessionID: id, Cwd: cwd, ProfileDir: pp.Dir, Path: TranscriptPath(prof, id), PID: pr.PID, Kind: "interactive", Status: transcript.StatusUnknown, StartedAt: proc.StartTime(pr.PID)})
 			}
 			break
 		}

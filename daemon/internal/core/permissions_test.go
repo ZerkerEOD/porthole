@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -16,7 +16,7 @@ func TestHoldForPolicy(t *testing.T) {
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	opened := map[string]bool{}
 	attached := true
-	r.perm.SetPolicy(func(k string) bool { return opened[k] }, func(context.Context, string) bool { return attached }, 5*time.Minute)
+	r.perm.SetPolicy(func(k string) bool { return opened[k] }, func(context.Context, string, string) bool { return attached }, 5*time.Minute)
 	s := Session{Key: "claude:s", ID: "s", Provider: "claude", Running: true, Controllable: true, PaneID: "%1", TmuxSession: "ph-claude-1", Status: transcript.StatusBusy}
 	r.upsert(s)
 	ctx := context.Background()
@@ -106,7 +106,7 @@ func (l listenerFuncs) SessionUpserted(Session)                   {}
 func (l listenerFuncs) SessionReplaced(string, string)            {}
 func (l listenerFuncs) SessionRemoved(string)                     {}
 func (l listenerFuncs) Events(string, string, []transcript.Event) {}
-func (l listenerFuncs) Pane(string, *tmux.Screen)                 {}
+func (l listenerFuncs) Pane(string, *term.Screen)                 {}
 func (l listenerFuncs) PermissionPending(p PermissionRequest)     { l.pending(p) }
 func (l listenerFuncs) PermissionResolved(id, why string)         { l.resolved(id, why) }
 func (l listenerFuncs) AccountsUpdated(AccountsSnapshot)          {}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -294,9 +295,12 @@ func (r *Registry) RunCommand(ctx context.Context, key, command string, feed boo
 		// The window carries the run's name here too, so what finds a run
 		// by its window (closing it, recovering it after a restart) works
 		// the same. Closing the window ends the session.
-		pane, err = r.tm.NewSessionWindow(ctx, runWindowPrefix+id, runWindowPrefix+id, cwd, runArgv(command, logPath))
+		var tb term.Backend
+		if tb, err = r.newSessionTerm(ctx, ""); err == nil {
+			pane, err = tb.NewSession(ctx, runWindowPrefix+id, runWindowPrefix+id, cwd, runArgv(command, logPath))
+		}
 	} else {
-		pane, err = r.tm.NewWindow(ctx, s.TmuxSession, runWindowPrefix+id, cwd, runArgv(command, logPath))
+		pane, err = r.tm.NewTabBeside(ctx, s.PaneID, s.TmuxSession, runWindowPrefix+id, cwd, runArgv(command, logPath))
 	}
 	if err != nil {
 		_ = os.Remove(logPath)
@@ -517,12 +521,12 @@ func (r *Registry) killRunWindow(ctx context.Context, pane, id string) {
 	if pane == "" {
 		return
 	}
-	name, err := r.tm.WindowName(ctx, pane)
+	name, err := r.tm.TabName(ctx, pane)
 	if err != nil || name != runWindowPrefix+id {
 		r.log.Debug("run window not killed: not the run's window", "id", id, "pane", pane)
 		return
 	}
-	_ = r.tm.KillWindow(ctx, pane)
+	_ = r.tm.Close(ctx, pane, term.ScopeTab)
 }
 
 // scheduleRunKillLocked arms the timer that closes a finished run's window

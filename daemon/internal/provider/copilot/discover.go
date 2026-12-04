@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 )
 
 // Under a home directory (~/.copilot or $COPILOT_HOME) every session is a
@@ -41,13 +41,13 @@ func DefaultProfileDir() string {
 
 // Profiles unions the default home, the COPILOT_HOME of running CLI
 // processes and the extra directories.
-func Profiles(extra []string, procs map[int]tmux.Process) []Profile {
+func Profiles(extra []string, procs map[int]proc.Process) []Profile {
 	cands := append([]string{DefaultProfileDir()}, extra...)
 	for pid, p := range procs {
 		if !match(p) {
 			continue
 		}
-		if v := tmux.Environ(pid)["COPILOT_HOME"]; v != "" {
+		if v := proc.Environ(pid)["COPILOT_HOME"]; v != "" {
 			cands = append(cands, v)
 		}
 	}
@@ -67,7 +67,7 @@ func Profiles(extra []string, procs map[int]tmux.Process) []Profile {
 // match recognises the CLI. The npm install runs a small node launcher that
 // starts the native binary, and both show the thread name "MainThread" as
 // their process name, so the command line decides.
-func match(p tmux.Process) bool {
+func match(p proc.Process) bool {
 	if p.Name == "copilot" {
 		return true
 	}

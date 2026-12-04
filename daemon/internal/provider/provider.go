@@ -6,7 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -35,10 +36,10 @@ type Provider interface {
 	Caps() Caps
 
 	// Match reports whether a process is this CLI.
-	Match(p tmux.Process) bool
+	Match(p proc.Process) bool
 	// Profiles unions the default home, homes named in the environment of
 	// running CLI processes and the extra directories, without duplicates.
-	Profiles(extra []string, procs map[int]tmux.Process) []Profile
+	Profiles(extra []string, procs map[int]proc.Process) []Profile
 	// Live returns the sessions that are running now.
 	Live(ctx context.Context, env LiveEnv) []Live
 	// List returns the transcripts under a profile, newest first, skipping
@@ -448,15 +449,15 @@ type LiveUsageEnv struct {
 	ProfileDir string
 	// Account is the signed-in account as AccountReader names it.
 	Account string
-	// Tmux and WorkDir are for a CLI that shows its usage only on its own
-	// screen: a tmux to start it in, out of sight, and a directory that
-	// belongs to the daemon to start it from. Tmux is nil when there is
+	// Term and WorkDir are for a CLI that shows its usage only on its own
+	// screen: a terminal to start it in, out of sight, and a directory that
+	// belongs to the daemon to start it from. Term is nil when there is
 	// none.
-	Tmux    *tmux.Client
+	Term    term.Backend
 	WorkDir string
 }
 
-// UsageWindowPrefix starts the name of a tmux session and window a provider
+// UsageWindowPrefix starts the name of a terminal session and tab a provider
 // opens to read usage off its CLI's screen. The registry does not take a
 // CLI running in one for a session.
 const UsageWindowPrefix = "ph-usage-"

@@ -17,7 +17,7 @@ import (
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/providertest"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 )
 
 // inputEnv is a hub over a registry whose tmux is a recorder, with one
@@ -61,7 +61,7 @@ func newInputEnv(t *testing.T) *inputEnv {
 // conn is a connection of the named device.
 func (e *inputEnv) conn(device string) *conn {
 	c := &conn{h: e.h, log: e.h.log, device: Device{ID: device}, lim: rate.NewLimiter(rate.Inf, 1), subs: map[string]bool{}, paneSubs: map[string]bool{},
-		send: make(chan []byte, 64), pane: map[string]*tmux.Screen{}, paneKick: make(chan struct{}, 1)}
+		send: make(chan []byte, 64), pane: map[string]*term.Screen{}, paneKick: make(chan struct{}, 1)}
 	e.h.add(c)
 	e.t.Cleanup(func() { e.h.remove(c) })
 	return c
@@ -177,7 +177,7 @@ func TestSubscribeCarriesEpochAndCursor(t *testing.T) {
 	h := newHub(env.reg, log)
 	key := env.reg.RegisterFromHook("fake", "s1", env.path, "/work/repo").Key
 	c := &conn{h: h, log: log, lim: rate.NewLimiter(rate.Inf, 1), subs: map[string]bool{}, paneSubs: map[string]bool{},
-		send: make(chan []byte, 64), pane: map[string]*tmux.Screen{}, paneKick: make(chan struct{}, 1)}
+		send: make(chan []byte, 64), pane: map[string]*term.Screen{}, paneKick: make(chan struct{}, 1)}
 	h.add(c)
 	defer h.remove(c)
 	call := func(req SubscribeReq) HistoryMsg {

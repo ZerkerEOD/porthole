@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 )
 
 // Profile is one CODEX_HOME.
@@ -30,14 +30,14 @@ func DefaultProfileDir() string {
 }
 
 // Profiles unions default, process-env and extra CODEX_HOME dirs.
-func Profiles(extra []string, procs map[int]tmux.Process) []Profile {
+func Profiles(extra []string, procs map[int]proc.Process) []Profile {
 	cands := []string{DefaultProfileDir()}
 	cands = append(cands, extra...)
 	for pid, p := range procs {
 		if p.Name != "codex" {
 			continue
 		}
-		if v := tmux.Environ(pid)["CODEX_HOME"]; v != "" {
+		if v := proc.Environ(pid)["CODEX_HOME"]; v != "" {
 			cands = append(cands, v)
 		}
 	}
@@ -183,7 +183,7 @@ func ListRollouts(profile Profile, minSize int64) ([]Info, error) {
 // RolloutForPID finds the rollout a running codex process writes to: first by
 // its open file descriptors, then by cwd plus start time.
 func RolloutForPID(profile Profile, pid int, cwd string, started time.Time) string {
-	for _, f := range tmux.OpenFiles(pid) {
+	for _, f := range proc.OpenFiles(pid) {
 		if strings.Contains(f, string(filepath.Separator)+"sessions"+string(filepath.Separator)) && strings.HasSuffix(f, ".jsonl") && strings.Contains(filepath.Base(f), "rollout-") {
 			return f
 		}

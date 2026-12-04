@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/providertest"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -57,12 +58,12 @@ func TestFakeProviderLiveScan(t *testing.T) {
 		return out
 	}
 	r, _ := fakeRegistry(t, f)
-	procs := map[int]tmux.Process{
+	procs := map[int]proc.Process{
 		10: {PID: 10, PPID: 1, Name: "fish"},
 		11: {PID: 11, PPID: 10, Name: "fake", Args: "fake"},
 		12: {PID: 12, PPID: 1, Name: "claude", Args: "claude"}, // no provider here handles it
 	}
-	panes := []tmux.Pane{{PaneID: "%4", PID: 10, SessionName: "work", WindowName: "main", Path: "/work/repo"}}
+	panes := []term.Pane{{PaneID: "%4", PID: 10, SessionName: "work", WindowName: "main", Path: "/work/repo"}}
 	r.scanWith(context.Background(), procs, panes)
 
 	if want := []provider.Proc{{PID: 11, PaneCwd: "/work/repo"}}; !reflect.DeepEqual(gotEnv.Procs, want) {
@@ -98,7 +99,7 @@ func TestFakeProviderLiveScan(t *testing.T) {
 	}
 
 	// The process is gone.
-	r.scanWith(context.Background(), map[int]tmux.Process{}, nil)
+	r.scanWith(context.Background(), map[int]proc.Process{}, nil)
 	if s, _ := r.Get("fake:s1"); s.Running || s.Status != transcript.StatusExited || s.PaneID != "" {
 		t.Fatalf("after exit: %+v", s)
 	}
@@ -182,7 +183,7 @@ func TestFakeProviderSpawn(t *testing.T) {
 func TestFakeProviderMatchOrder(t *testing.T) {
 	a := &providertest.Fake{ID: "first", ProcName: "agent", Home: t.TempDir()}
 	b := &providertest.Fake{ID: "second", ProcName: "agent", Home: t.TempDir()}
-	procs := map[int]tmux.Process{7: {PID: 7, PPID: 1, Name: "agent"}}
+	procs := map[int]proc.Process{7: {PID: 7, PPID: 1, Name: "agent"}}
 	got := mapCLIProcs(nil, procs, []provider.Provider{a, b})
 	if got[7].provider != "first" {
 		t.Fatalf("matched %q", got[7].provider)
@@ -257,7 +258,7 @@ func TestFakeProviderDisabled(t *testing.T) {
 	r, _ := fakeRegistry(t, f)
 	off := false
 	r.cfg.Codex.Enabled = &off
-	r.scanWith(context.Background(), map[int]tmux.Process{5: {PID: 5, Name: "codex"}}, nil)
+	r.scanWith(context.Background(), map[int]proc.Process{5: {PID: 5, Name: "codex"}}, nil)
 	if called {
 		t.Fatal("a disabled provider was asked for its sessions")
 	}
@@ -291,7 +292,7 @@ func TestScanKeepsHookStatus(t *testing.T) {
 				return out
 			}
 			r, _ := fakeRegistry(t, f)
-			procs := map[int]tmux.Process{11: {PID: 11, PPID: 1, Name: "fake", Args: "fake"}}
+			procs := map[int]proc.Process{11: {PID: 11, PPID: 1, Name: "fake", Args: "fake"}}
 			r.scanWith(context.Background(), procs, nil)
 			r.SetStatus("fake:s1", transcript.StatusBusy) // what a prompt hook does
 			r.scanWith(context.Background(), procs, nil)
@@ -299,7 +300,7 @@ func TestScanKeepsHookStatus(t *testing.T) {
 				t.Fatalf("status after the next scan = %s, want %s", s.Status, c.want)
 			}
 			// A session that has exited starts over when it runs again.
-			r.scanWith(context.Background(), map[int]tmux.Process{}, nil)
+			r.scanWith(context.Background(), map[int]proc.Process{}, nil)
 			r.scanWith(context.Background(), procs, nil)
 			if s, _ := r.Get("fake:s1"); s.Status != transcript.StatusUnknown {
 				t.Fatalf("status of a restarted session = %s, want unknown", s.Status)

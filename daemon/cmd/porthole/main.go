@@ -23,6 +23,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
+	"github.com/ZerkerEOD/porthole/daemon/internal/crabitty"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/server"
 	"github.com/ZerkerEOD/porthole/daemon/internal/version"
@@ -275,7 +276,7 @@ func statusCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("porthole %s (%s) pid %d up %s\n", st.Version, st.Name, st.PID, st.Uptime)
-			fmt.Printf("sessions: %d (%d running)  devices: %d  tmux: %v  cswap: %v\n", st.Sessions, st.Running, st.Devices, st.Tmux, st.Cswap)
+			fmt.Printf("sessions: %d (%d running)  devices: %d  terminal: %v  cswap: %v\n", st.Sessions, st.Running, st.Devices, st.Tmux, st.Cswap)
 			fmt.Println("listening on:")
 			printListeners(st.Listeners)
 			fmt.Println("recent connections (newest first):")
@@ -393,7 +394,7 @@ func firstNonEmpty(ss ...string) string {
 func doctorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
-		Short: "Check the environment (tmux, CLIs, profiles, hooks, daemon)",
+		Short: "Check the environment (terminals, CLIs, profiles, hooks, daemon)",
 		RunE:  func(cmd *cobra.Command, args []string) error { return doctor(cmd.Context()) },
 	}
 }
@@ -414,7 +415,20 @@ func doctor(ctx context.Context) error {
 		}
 		return "NOT FOUND"
 	}
-	fmt.Println("tmux:", check("tmux"))
+	fmt.Println("tmux:", check(firstNonEmpty(cfg.Tmux.Binary, "tmux")))
+	switch cb := (&crabitty.Client{Binary: cfg.Crabitty.Binary}); {
+	case !cfg.Crabitty.On():
+		fmt.Println("crabitty: switched off in the configuration")
+	case cb.Available(ctx):
+		fmt.Println("crabitty:", check(firstNonEmpty(cfg.Crabitty.Binary, "crabitty")))
+	default:
+		fmt.Println("crabitty: NOT USED:", cb.Why(ctx), "(optional)")
+	}
+	if d := cfg.Terminal.Default; d != "" {
+		fmt.Println("terminal for new sessions:", d)
+	} else {
+		fmt.Println("terminal for new sessions: Crabitty when it is installed, else tmux")
+	}
 	for _, p := range provider.All() {
 		fmt.Println(p.Name()+":", check(binaryOf(cfg, p)))
 	}

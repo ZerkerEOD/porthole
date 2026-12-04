@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/hooks"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -60,7 +60,7 @@ func (Provider) Caps() provider.Caps {
 
 // Match recognises the native binary and the npm install, which runs as
 // "node /path/claude ..." (or under bun).
-func (Provider) Match(p tmux.Process) bool {
+func (Provider) Match(p proc.Process) bool {
 	if p.Name == "claude" {
 		return true
 	}
@@ -68,7 +68,7 @@ func (Provider) Match(p tmux.Process) bool {
 	return len(f) >= 2 && (p.Name == "node" || p.Name == "bun") && strings.HasSuffix(f[1], "/claude")
 }
 
-func (Provider) Profiles(extra []string, procs map[int]tmux.Process) []provider.Profile {
+func (Provider) Profiles(extra []string, procs map[int]proc.Process) []provider.Profile {
 	var out []provider.Profile
 	for _, p := range Profiles(extra, procs) {
 		out = append(out, provider.Profile{Dir: p.Dir, Store: p.Projects})
@@ -122,9 +122,9 @@ func (Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Live 
 		}
 		cwd := pr.PaneCwd
 		if cwd == "" {
-			cwd = tmux.Cwd(pr.PID)
+			cwd = proc.Cwd(pr.PID)
 		}
-		started := tmux.StartTime(pr.PID)
+		started := proc.StartTime(pr.PID)
 		for _, pp := range env.Profiles {
 			dir := filepath.Join(pp.Store, EscapeCwd(cwd))
 			m, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))

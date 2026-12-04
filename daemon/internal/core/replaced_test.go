@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -20,7 +20,7 @@ func (r *recorder) SessionReplaced(oldKey, newKey string) {
 }
 func (r *recorder) SessionRemoved(key string)                 { r.calls = append(r.calls, "removed:"+key) }
 func (r *recorder) Events(string, string, []transcript.Event) {}
-func (r *recorder) Pane(string, *tmux.Screen)                 {}
+func (r *recorder) Pane(string, *term.Screen)                 {}
 func (r *recorder) PermissionPending(PermissionRequest)       {}
 func (r *recorder) PermissionResolved(string, string)         {}
 func (r *recorder) AccountsUpdated(AccountsSnapshot)          {}

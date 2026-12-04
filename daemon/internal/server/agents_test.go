@@ -12,7 +12,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -29,7 +29,7 @@ func TestAgentSubscribeRoundTrip(t *testing.T) {
 	key := reg.RegisterFromHook("claude", sid, parent, "/home/me/proj").Key
 
 	c := &conn{h: h, log: log, lim: rate.NewLimiter(rate.Inf, 1), subs: map[string]bool{}, paneSubs: map[string]bool{},
-		send: make(chan []byte, 64), pane: map[string]*tmux.Screen{}, paneKick: make(chan struct{}, 1)}
+		send: make(chan []byte, 64), pane: map[string]*term.Screen{}, paneKick: make(chan struct{}, 1)}
 	h.add(c)
 	defer h.remove(c)
 

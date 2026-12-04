@@ -16,7 +16,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
 	"github.com/ZerkerEOD/porthole/daemon/internal/push"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -149,7 +149,7 @@ type conn struct {
 	subs     map[string]bool
 	paneSubs map[string]bool
 	send     chan []byte
-	pane     map[string]*tmux.Screen // latest snapshot per key, coalesced
+	pane     map[string]*term.Screen // latest snapshot per key, coalesced
 	paneKick chan struct{}
 	closed   bool
 }
@@ -247,7 +247,7 @@ func (h *hub) Events(key, epoch string, evs []transcript.Event) {
 		}
 	})
 }
-func (h *hub) Pane(key string, scr *tmux.Screen) {
+func (h *hub) Pane(key string, scr *term.Screen) {
 	h.each(func(c *conn) {
 		if c.paneSubscribed(key) {
 			c.pushPane(key, scr)
@@ -314,7 +314,7 @@ func (c *conn) reply(id string, ok bool, errMsg string, data any) {
 	}
 }
 
-func (c *conn) pushPane(key string, scr *tmux.Screen) {
+func (c *conn) pushPane(key string, scr *term.Screen) {
 	c.mu.Lock()
 	c.pane[key] = scr
 	c.mu.Unlock()
@@ -352,7 +352,7 @@ func (c *conn) writer(ctx context.Context) {
 		case <-c.paneKick:
 			c.mu.Lock()
 			snaps := c.pane
-			c.pane = map[string]*tmux.Screen{}
+			c.pane = map[string]*term.Screen{}
 			c.mu.Unlock()
 			for k, scr := range snaps {
 				pm := PaneMsg{Key: k, Screen: scr}
@@ -567,7 +567,7 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		already := c.paneSubs[pk]
 		c.paneSubs[pk] = true
 		c.mu.Unlock()
-		var scr *tmux.Screen
+		var scr *term.Screen
 		if runID != "" {
 			scr, err = reg.SubscribeRunPane(ctx, r.Key, runID)
 		} else {
@@ -644,6 +644,40 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			return
 		}
 		c.reply(m.ID, true, "", nil)
+	case "session.close":
+		var r CloseReq
+		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" {
+			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		c.log.Info("close", "session", r.Key, "scope", r.Scope, "device", c.device.ID)
+		if err := reg.CloseSession(ctx, r.Key, term.Scope(r.Scope)); err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		c.reply(m.ID, true, "", nil)
+	case "terminal.list":
+		ts, err := reg.Terminals(ctx)
+		if err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		if ts == nil {
+			ts = []core.TermSession{}
+		}
+		c.reply(m.ID, true, "", TerminalList{Sessions: ts})
+	case "terminal.close":
+		var r TerminalCloseReq
+		if err := json.Unmarshal(m.Payload, &r); err != nil || r.PaneID == "" {
+			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		c.log.Info("close", "pane", r.PaneID, "scope", r.Scope, "device", c.device.ID)
+		if err := reg.CloseTerminal(ctx, r.PaneID, r.Token, term.Scope(r.Scope)); err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		c.reply(m.ID, true, "", nil)
 	case "run.log":
 		var r RunKeyReq
 		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" || r.ID == "" {
@@ -715,7 +749,7 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			c.reply(m.ID, false, "resize only applies to sessions Porthole started", nil)
 			return
 		}
-		if err := reg.Tmux().Resize(ctx, s.PaneID, r.Cols, r.Rows); err != nil {
+		if err := reg.Terms().Resize(ctx, s.PaneID, r.Cols, r.Rows); err != nil {
 			c.reply(m.ID, false, err.Error(), nil)
 			return
 		}

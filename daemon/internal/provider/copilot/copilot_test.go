@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -121,14 +121,14 @@ func TestParseInteractive(t *testing.T) {
 }
 
 func TestMatch(t *testing.T) {
-	yes := []tmux.Process{
+	yes := []proc.Process{
 		{Name: "copilot", Args: "copilot"},
 		// The npm install: a node launcher, then the native binary; both
 		// report the thread name as their process name.
 		{Name: "MainThread", Args: "node /home/me/.npm-global/bin/copilot --mode plan"},
 		{Name: "MainThread", Args: "/home/me/.npm-global/lib/node_modules/@github/copilot/node_modules/@github/copilot-linux-x64/copilot --mode plan"},
 	}
-	no := []tmux.Process{
+	no := []proc.Process{
 		{Name: "MainThread", Args: "node /srv/app/server.js"},
 		{Name: "gh", Args: "gh copilot suggest"},
 		{Name: "node", Args: "node /usr/lib/copilot-language-server/main.js"},

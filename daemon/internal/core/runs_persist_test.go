@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -59,7 +60,7 @@ func newRunTestRegistry(t *testing.T, socket string) (*Registry, *tmux.Client, s
 	t.Cleanup(func() { _ = exec.Command("tmux", "-L", socket, "kill-server").Run() })
 	work := t.TempDir()
 	typed := filepath.Join(work, "typed.txt")
-	pane, err := tm.NewSession(context.Background(), "rs1", work, []string{"sh", "-c", "cat > " + typed}, nil)
+	pane, err := tm.NewSession(context.Background(), "rs1", "", work, []string{"sh", "-c", "cat > " + typed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func newRunTestRegistry(t *testing.T, socket string) (*Registry, *tmux.Client, s
 
 func newRunRegistry(tm *tmux.Client, dir string) *Registry {
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	r.tm = tm
+	r.tm = term.NewMux(tm)
 	r.runDir = dir
 	r.runPoll = 50 * time.Millisecond
 	return r
@@ -163,7 +164,7 @@ func TestReloadRunningRunResumes(t *testing.T) {
 	_ = os.MkdirAll(dir, 0o700)
 	logPath := filepath.Join(dir, id+".log")
 	_ = os.WriteFile(logPath, []byte("step 1\n"), 0o600)
-	runPane, err := tm.NewWindow(context.Background(), "rs1", runWindowPrefix+id, dir, []string{"sh", "-c", "sleep 30"})
+	runPane, err := tm.NewTab(context.Background(), "rs1", runWindowPrefix+id, dir, []string{"sh", "-c", "sleep 30"})
 	if err != nil {
 		t.Fatal(err)
 	}

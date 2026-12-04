@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -56,9 +56,9 @@ func (Provider) Caps() provider.Caps {
 	}
 }
 
-func (Provider) Match(p tmux.Process) bool { return match(p) }
+func (Provider) Match(p proc.Process) bool { return match(p) }
 
-func (Provider) Profiles(extra []string, procs map[int]tmux.Process) []provider.Profile {
+func (Provider) Profiles(extra []string, procs map[int]proc.Process) []provider.Profile {
 	var out []provider.Profile
 	for _, p := range Profiles(extra, procs) {
 		out = append(out, provider.Profile{Dir: p.Dir, Store: p.State})
@@ -84,12 +84,12 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 				w := readWorkspace(filepath.Join(prof.State, id))
 				cwd := w.Cwd
 				if cwd == "" {
-					cwd = tmux.Cwd(pr.PID)
+					cwd = proc.Cwd(pr.PID)
 				}
 				if cwd == "" {
 					cwd = pr.PaneCwd
 				}
-				out = append(out, provider.Live{SessionID: id, Cwd: cwd, ProfileDir: pp.Dir, Path: EventsPath(prof, id), PID: pr.PID, Kind: "interactive", Title: firstLine(w.Name, 120), Status: transcript.StatusUnknown, StartedAt: tmux.StartTime(pr.PID)})
+				out = append(out, provider.Live{SessionID: id, Cwd: cwd, ProfileDir: pp.Dir, Path: EventsPath(prof, id), PID: pr.PID, Kind: "interactive", Title: firstLine(w.Name, 120), Status: transcript.StatusUnknown, StartedAt: proc.StartTime(pr.PID)})
 			}
 			break
 		}

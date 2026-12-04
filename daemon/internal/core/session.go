@@ -7,36 +7,40 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
 // Session is what the app lists. Key is "<provider>:<session id>".
 type Session struct {
-	Key            string    `json:"key"`
-	ID             string    `json:"id"`
-	Provider       string    `json:"provider"` // a provider name, e.g. claude
-	Title          string    `json:"title,omitempty"`
-	Cwd            string    `json:"cwd,omitempty"`
-	Repo           string    `json:"repo,omitempty"` // basename of cwd
-	Branch         string    `json:"branch,omitempty"`
-	Profile        string    `json:"profile,omitempty"`
-	TranscriptPath string    `json:"-"`
-	Status         string    `json:"status"`
-	Running        bool      `json:"running"`
-	Controllable   bool      `json:"controllable"`
-	PaneID         string    `json:"pane_id,omitempty"`
-	TmuxSession    string    `json:"tmux_session,omitempty"`
-	PID            int       `json:"pid,omitempty"`
-	Kind           string    `json:"kind,omitempty"` // interactive|background
-	Model          string    `json:"model,omitempty"`
-	Account        string    `json:"account,omitempty"`
-	LastPrompt     string    `json:"last_prompt,omitempty"`
-	StartedAt      time.Time `json:"started_at,omitempty"`
-	UpdatedAt      time.Time `json:"updated_at,omitempty"`
-	Size           int64     `json:"size,omitempty"`
-	Spawned        bool      `json:"spawned,omitempty"`
-	Sidechain      bool      `json:"sidechain,omitempty"`
+	Key            string `json:"key"`
+	ID             string `json:"id"`
+	Provider       string `json:"provider"` // a provider name, e.g. claude
+	Title          string `json:"title,omitempty"`
+	Cwd            string `json:"cwd,omitempty"`
+	Repo           string `json:"repo,omitempty"` // basename of cwd
+	Branch         string `json:"branch,omitempty"`
+	Profile        string `json:"profile,omitempty"`
+	TranscriptPath string `json:"-"`
+	Status         string `json:"status"`
+	Running        bool   `json:"running"`
+	Controllable   bool   `json:"controllable"`
+	PaneID         string `json:"pane_id,omitempty"`
+	// TmuxSession is the name of the terminal session the pane is in, of
+	// whichever terminal: the field kept the name apps already read.
+	// Terminal names that terminal ("tmux", "crabitty").
+	TmuxSession string    `json:"tmux_session,omitempty"`
+	Terminal    string    `json:"terminal,omitempty"`
+	PID         int       `json:"pid,omitempty"`
+	Kind        string    `json:"kind,omitempty"` // interactive|background
+	Model       string    `json:"model,omitempty"`
+	Account     string    `json:"account,omitempty"`
+	LastPrompt  string    `json:"last_prompt,omitempty"`
+	StartedAt   time.Time `json:"started_at,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at,omitempty"`
+	Size        int64     `json:"size,omitempty"`
+	Spawned     bool      `json:"spawned,omitempty"`
+	Sidechain   bool      `json:"sidechain,omitempty"`
 	// Pending is set on a placeholder created by Spawn before the CLI has
 	// written its transcript; the key is then "<provider>:pending:<pane>".
 	Pending bool `json:"pending,omitempty"`
@@ -114,7 +118,7 @@ type Listener interface {
 	// Events carries new transcript events of a followed key. epoch names
 	// their numbering; an empty batch announces a new epoch.
 	Events(key, epoch string, evs []transcript.Event)
-	Pane(key string, screen *tmux.Screen)
+	Pane(key string, screen *term.Screen)
 	PermissionPending(p PermissionRequest)
 	PermissionResolved(id string, behavior string)
 	AccountsUpdated(a AccountsSnapshot)

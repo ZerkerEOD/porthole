@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -350,7 +350,7 @@ func (r *Registry) dialogOn(s Session, lines []string) (permDialog, bool) {
 // recoverPermission publishes the dialog drawn on scr as a recovered
 // permission request for the session, replacing an earlier recovered one
 // whose screen changed, and clears a recovered request whose dialog is gone.
-func (r *Registry) recoverPermission(key string, scr *tmux.Screen) {
+func (r *Registry) recoverPermission(key string, scr *term.Screen) {
 	s, ok := r.Get(key)
 	if !ok || !s.Controllable {
 		return
@@ -444,7 +444,7 @@ func (r *Registry) scanScreens(ctx context.Context) {
 }
 
 // readScreen applies what one capture of a session's pane shows.
-func (r *Registry) readScreen(key string, scr *tmux.Screen, question bool) {
+func (r *Registry) readScreen(key string, scr *term.Screen, question bool) {
 	if s, ok := r.Get(key); ok {
 		if sr, ok := r.screenReader(s.Provider); ok {
 			r.applyScreen(s, sr.ReadScreen(plainLines(scr.Lines)), scr)
@@ -474,7 +474,7 @@ func (r *Registry) readScreen(key string, scr *tmux.Screen, question bool) {
 // in a row agree on it and the session has been quiet for screenSettle; a
 // prompt that has closed is the exception, since the screen was the only
 // source for it.
-func (r *Registry) applyScreen(s Session, sc provider.Screen, scr *tmux.Screen) {
+func (r *Registry) applyScreen(s Session, sc provider.Screen, scr *term.Screen) {
 	key := s.Key
 	if sc.Mode != "" && !s.Pending {
 		r.SetPermissionMode(key, sc.Mode)

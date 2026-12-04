@@ -3,14 +3,15 @@ package core
 import (
 	"testing"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 )
 
 // A dead pane, a pane without a pid and a run window must never claim a
 // CLI process; only the pane the CLI really runs under does.
 func TestMapCLIProcsIgnoresDeadAndRunPanes(t *testing.T) {
-	procs := map[int]tmux.Process{
+	procs := map[int]proc.Process{
 		1:   {PID: 1, PPID: 0, Name: "systemd"},
 		100: {PID: 100, PPID: 1, Name: "fish"},
 		101: {PID: 101, PPID: 100, Name: "claude", Args: "claude"},
@@ -21,7 +22,7 @@ func TestMapCLIProcsIgnoresDeadAndRunPanes(t *testing.T) {
 		400: {PID: 400, PPID: 1, Name: "claude", Args: "claude"},
 		401: {PID: 401, PPID: 400, Name: "claude", Args: "claude --child"},
 	}
-	panes := []tmux.Pane{
+	panes := []term.Pane{
 		{PaneID: "%1", PID: 100, SessionName: "main", WindowName: "main"},
 		{PaneID: "%17", PID: 0, SessionName: "main", WindowName: "ph-run-abcd1234", Dead: true},
 		{PaneID: "%18", PID: 0, SessionName: "main", WindowName: "other"},

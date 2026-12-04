@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 )
 
 // Profile is one CLAUDE_CONFIG_DIR.
@@ -35,14 +35,14 @@ func DefaultProfileDir() string {
 
 // Profiles unions the default dir, dirs from running claude processes, and
 // extras, deduped by the real path of their projects directory.
-func Profiles(extra []string, procs map[int]tmux.Process) []Profile {
+func Profiles(extra []string, procs map[int]proc.Process) []Profile {
 	cands := []string{DefaultProfileDir()}
 	cands = append(cands, extra...)
 	for pid, p := range procs {
 		if p.Name != "claude" && !strings.Contains(p.Args, "/claude ") && !strings.HasSuffix(p.Args, "/claude") {
 			continue
 		}
-		if v := tmux.Environ(pid)["CLAUDE_CONFIG_DIR"]; v != "" {
+		if v := proc.Environ(pid)["CLAUDE_CONFIG_DIR"]; v != "" {
 			cands = append(cands, v)
 		}
 	}

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -114,10 +114,10 @@ func identity(t *testing.T, p provider.Provider) {
 		t.Errorf("Label() = %q, DefaultBinary() = %q: both are required", p.Label(), p.DefaultBinary())
 	}
 	bin := filepath.Base(p.DefaultBinary())
-	if !p.Match(tmux.Process{PID: 1, Name: bin, Args: bin}) {
+	if !p.Match(proc.Process{PID: 1, Name: bin, Args: bin}) {
 		t.Errorf("Match rejects a process named %q", bin)
 	}
-	for _, other := range []tmux.Process{{PID: 2, Name: "bash", Args: "bash"}, {PID: 3, Name: "node", Args: "node /srv/app/server.js"}, {PID: 4, Name: "sleep", Args: "sleep 60"}} {
+	for _, other := range []proc.Process{{PID: 2, Name: "bash", Args: "bash"}, {PID: 3, Name: "node", Args: "node /srv/app/server.js"}, {PID: 4, Name: "sleep", Args: "sleep 60"}} {
 		if p.Match(other) {
 			t.Errorf("Match accepts %q", other.Args)
 		}

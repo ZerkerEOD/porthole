@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -84,12 +85,12 @@ func TestRunCommandEndToEnd(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Command("tmux", "-L", "porthole-test-runs", "kill-server").Run() })
 	work := t.TempDir()
 	typed := filepath.Join(work, "typed.txt")
-	pane, err := tm.NewSession(ctx, "rt1", work, []string{"sh", "-c", "cat > " + typed}, nil)
+	pane, err := tm.NewSession(ctx, "rt1", "", work, []string{"sh", "-c", "cat > " + typed})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	r.tm = tm
+	r.tm = term.NewMux(tm)
 	r.runDir = filepath.Join(t.TempDir(), "runs")
 	r.runPoll = 50 * time.Millisecond
 	rec := &runRec{}
@@ -101,7 +102,7 @@ func TestRunCommandEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(run.ID) != 8 || run.State != RunRunning || !tmux.ValidPaneID(run.PaneID) || run.Device != "dev1" {
+	if len(run.ID) != 8 || run.State != RunRunning || !term.ValidPaneID(run.PaneID) || run.Device != "dev1" {
 		t.Fatalf("run %+v", run)
 	}
 	if fi, err := os.Stat(r.runDir); err != nil || fi.Mode().Perm() != 0o700 {
@@ -266,7 +267,7 @@ func TestRunCommandForASessionOutsideTmux(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Command("tmux", "-L", sock, "kill-server").Run() })
 	work := t.TempDir()
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	r.tm = tm
+	r.tm = term.NewMux(tm)
 	r.runDir = filepath.Join(t.TempDir(), "runs")
 	r.runPoll = 50 * time.Millisecond
 	rec := &runRec{}
@@ -279,7 +280,7 @@ func TestRunCommandForASessionOutsideTmux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !tmux.ValidPaneID(run.PaneID) {
+	if !term.ValidPaneID(run.PaneID) {
 		t.Fatalf("run %+v", run)
 	}
 	deadline := time.Now().Add(10 * time.Second)
@@ -294,7 +295,7 @@ func TestRunCommandForASessionOutsideTmux(t *testing.T) {
 	if got.State != RunDone || got.Exit == nil || *got.Exit != 2 || !strings.Contains(got.Tail, work) || got.Fed {
 		t.Fatalf("final run %+v", got)
 	}
-	name, err := tm.WindowName(ctx, run.PaneID)
+	name, err := tm.TabName(ctx, run.PaneID)
 	if err != nil || name != runWindowPrefix+run.ID {
 		t.Fatalf("window name %q, err %v", name, err)
 	}

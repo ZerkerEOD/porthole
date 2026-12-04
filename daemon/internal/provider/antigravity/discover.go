@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 )
 
 // Where things live under a home directory (~/.gemini). The CLI keeps its
@@ -201,7 +201,7 @@ func conversationOf(p Profile, files []string) string {
 
 // ConversationForPID is conversationOf over a process's open files.
 func ConversationForPID(p Profile, pid int) string {
-	return conversationOf(p, tmux.OpenFiles(pid))
+	return conversationOf(p, proc.OpenFiles(pid))
 }
 
 // Builtin slash commands of the CLI, from its reference

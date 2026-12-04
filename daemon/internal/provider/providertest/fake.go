@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -45,7 +45,7 @@ func (f *Fake) DefaultProfileDir() string {
 }
 func (f *Fake) Caps() provider.Caps { return f.CapsV }
 
-func (f *Fake) Match(p tmux.Process) bool {
+func (f *Fake) Match(p proc.Process) bool {
 	name := f.ProcName
 	if name == "" {
 		name = f.ID
@@ -77,7 +77,7 @@ func (f *Fake) WriteTranscript(id string, evs ...transcript.Event) (string, erro
 	return path, os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-func (f *Fake) Profiles([]string, map[int]tmux.Process) []provider.Profile {
+func (f *Fake) Profiles([]string, map[int]proc.Process) []provider.Profile {
 	real, err := filepath.EvalSymlinks(f.Store())
 	if err != nil {
 		return nil

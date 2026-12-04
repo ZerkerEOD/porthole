@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -131,7 +132,7 @@ func TestSendBangRefusesBehindQueue(t *testing.T) {
 	work := t.TempDir()
 	typed := filepath.Join(work, "typed.txt")
 	script := `printf '\033[38;5;246m\342\235\257 one queued\033[39m\n\n\033[38;5;246m\342\235\257 two queued\033[39m\n  ctrl+x ctrl+s to send now\n'; stty raw -echo; exec cat > ` + typed
-	pane, err := tm.NewSession(ctx, "q1", work, []string{"sh", "-c", script}, nil)
+	pane, err := tm.NewSession(ctx, "q1", "", work, []string{"sh", "-c", script})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +149,7 @@ func TestSendBangRefusesBehindQueue(t *testing.T) {
 	}
 	time.Sleep(100 * time.Millisecond) // let stty and cat start
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	r.tm = tm
+	r.tm = term.NewMux(tm)
 	err = r.sendBang(ctx, "claude:q", pane, "ls")
 	if err == nil || err.Error() != "2 messages are queued ahead of this; the command would only be queued behind them" {
 		t.Fatalf("err %v", err)

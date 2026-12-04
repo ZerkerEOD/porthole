@@ -38,6 +38,8 @@ type Config struct {
 	Antigravity ProviderConfig `toml:"antigravity"`
 	Copilot     ProviderConfig `toml:"copilot"`
 	Tmux        TmuxConfig     `toml:"tmux"`
+	Crabitty    CrabittyConfig `toml:"crabitty"`
+	Terminal    TerminalConfig `toml:"terminal"`
 	Hooks       HooksConfig    `toml:"hooks"`
 	Push        PushConfig     `toml:"push"`
 	Cswap       CswapConfig    `toml:"cswap"`
@@ -76,10 +78,28 @@ func (c *Config) Provider(name string) ProviderConfig {
 	return ProviderConfig{}
 }
 
-// TmuxConfig controls how spawned sessions are named.
+// TmuxConfig names the tmux command and how spawned sessions are named.
+// SessionPrefix starts the name of every session the daemon starts, in
+// whichever terminal.
 type TmuxConfig struct {
 	Binary        string `toml:"binary"`
 	SessionPrefix string `toml:"session_prefix"`
+}
+
+// CrabittyConfig toggles the Crabitty terminal and names its command.
+type CrabittyConfig struct {
+	Enabled *bool  `toml:"enabled"`
+	Binary  string `toml:"binary"`
+}
+
+// On reports whether Crabitty is used when it is installed (default true).
+func (c CrabittyConfig) On() bool { return c.Enabled == nil || *c.Enabled }
+
+// TerminalConfig chooses the terminal sessions started from the app run
+// in. Default is "tmux", "crabitty" or empty: Crabitty when it is
+// installed, else tmux.
+type TerminalConfig struct {
+	Default string `toml:"default"`
 }
 
 // HooksConfig controls the permission broker.
@@ -179,6 +199,7 @@ func Default() *Config {
 		Workspaces:  []string{},
 		Repos:       []string{},
 		Tmux:        TmuxConfig{Binary: "tmux", SessionPrefix: "ph"},
+		Crabitty:    CrabittyConfig{Binary: "crabitty"},
 		Hooks:       HooksConfig{PermissionTimeoutS: 60, PermissionTimeoutDetachedS: 300},
 		Cswap:       CswapConfig{Binary: "cswap", PollIntervalS: 150},
 		Files:       FilesConfig{Roots: []string{"~", "/tmp"}, MaxUploadMB: DefaultMaxUploadMB},
@@ -210,6 +231,11 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return nil, fmt.Errorf("port %d out of range", cfg.Port)
+	}
+	switch cfg.Terminal.Default {
+	case "", "tmux", "crabitty":
+	default:
+		return nil, fmt.Errorf("terminal.default %q: use \"tmux\", \"crabitty\" or leave it out", cfg.Terminal.Default)
 	}
 	m, err := LoadManaged(ManagedPath(path))
 	if err != nil {

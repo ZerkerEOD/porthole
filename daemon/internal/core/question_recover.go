@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -286,7 +286,7 @@ func newQuestionID() string {
 // pending question. replace is the id of a recovered question the new one
 // supersedes; with replace "" a session that already holds a question is
 // left alone. It returns nil when no dialog is on screen.
-func (r *Registry) recoverFromScreen(key, replace string, scr *tmux.Screen) *Question {
+func (r *Registry) recoverFromScreen(key, replace string, scr *term.Screen) *Question {
 	s, ok := r.Get(key)
 	if !ok || !s.Controllable || (s.Question != nil && (replace == "" || s.Question.ID != replace)) {
 		return nil

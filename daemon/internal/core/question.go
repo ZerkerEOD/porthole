@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 )
 
 // Answer is one entry of question.answer, in question order: index for a
@@ -46,7 +46,7 @@ func stripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
 
 // screenText flattens a capture to one whitespace-collapsed line so wrapped
 // questions and labels match regardless of pane width.
-func screenText(scr *tmux.Screen) string {
+func screenText(scr *term.Screen) string {
 	var sb strings.Builder
 	for _, l := range scr.Lines {
 		sb.WriteString(stripANSI(l))
@@ -58,7 +58,7 @@ func screenText(scr *tmux.Screen) string {
 func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // lastLines returns the last n non-empty visible lines without ANSI.
-func lastLines(scr *tmux.Screen, n int) string {
+func lastLines(scr *term.Screen, n int) string {
 	var out []string
 	for i := len(scr.Lines) - 1; i >= 0 && len(out) < n; i-- {
 		if l := strings.TrimRight(stripANSI(scr.Lines[i]), " "); strings.TrimSpace(l) != "" {
@@ -153,7 +153,7 @@ type questionDriver struct {
 	key  string
 	pane string
 	ctx  context.Context
-	last *tmux.Screen
+	last *term.Screen
 }
 
 func (d *questionDriver) press(k string) error {

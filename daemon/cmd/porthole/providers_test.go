@@ -103,3 +103,23 @@ func TestHookTimeout(t *testing.T) {
 		t.Errorf("without a configuration: %s", got)
 	}
 }
+
+func TestInCrabittySession(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for _, tc := range []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{"CRABITTY_SESSION": "/run/s.sock,3,1", "CRABITTY_PANE": "12"}, true},
+		// A tmux started inside a Crabitty pane: the agent goes in tmux.
+		{map[string]string{"CRABITTY_SESSION": "/run/s.sock,3,1", "CRABITTY_PANE": "12", "TMUX": "/tmp/tmux-1000/default,1,0"}, false},
+		// An ordinary Crabitty window is not a session.
+		{map[string]string{"TERM_PROGRAM": "crabitty", "CRABITTY_WINDOW": "default-1"}, false},
+		{map[string]string{"CRABITTY_SESSION": "/run/s.sock,3,1"}, false},
+		{map[string]string{}, false},
+	} {
+		if got := inCrabittySession(env(tc.env)); got != tc.want {
+			t.Errorf("inCrabittySession(%v) = %v", tc.env, got)
+		}
+	}
+}

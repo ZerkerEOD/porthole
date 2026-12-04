@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -144,7 +144,7 @@ func TestValidateAnswers(t *testing.T) {
 }
 
 func TestScreenChecks(t *testing.T) {
-	scr := &tmux.Screen{Lines: []string{
+	scr := &term.Screen{Lines: []string{
 		"\x1b[38;5;16m\x1b[48;5;153m ☐ Pick \x1b[39m\x1b[49m",
 		"\x1b[1mWhich option do you pick, given everything we",
 		"discussed?\x1b[0m",
@@ -176,4 +176,4 @@ func TestScreenChecks(t *testing.T) {
 	}
 }
 
-func screenOf(lines []string) *tmux.Screen { return &tmux.Screen{Lines: lines} }
+func screenOf(lines []string) *term.Screen { return &term.Screen{Lines: lines} }

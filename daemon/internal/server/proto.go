@@ -5,7 +5,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
-	"github.com/ZerkerEOD/porthole/daemon/internal/tmux"
+	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -117,6 +117,24 @@ type (
 		Key string `json:"key"`
 		ID  string `json:"id"`
 	}
+	// CloseReq is session.close: close the pane the session's agent runs
+	// in ("pane"), the tab that holds it ("tab") or its whole terminal
+	// session ("session").
+	CloseReq struct {
+		Key   string `json:"key"`
+		Scope string `json:"scope"`
+	}
+	// TerminalCloseReq is terminal.close: the same for a pane of
+	// terminal.list, named by its id and the token listed with it.
+	TerminalCloseReq struct {
+		PaneID string `json:"pane_id"`
+		Token  string `json:"token"`
+		Scope  string `json:"scope"`
+	}
+	// TerminalList answers terminal.list.
+	TerminalList struct {
+		Sessions []core.TermSession `json:"sessions"`
+	}
 	RunStarted struct {
 		ID string `json:"id"`
 	}
@@ -148,6 +166,19 @@ type (
 		// the app should offer them. Features also carries one key per
 		// provider, which is all that apps older than this list read.
 		Providers []ProviderInfo `json:"providers"`
+		// Terminals lists the terminals this daemon can drive, the one new
+		// sessions start in first. Apps older than this list read
+		// Features["tmux"], which is set when any of them is available.
+		Terminals []TerminalInfo `json:"terminals"`
+	}
+	// TerminalInfo is one terminal sessions can run in.
+	TerminalInfo struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+		// Available is whether a session can be started in it now; Default
+		// marks the one a session starts in when the app names none.
+		Available bool `json:"available"`
+		Default   bool `json:"default,omitempty"`
 	}
 	// ProviderInfo tells the app how to present one agent CLI and what its
 	// sessions support.
@@ -194,7 +225,7 @@ type (
 		Key    string       `json:"key"`
 		RunID  string       `json:"run_id,omitempty"`
 		PaneID string       `json:"pane_id,omitempty"`
-		Screen *tmux.Screen `json:"screen"`
+		Screen *term.Screen `json:"screen"`
 	}
 	ResultMsg struct {
 		OK    bool            `json:"ok"`

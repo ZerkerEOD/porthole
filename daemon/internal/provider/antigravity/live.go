@@ -49,9 +49,9 @@ var sgrRe = regexp.MustCompile("\x1b\\[[0-9;:?]*[A-Za-z]")
 
 // LiveUsage implements provider.LiveUsageReader.
 func (Provider) LiveUsage(ctx context.Context, env provider.LiveUsageEnv) (provider.AccountUsage, error) {
-	tm := env.Tmux
+	tm := env.Term
 	if tm == nil || !tm.Available(ctx) {
-		return provider.AccountUsage{}, fmt.Errorf("%w: Antigravity shows its quota only inside a session. With tmux installed, Porthole reads it from there.", provider.ErrNoLiveSource)
+		return provider.AccountUsage{}, fmt.Errorf("%w: Antigravity shows its quota only inside a session. With tmux or Crabitty installed, Porthole reads it from there.", provider.ErrNoLiveSource)
 	}
 	if env.WorkDir == "" {
 		return provider.AccountUsage{}, errors.New("no directory to start the CLI in")
@@ -68,15 +68,15 @@ func (Provider) LiveUsage(ctx context.Context, env provider.LiveUsageEnv) (provi
 	}
 	ctx, cancel := context.WithTimeout(ctx, usageTimeout)
 	defer cancel()
-	_ = tm.KillSession(ctx, usageSession) // one left by a daemon that was stopped mid-read
-	pane, err := tm.NewSessionWindow(ctx, usageSession, usageSession, dir, []string{env.Binary})
+	_ = tm.CloseSession(ctx, usageSession) // one left by a daemon that was stopped mid-read
+	pane, err := tm.NewSession(ctx, usageSession, usageSession, dir, []string{env.Binary})
 	if err != nil {
-		return provider.AccountUsage{}, errors.New("could not start the CLI in tmux")
+		return provider.AccountUsage{}, errors.New("could not start the CLI in a terminal")
 	}
 	defer func() {
 		end, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
-		_ = tm.KillSession(end, usageSession)
+		_ = tm.CloseSession(end, usageSession)
 	}()
 	_ = tm.Resize(ctx, pane, 160, usageRows)
 

@@ -245,11 +245,12 @@ func hookTimeout(cfg *config.Config, body []byte) time.Duration {
 }
 
 // wrapCmd runs a CLI inside tmux in the current directory so the daemon can
-// control it, attaching the terminal to it.
+// control it, attaching the terminal to it. In a pane of a Crabitty session
+// the CLI is controllable where it is, so it is started there.
 func wrapCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "wrap <" + providerNames() + "> [args...]",
-		Short: "Start an agent CLI inside tmux here (controllable from the app)",
+		Short: "Start an agent CLI here so the app can control it (inside tmux, or in place in a Crabitty session)",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(flagConfig)
@@ -262,10 +263,17 @@ func wrapCmd() *cobra.Command {
 			}
 			bin := binaryOf(cfg, p)
 			cwd, _ := os.Getwd()
-			name := fmt.Sprintf("%s-%s-%d", cfg.Tmux.SessionPrefix, p.Name(), os.Getpid())
+			if inCrabittySession(os.Getenv) {
+				path, err := exec.LookPath(bin)
+				if err != nil {
+					return fmt.Errorf("%s is not installed", bin)
+				}
+				return syscall.Exec(path, append([]string{bin}, args[1:]...), os.Environ())
+			}
+			name := fmt.Sprintf("%s-%s-%d", firstNonEmpty(cfg.Tmux.SessionPrefix, "ph"), p.Name(), os.Getpid())
 			tmuxBin, err := exec.LookPath(firstNonEmpty(cfg.Tmux.Binary, "tmux"))
 			if err != nil {
-				return errors.New("tmux is not installed")
+				return errors.New("tmux is not installed. Install it, or start the agent in a Crabitty window, where it is controllable without it")
 			}
 			targv := []string{"tmux", "new-session", "-s", name, "-c", cwd, "--", bin}
 			targv = append(targv, args[1:]...)
@@ -277,4 +285,11 @@ func wrapCmd() *cobra.Command {
 			return syscall.Exec(tmuxBin, targv, os.Environ())
 		},
 	}
+}
+
+// inCrabittySession reports whether the process runs in a pane of a
+// Crabitty session and not inside a tmux started there: such a pane is
+// one the daemon can already read and type into.
+func inCrabittySession(getenv func(string) string) bool {
+	return getenv("CRABITTY_SESSION") != "" && getenv("CRABITTY_PANE") != "" && getenv("TMUX") == ""
 }
