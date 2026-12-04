@@ -109,6 +109,7 @@ class Session {
         controllable = j['controllable'] as bool? ?? false,
         paneId = j['pane_id'] as String?,
         tmuxSession = j['tmux_session'] as String?,
+        terminal = j['terminal'] as String? ?? '',
         model = j['model'] as String? ?? '',
         account = j['account'] as String? ?? '',
         lastPrompt = j['last_prompt'] as String? ?? '',
@@ -151,7 +152,13 @@ class Session {
   /// True for sessions restored from the last-seen cache while the machine
   /// is unreachable; replaced by live data on the next hello.
   final bool stale;
+  /// [tmuxSession] is the name of the terminal session the agent's pane is
+  /// in, whichever terminal that is; the daemon kept the field's name.
   final String? paneId, tmuxSession;
+
+  /// The terminal the agent runs in ("tmux", "crabitty"); empty when it runs
+  /// in none the daemon can drive, or the daemon is older than the field.
+  final String terminal;
   final DateTime? startedAt, updatedAt;
   /// Set while the session is waiting on a multiple-choice question.
   final PendingQuestion? question;
@@ -636,4 +643,114 @@ class Run {
     final d = end.difference(start);
     return d.isNegative ? Duration.zero : d;
   }
+}
+
+/// One terminal a machine's daemon can drive (hello.terminals).
+class TerminalInfo {
+  const TerminalInfo({required this.id, required this.label, this.available = true, this.isDefault = false});
+
+  static TerminalInfo? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final id = j['id'] as String? ?? '';
+    if (id.isEmpty) return null;
+    final label = j['label'] as String? ?? '';
+    return TerminalInfo(id: id, label: label.isEmpty ? terminalName(id) : label, available: j['available'] == true, isDefault: j['default'] == true);
+  }
+
+  /// "tmux", "crabitty": what a session's `terminal` holds.
+  final String id;
+  final String label;
+
+  /// A session can be started in it now.
+  final bool available;
+
+  /// Where a session starts when the app names no terminal.
+  final bool isDefault;
+}
+
+/// The name of terminal [id] as people read it.
+String terminalName(String id) => switch (id) { 'crabitty' => 'Crabitty', '' || 'tmux' => 'tmux', _ => id };
+
+/// What terminal [id] calls the thing a session is divided into: tmux has
+/// windows, Crabitty has tabs.
+String terminalTabWord(String id) => id == 'crabitty' ? 'tab' : 'window';
+
+/// How much a close takes.
+enum CloseScope {
+  pane,
+  tab,
+  session;
+
+  String get wire => name;
+}
+
+/// One session of a terminal on a machine, with its tabs and panes
+/// (terminal.list): every session, whether or not an agent runs in it.
+class TermSession {
+  TermSession.fromJson(Map<String, dynamic> j)
+      : terminal = j['terminal'] as String? ?? '',
+        name = j['name'] as String? ?? '',
+        id = j['id'] as String? ?? '',
+        attached = (j['attached'] as num?)?.toInt() ?? 0,
+        startedHere = j['started_here'] == true,
+        tabs = [for (final t in (j['tabs'] as List? ?? const [])) if (t is Map) TermTab.fromJson(t.cast<String, dynamic>())];
+
+  final String terminal, name, id;
+
+  /// How many people are looking at it at the machine.
+  final int attached;
+
+  /// The daemon started it for an agent.
+  final bool startedHere;
+  final List<TermTab> tabs;
+
+  Iterable<TermPane> get panes => tabs.expand((t) => t.panes);
+  int get paneCount => tabs.fold(0, (n, t) => n + t.panes.length);
+
+  /// False when it holds the daemon's own read of an account's usage, which
+  /// closes by itself and cannot be closed from here.
+  bool get closable => panes.isNotEmpty && !panes.any((p) => p.kind == 'usage');
+}
+
+class TermTab {
+  TermTab.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String? ?? '',
+        name = j['name'] as String? ?? '',
+        index = (j['index'] as num?)?.toInt() ?? 0,
+        panes = [for (final p in (j['panes'] as List? ?? const [])) if (p is Map) TermPane.fromJson(p.cast<String, dynamic>())];
+
+  final String id, name;
+  final int index;
+  final List<TermPane> panes;
+
+  bool get closable => panes.isNotEmpty && !panes.any((p) => p.kind == 'usage');
+}
+
+class TermPane {
+  TermPane.fromJson(Map<String, dynamic> j)
+      : paneId = j['pane_id'] as String? ?? '',
+        token = j['token'] as String? ?? '',
+        pid = (j['pid'] as num?)?.toInt() ?? 0,
+        program = j['program'] as String? ?? '',
+        cwd = j['cwd'] as String? ?? '',
+        title = j['title'] as String? ?? '',
+        dead = j['dead'] == true,
+        kind = j['kind'] as String? ?? '',
+        sessionKey = j['session_key'] as String? ?? '',
+        runId = j['run_id'] as String? ?? '';
+
+  /// [token] goes back with a close: the daemon refuses when the pane is no
+  /// longer the one that was listed.
+  final String paneId, token;
+  final int pid;
+  final String program, cwd, title;
+
+  /// Its program ended and the pane was kept with its last screen.
+  final bool dead;
+
+  /// "agent" ([sessionKey] is its session), "run" ([runId] of [sessionKey]),
+  /// "usage" (the daemon reading an account's usage) or "".
+  final String kind, sessionKey, runId;
+
+  bool get closable => kind != 'usage';
 }

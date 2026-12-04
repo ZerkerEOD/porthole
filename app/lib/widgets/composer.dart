@@ -82,7 +82,7 @@ Future<List<LocalFile>> pickAttachments(BuildContext context, {required bool any
 /// Multi-line input with slash-command autocomplete. The text is editable
 /// while the machine is unreachable; only Send waits for the connection.
 class Composer extends StatefulWidget {
-  const Composer({super.key, required this.onSend, required this.skills, this.enabled = true, this.online = true, this.hint = 'Message', this.initialText = '', this.onChanged, this.onUpload, this.anyFile = false});
+  const Composer({super.key, required this.onSend, required this.skills, this.enabled = true, this.online = true, this.hint = 'Message', this.readOnlyHint = 'Read-only: not running in tmux', this.initialText = '', this.onChanged, this.onUpload, this.anyFile = false});
   final Future<void> Function(String text) onSend;
 
   /// Uploads an attached file to the machine and returns its path there;
@@ -98,6 +98,9 @@ class Composer extends StatefulWidget {
   /// says so.
   final bool online;
   final String hint;
+
+  /// Shown in place of [hint] when nothing can be typed into the session.
+  final String readOnlyHint;
   /// The draft restored into the field when the composer is built.
   final String initialText;
   /// Every edit, and an empty string once a send went through.
@@ -266,7 +269,7 @@ class ComposerState extends State<Composer> {
                     setState(() {});
                   },
                   decoration: InputDecoration(
-                    hintText: widget.enabled ? widget.hint : 'Read-only: not running in tmux',
+                    hintText: widget.enabled ? widget.hint : widget.readOnlyHint,
                     helperText: widget.enabled && !widget.online ? 'Sends when reconnected' : null,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
                     filled: true,

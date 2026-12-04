@@ -353,6 +353,39 @@ class DaemonClient extends ChangeNotifier {
   /// until the first hello.
   Map<String, ProviderInfo> providers = {};
 
+  /// The terminals this daemon can drive, the one new sessions start in
+  /// first. Empty until the first hello, and for a daemon older than the
+  /// list, which drives tmux only.
+  List<TerminalInfo> terminals = [];
+
+  /// The terminals a session can be started in now.
+  List<TerminalInfo> get startableTerminals => [for (final t in terminals) if (t.available) t];
+
+  /// Where a session starts when no terminal is named: its id, or '' for a
+  /// daemon that does not say (tmux).
+  String get defaultTerminal => terminals.where((t) => t.isDefault).firstOrNull?.id ?? startableTerminals.firstOrNull?.id ?? '';
+
+  /// The name of terminal [id] as this daemon gives it.
+  String terminalLabel(String id) => terminals.where((t) => t.id == id).firstOrNull?.label ?? terminalName(id);
+
+  /// The terminals an agent must run in to be typed into, for sentences
+  /// that say why a session is read-only: "tmux", or "tmux or Crabitty".
+  String get controlTerminals {
+    final names = [for (final t in terminals) t.label];
+    if (names.length < 2) return names.isEmpty ? 'tmux' : names.first;
+    // tmux first: it is the one every reader knows.
+    names.sort((a, b) => a == 'tmux' ? -1 : (b == 'tmux' ? 1 : a.compareTo(b)));
+    return '${names.sublist(0, names.length - 1).join(', ')} or ${names.last}';
+  }
+
+  /// True when the daemon can close a session's pane, tab or terminal
+  /// session (session.close).
+  bool get canClose => features['close'] == true;
+
+  /// True when the daemon lists every terminal session and closes them
+  /// (terminal.list, terminal.close).
+  bool get hasTerminals => features['terminals'] == true;
+
   /// How to present sessions of provider [id] on this machine.
   ProviderInfo provider(String id) => providers[id] ?? providerFallback(id);
 
@@ -680,6 +713,7 @@ class DaemonClient extends ChangeNotifier {
         daemonVersion = p['version'] as String? ?? '';
         features = (p['features'] as Map<String, dynamic>? ?? {}).map((k, v) => MapEntry(k, v == true));
         providers = providersFromHello(p);
+        terminals = [for (final t in (p['terminals'] as List? ?? const [])) ?TerminalInfo.fromJson(t)];
         final before = Map.of(sessions);
         sessions.clear();
         for (final s in (p['sessions'] as List? ?? [])) {
@@ -1445,10 +1479,27 @@ class DaemonClient extends ChangeNotifier {
     return (r['data'] as List? ?? []).map((e) => Repo.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<Session> spawn({required String provider, required String dir, String? resume, String? prompt, String? permissionMode, String? model, String? effort, List<String> attachments = const []}) async {
+  /// Closes the pane session [key]'s agent runs in, the tab that holds it
+  /// or its whole terminal session. The agent ends with it.
+  Future<void> closeSession(String key, CloseScope scope) => request('session.close', {'key': key, 'scope': scope.wire});
+
+  /// Every terminal session on the machine with its tabs and panes.
+  Future<List<TermSession>> listTerminals() async {
+    final r = await request('terminal.list');
+    final data = r['data'];
+    final list = data is Map ? data['sessions'] as List? : null;
+    return [for (final s in list ?? const []) if (s is Map) TermSession.fromJson(s.cast<String, dynamic>())];
+  }
+
+  /// Closes [pane] of a terminal list, its tab or its session. The daemon
+  /// refuses when the pane is no longer the one that was listed.
+  Future<void> closeTerminal(TermPane pane, CloseScope scope) => request('terminal.close', {'pane_id': pane.paneId, 'token': pane.token, 'scope': scope.wire});
+
+  Future<Session> spawn({required String provider, required String dir, String? resume, String? prompt, String? permissionMode, String? model, String? effort, String? terminal, List<String> attachments = const []}) async {
     final r = await request('session.spawn', {
       'provider': provider,
       'dir': dir,
+      if (terminal != null && terminal.isNotEmpty) 'terminal': terminal,
       'resume': ?resume,
       if (prompt != null && prompt.isNotEmpty) 'prompt': prompt,
       'permission_mode': ?permissionMode,

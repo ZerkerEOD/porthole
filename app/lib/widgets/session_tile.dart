@@ -41,7 +41,7 @@ class SessionTile extends StatelessWidget {
       ]),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
         Text(relTime(s.updatedAt), style: Theme.of(context).textTheme.labelSmall),
-        if (s.running && !s.controllable && !s.stale) Tooltip(message: 'Not in tmux: read-only', child: Icon(Icons.visibility_outlined, size: 16, color: cs.outline)),
+        if (s.running && !s.controllable && !s.stale) Tooltip(message: 'Read-only: not in a terminal Porthole can type into', child: Icon(Icons.visibility_outlined, size: 16, color: cs.outline)),
       ]),
       onTap: onTap,
     );

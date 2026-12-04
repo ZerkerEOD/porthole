@@ -9,6 +9,7 @@ import 'new_session.dart';
 import 'session.dart';
 import 'settings.dart';
 import '../widgets/session_tile.dart';
+import 'terminals.dart';
 
 class SessionsScreen extends StatefulWidget {
   const SessionsScreen({super.key, required this.daemon});
@@ -39,6 +40,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
               Text(widget.daemon.displayName),
             ]),
             actions: [
+              if (client.online && client.hasTerminals)
+                IconButton(tooltip: 'Terminals', icon: const Icon(Icons.terminal), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TerminalsScreen(client: client)))),
               IconButton(tooltip: 'Accounts & usage', icon: const Icon(Icons.account_circle_outlined), onPressed: () => showAccountsSheet(context, client)),
               IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()))),
               PopupMenuButton<String>(

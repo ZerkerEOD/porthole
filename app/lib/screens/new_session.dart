@@ -113,6 +113,22 @@ class NewSessionScreenState extends State<NewSessionScreen> {
     super.dispose();
   }
 
+  /// The terminal chosen on this screen; empty for the machine's default.
+  String _terminal = '';
+
+  /// The terminal the session starts in: the one chosen, while this machine
+  /// can start a session in it, else the machine's default. Empty for a
+  /// daemon that does not list its terminals (tmux).
+  String get _terminalId => _client.startableTerminals.any((t) => t.id == _terminal) ? _terminal : _client.defaultTerminal;
+
+  String _terminalKey() => 'new_session.terminal.${_client.info.id}';
+
+  Future<void> _pickTerminal(String id) async {
+    setState(() => _terminal = id);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_terminalKey(), id);
+  }
+
   static String _modelKey(String provider) => 'new_session.model.$provider';
   static String _effortKey(String provider) => 'new_session.effort.$provider';
 
@@ -184,6 +200,9 @@ class NewSessionScreenState extends State<NewSessionScreen> {
         }
       });
       await _recall();
+      final prefs = await SharedPreferences.getInstance();
+      final term = prefs.getString(_terminalKey()) ?? '';
+      if (mounted) setState(() => _terminal = term);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -217,6 +236,8 @@ class NewSessionScreenState extends State<NewSessionScreen> {
         permissionMode: _startMode,
         model: model,
         effort: effort,
+        // Named only for a daemon that lists its terminals.
+        terminal: _client.terminals.isEmpty ? null : _terminalId,
         attachments: attachments,
       );
       if (widget.resume == null) await _remember(_provider, model, effort);
@@ -417,14 +438,31 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                     ),
                   ),
                 ],
+                if (_client.startableTerminals.length > 1) ...[
+                  const SizedBox(height: 16),
+                  Text('Terminal', style: Theme.of(context).textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    key: const ValueKey('new-terminal'),
+                    showSelectedIcon: false,
+                    segments: [for (final t in _client.startableTerminals) ButtonSegment(value: t.id, label: Text(t.label))],
+                    selected: {_terminalId},
+                    onSelectionChanged: _busy ? null : (v) => _pickTerminal(v.first),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: _busy || _repo == null || (widget.resume == null && !can.any((p) => p.id == _provider)) ? null : _start,
                   icon: const Icon(Icons.play_arrow),
-                  label: Text(_uploading ?? (widget.resume != null ? 'Resume in tmux' : 'Start in tmux')),
+                  label: Text(_uploading ?? '${widget.resume != null ? 'Resume' : 'Start'} in ${_client.terminalLabel(_terminalId)}'),
                 ),
                 const SizedBox(height: 8),
-                Text('Runs on ${_client.info.displayName} inside a tmux session you can also attach to from a terminal.', style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  _terminalId == 'crabitty'
+                      ? 'Runs on ${_client.info.displayName} in a Crabitty session you can also open in a Crabitty window there.'
+                      : 'Runs on ${_client.info.displayName} inside a tmux session you can also attach to from a terminal.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 if (widget.resume != null) Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [providerBadge(context, _client.provider(widget.resume!.provider)), const SizedBox(width: 8), Expanded(child: Text(widget.resume!.displayTitle, overflow: TextOverflow.ellipsis))])),
               ],
             ),

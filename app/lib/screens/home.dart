@@ -14,6 +14,7 @@ import 'pairing.dart';
 import 'session.dart';
 import 'sessions.dart';
 import 'settings.dart';
+import 'terminals.dart';
 
 /// Unified home: every machine's sessions in one list, grouped by machine.
 class HomeScreen extends StatefulWidget {
@@ -161,6 +162,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   store.connectNow(c.info);
                 case 'accounts':
                   showAccountsSheet(context, c);
+                case 'terminals':
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => TerminalsScreen(client: c)));
                 case 'mute':
                   store.setMuted(c.info, !c.info.muted);
                 case 'open':
@@ -172,6 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (_) => [
               if (!c.online) const PopupMenuItem(value: 'connect', child: Text('Connect now')),
               if (c.online) const PopupMenuItem(value: 'accounts', child: Text('Accounts & usage')),
+              if (c.online && c.hasTerminals) const PopupMenuItem(value: 'terminals', child: Text('Terminals')),
               PopupMenuItem(value: 'mute', child: Text(c.info.muted ? 'Unmute notifications' : 'Mute notifications')),
               const PopupMenuItem(value: 'open', child: Text('Open machine view')),
               const PopupMenuItem(value: 'manage', child: Text('Manage machines')),

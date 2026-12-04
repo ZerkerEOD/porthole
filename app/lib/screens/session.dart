@@ -13,6 +13,7 @@ import '../main.dart';
 import '../models.dart';
 import '../prefs.dart';
 import '../providers.dart';
+import '../widgets/close_dialog.dart';
 import '../widgets/composer.dart';
 import '../widgets/event_tile.dart';
 import '../widgets/run_card.dart';
@@ -686,8 +687,8 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   }
 
   /// True when a shell block can be run from the chat: typed into a session
-  /// that takes input, or, for an agent running outside tmux, in a window
-  /// of its own when the daemon offers that.
+  /// that takes input, or, for an agent running outside any terminal the
+  /// daemon drives, in a window of its own when the daemon offers that.
   bool get _canRun {
     final s = _session;
     if (s == null) return false;
@@ -699,7 +700,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   /// Null when it may be used.
   String? get _bangBlocked {
     final s = _session;
-    if (s != null && !s.controllable) return 'Nothing can be typed into this session: its agent is not running in tmux. Use Run in a window.';
+    if (s != null && !s.controllable) return 'Nothing can be typed into this session: its agent is not running in ${widget.client.controlTerminals}. Use Run in a window.';
     final n = _session?.queued.length ?? 0;
     if (n == 0) return null;
     return n == 1
@@ -713,7 +714,18 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _RunSheet(command: command, mode: mode, canFeed: _session?.controllable ?? false),
+      builder: (_) => _RunSheet(
+        command: command,
+        mode: mode,
+        canFeed: _session?.controllable ?? false,
+        // Beside the agent the command gets a tmux window or a Crabitty
+        // tab; for an agent in neither it gets a session of its own, in
+        // the terminal new sessions start in.
+        place: (_session?.controllable ?? false)
+            ? '${widget.client.terminalLabel(_session!.terminal)} ${terminalTabWord(_session!.terminal)}'
+            : (widget.client.defaultTerminal == 'crabitty' ? 'Crabitty session' : 'tmux window'),
+        controlTerminals: widget.client.controlTerminals,
+      ),
     );
     if (feed == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -898,6 +910,35 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     setState(() => _composerGen++);
   }
 
+  /// Closes the session's pane, its tab or its whole terminal session,
+  /// after asking which and saying what each takes.
+  Future<void> _close() async {
+    final s = _session;
+    if (s == null || !s.controllable) return;
+    final client = widget.client;
+    final messenger = ScaffoldMessenger.of(context);
+    // What each scope takes, when the daemon lists its terminals.
+    CloseCounts? counts;
+    if (client.hasTerminals) {
+      try {
+        for (final t in await client.listTerminals()) {
+          counts ??= s.paneId == null ? null : CloseCounts.of(t, s.paneId!);
+        }
+      } catch (_) {
+        // The dialog offers the scopes without numbers.
+      }
+    }
+    if (!mounted) return;
+    final scope = await askCloseScope(context, terminal: s.terminal, agent: _agentLabel(s), sessionName: s.tmuxSession ?? '', counts: counts);
+    if (scope == null || !mounted) return;
+    try {
+      await client.closeSession(s.key, scope);
+      messenger.showSnackBar(const SnackBar(content: Text('Closed')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not close: ${e is StateError ? e.message : e}')));
+    }
+  }
+
   /// Opens the mode sheet. A session with a prompt or question open cannot
   /// change mode (Shift+Tab means something else inside a dialog), and the
   /// sheet says so instead of trying.
@@ -906,7 +947,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     if (s == null) return;
     final messenger = ScaffoldMessenger.of(context);
     if (!s.controllable) {
-      messenger.showSnackBar(const SnackBar(content: Text('This session is read-only: it is not running inside tmux.')));
+      messenger.showSnackBar(SnackBar(content: Text('This session is read-only: it is not running inside ${widget.client.controlTerminals}.')));
       return;
     }
     final busy = s.question != null || widget.client.permissions.values.any((p) => p.sessionKey == _key);
@@ -945,7 +986,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     if (s == null) return;
     final messenger = ScaffoldMessenger.of(context);
     if (!s.controllable) {
-      messenger.showSnackBar(const SnackBar(content: Text('This session is read-only: it is not running inside tmux.')));
+      messenger.showSnackBar(SnackBar(content: Text('This session is read-only: it is not running inside ${widget.client.controlTerminals}.')));
       return;
     }
     if (s.question != null || widget.client.permissions.values.any((p) => p.sessionKey == _key)) {
@@ -1095,15 +1136,18 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
                   _pickModel();
                 case 'interrupt':
                   _sendKeys(['Escape']);
+                case 'close':
+                  _close();
                 case 'reload':
                   _subscribe();
               }
             },
             itemBuilder: (_) => [
               CheckedPopupMenuItem(value: 'thinking', checked: _showThinking, child: const Text('Show thinking')),
-              if (s != null && !s.running) const PopupMenuItem(value: 'resume', child: Text('Resume in tmux…')),
+              if (s != null && !s.running) PopupMenuItem(value: 'resume', child: Text('Resume in ${widget.client.terminalLabel(widget.client.defaultTerminal)}…')),
               if (controllable && _canSwitchSettings(s)) const PopupMenuItem(value: 'model', child: Text('Model and effort…')),
               if (controllable) const PopupMenuItem(value: 'interrupt', child: Text('Interrupt (Esc)')),
+              if (controllable && s != null && s.running && widget.client.canClose) const PopupMenuItem(value: 'close', child: Text('Close…')),
               const PopupMenuItem(value: 'reload', child: Text('Reload')),
             ],
           ),
@@ -1159,7 +1203,9 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
           if (s != null && s.running && !controllable)
             MaterialBanner(
               leading: const Icon(Icons.visibility_outlined),
-              content: const Text('This session is not running inside tmux, so it is read-only here. Start sessions with `porthole wrap` or from the app to control them.'),
+              content: Text(widget.client.terminals.any((t) => t.id == 'crabitty')
+                  ? 'This session is not running inside tmux or a Crabitty window, so it is read-only here. Start sessions from the app, in a Crabitty window or with `porthole wrap` to control them.'
+                  : 'This session is not running inside tmux, so it is read-only here. Start sessions with `porthole wrap` or from the app to control them.'),
               actions: const [SizedBox.shrink()],
             ),
           for (final r in runs)
@@ -1180,6 +1226,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               online: client.online,
               skills: _skills,
               hint: s?.status == 'waiting_input' ? 'The session is waiting for you' : 'Message ${_agentLabel(s)}',
+              readOnlyHint: 'Read-only: not running in ${widget.client.controlTerminals}',
               initialText: client.composerDrafts[_key] ?? '',
               onChanged: (t) => client.setComposerDraft(_key, t),
               onSend: _sendFromChat,
@@ -1193,6 +1240,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               online: client.online,
               skills: _skills,
               hint: 'Type into the terminal',
+              readOnlyHint: 'Read-only: not running in ${widget.client.controlTerminals}',
               initialText: client.composerDrafts[_key] ?? '',
               onChanged: (t) => client.setComposerDraft(_key, t),
               onSend: (t) => _sendFromChat(t, rethrowError: true),
@@ -1630,13 +1678,17 @@ class _ModeSheet extends StatelessWidget {
 /// for a window whether the output goes back to the session. Pops the feed
 /// choice (true for `!`), or null on Cancel.
 class _RunSheet extends StatefulWidget {
-  const _RunSheet({required this.command, required this.mode, this.canFeed = true});
+  const _RunSheet({required this.command, required this.mode, this.canFeed = true, this.place = 'tmux window', this.controlTerminals = 'tmux'});
   final String command;
   final RunMode mode;
 
   /// False for a session that takes no typed input: the output stays on
   /// the run and is not sent to the agent.
   final bool canFeed;
+
+  /// What the command runs in ("tmux window", "Crabitty tab"), and the
+  /// terminals an agent must be in to be typed into.
+  final String place, controlTerminals;
   @override
   State<_RunSheet> createState() => _RunSheetState();
 }
@@ -1677,8 +1729,8 @@ class _RunSheetState extends State<_RunSheet> {
               bang
                   ? 'Typed into the session as `!…`; the output lands in the conversation.'
                   : widget.canFeed
-                      ? 'Runs in a tmux window next to the session; the output is sent to the session when it finishes.'
-                      : 'Runs in a tmux window of its own, in the session\'s folder. This session\'s agent is not in tmux, so the output is shown here and not sent to it.',
+                      ? 'Runs in a ${widget.place} next to the session; the output is sent to the session when it finishes.'
+                      : 'Runs in a ${widget.place} of its own, in the session\'s folder. This session\'s agent is not in ${widget.controlTerminals}, so the output is shown here and not sent to it.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             if (!bang && widget.canFeed)
