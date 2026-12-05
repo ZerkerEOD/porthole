@@ -12,6 +12,10 @@ session has started, start a new session in a repository, and, with
 [claude-swap](https://github.com/ZerkerEOD/claude-swap) installed, see which
 account is active and how much quota is left.
 
+![Home: sessions from two machines](assets/screens/home.png){ width="230" }
+![A session's conversation](assets/screens/chat.png){ width="230" }
+![A permission prompt on the phone](assets/screens/permission.png){ width="230" }
+
 The daemon listens only on loopback, private and VPN addresses. Phones pair
 with a single-use QR code and pin the daemon's certificate. The details are on
 the [security page](reference/security.md).

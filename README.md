@@ -23,6 +23,16 @@ From the phone you can:
 - start a new session in a repository, and see which account is working and
   how much quota is left.
 
+<p align="center">
+  <img src="docs/assets/screens/home.png" width="200" alt="Home: sessions from two machines, the ones that need you first">
+  <img src="docs/assets/screens/chat.png" width="200" alt="A session's conversation with tool calls">
+  <img src="docs/assets/screens/permission.png" width="200" alt="A permission prompt answered from the phone">
+  <img src="docs/assets/screens/terminals.png" width="200" alt="Terminals: every tmux and Crabitty session on the machine">
+</p>
+
+Screens from the app's built-in demo; more are in the
+[app guide](https://zerkersec.io/porthole/docs/latest/getting-started/app/).
+
 ## Install
 
 On the computer that runs the agents (Linux, macOS, or Windows through

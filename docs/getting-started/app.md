@@ -26,12 +26,22 @@ and relay, follow [Build the app yourself](../self-host/app.md).
 The empty home screen offers two things:
 
 - **Scan pairing code** starts [pairing](pairing.md).
-- **Try the demo** loads a sample machine with canned sessions so you can
+- **Try the demo** loads two sample machines with canned sessions so you can
   look around before pairing.
+
+The app needs the daemon on the computer your agents run on; without it there
+is nothing to pair with. [Install the daemon](install.md) first. App versions
+after 1.0 link to that page from this screen, from the pairing screen and
+from **Settings → Documentation**.
 
 ## Around the app
 
+The pictures on this page come from the app's built-in demo (**Try the
+demo** on the first screen), not from a real machine.
+
 ### Home
+
+![Home](../assets/screens/home.png){ width="260" }
 
 Home lists every session from every connected machine, filtered by **All**, a
 machine, or an agent (the agent filters appear once sessions of more than one
@@ -47,6 +57,10 @@ machine. A machine's menu offers **Connect now** while it is offline,
 notifications**, **Open machine view** and **Manage machines**.
 
 ### Session
+
+![A conversation](../assets/screens/chat.png){ width="260" }
+![A permission prompt](../assets/screens/permission.png){ width="260" }
+![The terminal view](../assets/screens/terminal.png){ width="260" }
 
 The session screen renders the conversation from the CLI's own transcript:
 prompts, replies, tool calls and results, and with **Show thinking** the
@@ -99,6 +113,8 @@ window shows a read-only notice; see [Sessions](../guide/sessions.md#controllabl
 
 ### New session
 
+![New session](../assets/screens/new-session.png){ width="260" }
+
 Pick the machine, the agent (the ones that machine has installed: **Claude
 Code**, **Codex**, **Antigravity**, **Copilot**), a repository (see
 [choosing where sessions start](../guide/sessions.md#choosing-where-sessions-start)),
@@ -110,6 +126,8 @@ you can also attach to from a terminal, or, where Crabitty is installed, in
 a Crabitty session you can open in a window.
 
 ### Machines
+
+![Machines](../assets/screens/machines.png){ width="260" }
 
 Machines shows one entry per paired daemon with its reported name, version and
 running sessions. Rename it, toggle **Auto-connect** (connect when the app
@@ -127,6 +145,8 @@ just online, reconnecting, offline or unreachable.
 
 ### Accounts & usage
 
+![Accounts and usage](../assets/screens/accounts.png){ width="260" }
+
 One section per agent. With [claude-swap](https://github.com/ZerkerEOD/claude-swap)
 installed on the machine, Claude Code's section shows which account is
 active, how much of each quota window is used and when it resets. Codex,
@@ -138,6 +158,8 @@ each figure covers. Pull down to ask again; the back arrow returns to the
 list.
 
 ### Settings
+
+![Settings](../assets/screens/settings.png){ width="260" }
 
 - **Open chats at** chooses where a conversation opens: **Bottom** (the
   newest message, the default), **Top of the last message** (the start of

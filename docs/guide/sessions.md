@@ -81,6 +81,9 @@ terminal view are disabled. Once it has finished, **Resume in tmux…** (or
 Closing and the **Terminals** screen need daemon 0.3.0 and an app version
 newer than 1.0.
 
+![Close: its pane, its tab or the whole session](../assets/screens/close.png){ width="260" }
+![Terminals: every session on the machine](../assets/screens/terminals.png){ width="260" }
+
 A controllable session's menu (⋮) has **Close…**. It asks how much to close
 and says what each choice takes:
 

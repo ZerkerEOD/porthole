@@ -14,7 +14,9 @@
 //     scripts/jenkins-credentials.sh creates them from sops.
 //   - On the Mac mini: ~/.ssh/porthole_certs_deploy (deploy key for ZerkerEOD/porthole-certs)
 //     and one `fastlane bootstrap_signing` run; scripts/mac-seed-signing.sh does both.
-// Trigger: tags app/v* and manual runs.
+// Trigger: manual runs only (Build with Parameters, or the same through the Jenkins API).
+// Nothing starts this job on a push or a tag; GitHub Actions builds the daemon and the
+// docs, never the apps.
 pipeline {
     agent none
     options { timestamps(); disableConcurrentBuilds(); buildDiscarder(logRotator(numToKeepStr: '20')) }
