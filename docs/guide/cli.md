@@ -17,12 +17,14 @@ Global flags, accepted by every command:
 ### `install`
 
 ```
-porthole install [--no-service] [--no-hooks]
+porthole install [--no-service] [--hooks | --no-hooks]
 ```
 
 Puts the running binary in `~/.local/bin/porthole` if it is not already there,
-sets up a user service that starts the daemon at login, runs the `doctor`
-checks and installs the hooks, then prints what to do next.
+sets up a user service that starts the daemon at login and runs the `doctor`
+checks, then prints what to do next. It does not change the configuration of
+the agent CLIs unless you pass `--hooks`; see
+[Hooks (optional)](../getting-started/install.md#hooks-optional).
 
 - Linux: writes `~/.config/systemd/user/porthole.service`, runs
   `systemctl --user daemon-reload` and `systemctl --user enable --now
@@ -33,7 +35,12 @@ checks and installs the hooks, then prints what to do next.
 | Flag | Meaning |
 |---|---|
 | `--no-service` | do not create or start a service |
-| `--no-hooks` | skip `install-hooks` |
+| `--hooks` | also run [`install-hooks`](#install-hooks) |
+| `--no-hooks` | leave hooks that are already installed exactly as they are |
+
+Without either flag, an agent that already has Porthole's hooks gets them
+pointed at the installed binary, so an upgrade keeps them working. An agent
+without them is not touched.
 
 ### `doctor`
 
@@ -44,7 +51,8 @@ porthole doctor
 Prints the config file in use, the workspaces, where `tmux`, `crabitty` (or
 why it is not used), the terminal new sessions start in, each agent CLI
 (`claude`, `codex`, `agy`, `copilot`) and `cswap` were found, each agent profile the
-daemon will watch and whether the hooks are installed in it, and whether the daemon is
+daemon will watch and whether the optional hooks are installed in it (and, if
+they are, whether the binary they run is still there), and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
 vpn) of each. Checks for an active host firewall (ufw, firewalld, nftables,
 iptables, or the macOS application firewall) and prints the command that
@@ -56,12 +64,18 @@ opens the daemon's port in it.
 porthole install-hooks [--<agent>-home <dir>] [--no-<agent>]
 ```
 
+Hooks are optional: Porthole works without them, and
+[Sessions](sessions.md#hooks-optional) lists what they add and what they
+cost.
+
 Adds the Porthole hooks to Claude Code's `settings.json`, sets Codex's
 `notify` handler, adds a `porthole` entry to Antigravity's
 `config/hooks.json`, and writes `hooks/porthole.json` for Copilot CLI.
-`<agent>` is `claude`, `codex`, `antigravity` or `copilot`. Running it again
-changes nothing. Hooks take effect for new sessions; running
-sessions keep their old hook set.
+`<agent>` is `claude`, `codex`, `antigravity` or `copilot`. The hooks run the
+binary the command is run from (after `porthole install`, the copy in
+`~/.local/bin`). Running it again changes nothing, unless the hooks name a
+binary at another path: they are then pointed at this one. Hooks take effect
+for new sessions; running sessions keep their old hook set.
 
 | Flag | Meaning |
 |---|---|
@@ -97,6 +111,7 @@ own. An Antigravity `hooks.json` that held nothing else is deleted.
 Remove the hooks before you delete the `porthole` binary. Copilot's hook line
 falls back to "no answer" when the binary is gone, so its prompts keep
 working, but the hooks then run for nothing on every turn.
+`porthole doctor` reports hooks whose binary is not there.
 
 ### `config`
 

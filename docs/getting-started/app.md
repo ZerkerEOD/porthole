@@ -60,11 +60,11 @@ at the keyboard.
   in a terminal so it becomes controllable.
 - **Close…** ends the agent and closes its pane, its window or tab, or its
   whole terminal session; see [Closing sessions and terminals](../guide/sessions.md#closing-sessions-and-terminals).
-- A permission request appears as a card with the tool name and input and
-  **Allow** and **Deny** buttons. A prompt the terminal is already showing,
-  or a plan waiting for approval, appears as a card with the same choices the
-  terminal offers; see
-  [permission prompts](../guide/sessions.md#hooks-permission-prompts-and-status).
+- A permission prompt or a plan waiting for approval appears as a card with
+  the same choices the terminal offers. With the optional hooks installed, a
+  permission request is held for the phone and appears with the tool name,
+  its input, and **Allow** and **Deny** buttons; see
+  [permission prompts](../guide/sessions.md#status-prompts-and-notifications).
 - The **mode chip** in the header (Manual, Edits, Plan, Auto) shows the
   session's permission mode. Tap it to change it; see
   [Permission mode](../guide/sessions.md#permission-mode).

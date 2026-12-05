@@ -42,19 +42,79 @@ porthole install
       and loads it.
 3. Runs the same checks as [`porthole doctor`](../guide/cli.md#doctor): the terminals, the CLIs, the
    profiles it will watch, and whether the daemon answers.
-4. Installs the hooks of the agent CLIs it finds, the same as
-   [`porthole install-hooks`](../guide/cli.md#install-hooks). The hooks deliver
-   permission prompts and session status to the daemon. They apply to sessions
-   started after this point.
-5. Prints the next steps: `porthole add` inside a repository, then `porthole pair`.
+4. Prints the next steps: `porthole add` inside a repository, then `porthole pair`.
 
 `porthole install --no-service` skips step 2 (run `porthole serve` yourself, or use the unit
-files under `daemon/packaging/`). `--no-hooks` skips step 4.
+files under `daemon/packaging/`).
+
+It does not change the configuration of your agent CLIs. Their hooks are
+optional; see the next section.
+
+## Hooks (optional)
+
+Porthole reads each session's status, its prompts and the end of each turn
+itself, every three seconds, so nothing has to be installed in Claude Code,
+Codex, Antigravity CLI or Copilot CLI. Each of them can also be told to
+report its events to Porthole as they happen. Those are the hooks.
+
+**With hooks you gain:**
+
+- Notifications and status changes within a second, not about five seconds
+  later.
+- A permission request from Claude Code or Copilot CLI that is held for the
+  phone and answered there, also for a session Porthole cannot type into,
+  with the tool's whole input on the card.
+- A Claude Code question with several parts shown on one card, and the note
+  that auto mode blocked an action.
+
+**With hooks you accept:**
+
+- Porthole's entries in the agents' own configuration files.
+- A `porthole` process started on every event of every session of that
+  agent.
+- Hooks that stop reporting, without an error, if the `porthole` binary is
+  moved or deleted. `porthole doctor` reports that.
+- A Claude Code or Copilot CLI permission prompt that reaches the terminal
+  only after the phone has had its time to answer.
+
+The full comparison is in
+[Sessions](../guide/sessions.md#hooks-optional).
+
+Install with hooks:
+
+```sh
+porthole install --hooks
+```
+
+With the one-line installer, set `PORTHOLE_HOOKS=1`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ZerkerEOD/porthole/main/scripts/install.sh | PORTHOLE_HOOKS=1 sh
+```
+
+Add them later, to an install that has none:
+
+```sh
+porthole install-hooks
+```
+
+Remove them again:
+
+```sh
+porthole uninstall-hooks
+```
+
+Hooks apply to sessions started after they were installed, and stop for
+sessions started after they were removed. An agent that is not on the machine
+is skipped. [`install-hooks`](../guide/cli.md#install-hooks) has the flags for
+one agent or another home directory.
 
 ## Upgrading
 
 Run the one-line installer again. It downloads the newest release, replaces
-`~/.local/bin/porthole`, restarts the service and refreshes the hooks. Sessions
+`~/.local/bin/porthole` and restarts the service. If you installed the hooks,
+it points them at the new binary; it never adds hooks you did not ask for.
+Sessions
 keep running through the restart, with one exception: the service installed by
 version 0.1.0 stopped the sessions it had started when it was restarted, so the
 upgrade from 0.1.0 ends sessions you started from the app (not ones you started in

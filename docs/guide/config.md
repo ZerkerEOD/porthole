@@ -120,6 +120,10 @@ Crabitty is not publicly available yet; without it these keys do nothing.
 
 ### `[hooks]`
 
+These apply only where the optional [hooks](sessions.md#hooks-optional) are
+installed. Without them no prompt is held: the terminal draws it at once and
+the daemon reads it from there.
+
 | Key | Default | Meaning |
 |---|---|---|
 | `permission_timeout_s` | `60` | How long a Claude Code permission prompt waits for a phone that has the session open before the terminal prompt takes over. |

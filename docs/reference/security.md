@@ -157,8 +157,14 @@ sessions, from any address that reaches the daemon. There is no
 second factor; the mitigation is `porthole devices revoke`, which takes effect
 within a second, and keeping the daemon reachable only over the VPN.
 
-Hook events arrive through `porthole hook`, which `porthole install-hooks`
-registers for the session, prompt, stop, notification and permission events,
+The daemon does not change the configuration of the agent CLIs on its own:
+`porthole install` leaves it alone, and the hooks are installed only by
+`porthole install --hooks` or `porthole install-hooks`. Without them the
+daemon reads status and prompts from the CLIs' session files, from
+`claude agents --json` and from the terminal screen.
+
+Where they are installed, hook events arrive through `porthole hook`, which
+is registered for the session, prompt, stop, notification and permission events,
 and through the Codex `notify` program `porthole codex-notify`, which only
 reports completed turns. Antigravity CLI calls `porthole hook` at the start
 of a conversation, at each prompt and at the end of a turn; none of those can

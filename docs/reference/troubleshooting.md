@@ -73,11 +73,22 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     for a folder of them, then check `porthole repos`.
 
 **Permission prompts do not appear on the phone**
-:   Hooks apply only to sessions started after `porthole install-hooks` ran;
-    restart the session. `porthole doctor` reports whether each profile has
-    the hooks. Prompts also fall back to the terminal after
-    `permission_timeout_s` (60 s) with no answer, so an old prompt may already
-    have been answered at the keyboard.
+:   Without hooks, a prompt is read off the terminal, so the session has to
+    be [controllable](../guide/sessions.md#controllable-or-read-only): a
+    read-only session's prompt is announced but answered at the machine. With
+    the optional hooks, they apply only to sessions started after
+    `porthole install-hooks` ran; restart the session. A held prompt also
+    falls back to the terminal after `permission_timeout_s` (60 s) with no
+    answer, so an old prompt may already have been answered at the keyboard.
+
+**Hooks are installed but nothing arrives faster, or `doctor` says "NOT WORKING"**
+:   The hooks name the path of the `porthole` binary they were installed
+    from. If that file was moved or deleted (an install run from a download
+    or build folder that is gone, for example), the agent runs a command that
+    is not there and reports nothing. Porthole keeps working from its own
+    readings, a few seconds slower. `porthole doctor` prints the path the
+    hooks run. `porthole install-hooks` points them at the current binary;
+    `porthole uninstall-hooks` removes them.
 
 **Run with ! says the session is busy, has unsent text, or has messages queued**
 :   `!` only enters Claude Code's shell mode when the session is waiting at
@@ -104,8 +115,12 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     so use **Full output** on the card instead.
 
 **Session status stays "unknown"**
-:   The status comes from hooks, so sessions started before the hooks were
-    installed report nothing until restarted.
+:   The status is read every three seconds: from `claude agents --json` for
+    Claude Code, and from the session's transcript for the others. A Claude
+    Code build too old to have `claude agents` reports nothing that way;
+    update it, or install the [hooks](../guide/sessions.md#hooks-optional).
+    A Codex, Antigravity or Copilot session shows "unknown" until its
+    transcript records the start or the end of a turn.
 
 **No account or quota information**
 :   [claude-swap](https://github.com/ZerkerEOD/claude-swap) must be on the

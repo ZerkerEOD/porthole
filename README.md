@@ -34,8 +34,11 @@ curl -fsSL https://raw.githubusercontent.com/ZerkerEOD/porthole/main/scripts/ins
 
 The script fetches the latest release for your platform, verifies the
 checksum and runs `porthole install`, which copies the binary to
-`~/.local/bin`, sets up a user service (systemd or launchd), installs the
-hooks of the agent CLIs it finds, and checks the environment.
+`~/.local/bin`, sets up a user service (systemd or launchd) and checks the
+environment. It leaves your agent CLIs' configuration alone; their hooks are
+an optional extra (`porthole install --hooks`, or `porthole install-hooks`
+later) that makes notifications faster and lets a permission request be
+answered from the phone for any session.
 To build from source instead, run `go build -o ~/.local/bin/porthole ./cmd/porthole`
 in `daemon/`, then `porthole install`.
 
