@@ -16,6 +16,11 @@ class BuildConfig {
   static const fbProjectId = String.fromEnvironment('FB_PROJECT_ID');
   static const fbIosBundleId = String.fromEnvironment('FB_IOS_BUNDLE_ID');
 
+  /// The documentation, and its page on installing the daemon on the
+  /// computer the agents run on (linked wherever the app asks for a machine).
+  static const docsUrl = 'https://zerkersec.io/porthole/docs/latest/';
+  static const setupUrl = 'https://zerkersec.io/porthole/docs/latest/getting-started/install/';
+
   /// Where the self-hosting guide lives (linked from Settings).
   static const relayDocsUrl = 'https://zerkersec.io/porthole/docs/latest/self-host/relay/';
 

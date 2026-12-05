@@ -90,7 +90,13 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
       'version': '0.9.0-demo',
       'protocol': 1,
       'device': 'demo',
-      'features': {'claude': true, 'codex': true, 'antigravity': true, 'copilot': true, 'push': false, 'tmux': true},
+      'features': {'claude': true, 'codex': true, 'antigravity': true, 'copilot': true, 'push': false, 'tmux': true, 'close': true, 'terminals': true},
+      // demo-box has both terminals, and starts new sessions in Crabitty;
+      // build-box has tmux only.
+      'terminals': [
+        if (machine != demoBuildBoxId) {'id': 'crabitty', 'label': 'Crabitty', 'available': true, 'default': true},
+        {'id': 'tmux', 'label': 'tmux', 'available': true, 'default': machine == demoBuildBoxId},
+      ],
       'providers': [
         {
           'id': 'claude',
@@ -144,6 +150,129 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
       'accounts': accounts(machine),
     };
 
+/// What `terminal.list` answers: every terminal session on the machine,
+/// with the agents' panes and what else was left open there.
+List<Map<String, dynamic>> terminals([String machine = demoDaemonId]) {
+  Map<String, dynamic> pane(String id, {String program = '', String cwd = '', String kind = '', String session = '', bool dead = false}) => {
+        'pane_id': id,
+        'token': 'demo-$id',
+        'pid': 4000 + id.hashCode % 5000,
+        'program': program,
+        'cwd': cwd,
+        'kind': kind,
+        'session_key': session,
+        'dead': dead,
+      };
+  if (machine == demoBuildBoxId) {
+    return [
+      {
+        'terminal': 'tmux',
+        'name': 'ph-claude-1',
+        'id': r'$1',
+        'attached': 0,
+        'started_here': true,
+        'tabs': [
+          {
+            'id': '@1',
+            'name': 'claude',
+            'index': 0,
+            'panes': [pane('%2', program: 'claude', cwd: '/srv/ci/porthole', kind: 'agent', session: bbClaude1)],
+          },
+        ],
+      },
+      {
+        'terminal': 'tmux',
+        'name': 'ph-codex-1',
+        'id': r'$2',
+        'attached': 0,
+        'started_here': true,
+        'tabs': [
+          {
+            'id': '@2',
+            'name': 'codex',
+            'index': 0,
+            'panes': [pane('%4', program: 'codex', cwd: '/srv/ci/porthole/relay', kind: 'agent', session: bbCodex1)],
+          },
+        ],
+      },
+    ];
+  }
+  return [
+    {
+      'terminal': 'crabitty',
+      'name': 'daemon',
+      'id': r'$3',
+      'attached': 1,
+      'started_here': false,
+      'tabs': [
+        {
+          'id': '@3',
+          'name': 'claude',
+          'index': 0,
+          'panes': [
+            pane('c%3', program: 'claude', cwd: '/home/dev/src/porthole/daemon', kind: 'agent', session: claude1),
+            pane('c%4', program: 'go test ./... -run Pair', cwd: '/home/dev/src/porthole/daemon'),
+          ],
+        },
+        {
+          'id': '@4',
+          'name': 'logs',
+          'index': 1,
+          'panes': [pane('c%7', program: 'journalctl --user -u porthole -f', cwd: '/home/dev')],
+        },
+      ],
+    },
+    {
+      'terminal': 'crabitty',
+      'name': 'app',
+      'id': r'$4',
+      'attached': 1,
+      'started_here': false,
+      'tabs': [
+        {
+          'id': '@5',
+          'name': 'claude',
+          'index': 0,
+          'panes': [pane('c%6', program: 'claude', cwd: '/home/dev/src/porthole/app', kind: 'agent', session: claude2)],
+        },
+      ],
+    },
+    {
+      'terminal': 'tmux',
+      'name': 'ph-codex-1',
+      'id': r'$5',
+      'attached': 0,
+      'started_here': true,
+      'tabs': [
+        {
+          'id': '@6',
+          'name': 'codex',
+          'index': 0,
+          'panes': [pane('%5', program: 'codex', cwd: '/home/dev/src/porthole/app', kind: 'agent', session: codex1)],
+        },
+      ],
+    },
+    {
+      'terminal': 'tmux',
+      'name': 'scratch',
+      'id': r'$6',
+      'attached': 0,
+      'started_here': false,
+      'tabs': [
+        {
+          'id': '@7',
+          'name': 'fish',
+          'index': 0,
+          'panes': [
+            pane('%8', program: 'fish', cwd: '/home/dev/src/porthole'),
+            pane('%9', program: 'htop', cwd: '/home/dev'),
+          ],
+        },
+      ],
+    },
+  ];
+}
+
 List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
   if (machine == demoBuildBoxId) {
     return [
@@ -164,6 +293,7 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
         'controllable': true,
         'pane_id': '%2',
         'tmux_session': 'ph-claude-1',
+        'terminal': 'tmux',
         'model': 'claude-opus-5-5',
         'account': 'dev@example.com',
         'last_prompt': 'The CI job downloads every Go module on each run; cache them',
@@ -184,6 +314,7 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
         'controllable': true,
         'pane_id': '%4',
         'tmux_session': 'ph-codex-1',
+        'terminal': 'tmux',
         'model': 'gpt-5-codex',
         'account': 'dev@example.com',
         'last_prompt': 'List outdated packages with known advisories and propose bumps',
@@ -205,8 +336,9 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'permission_mode': 'auto',
       'running': true,
       'controllable': true,
-      'pane_id': '%3',
-      'tmux_session': 'ph-claude-1',
+      'pane_id': 'c%3',
+      'tmux_session': 'daemon',
+      'terminal': 'crabitty',
       'model': 'claude-opus-5-5',
       'account': 'dev@example.com',
       'last_prompt': 'Add per-source rate limiting to POST /v1/pair',
@@ -227,8 +359,9 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'running': true,
       'controllable': true,
       'question': demoQuestion(),
-      'pane_id': '%6',
-      'tmux_session': 'ph-claude-2',
+      'pane_id': 'c%6',
+      'tmux_session': 'app',
+      'terminal': 'crabitty',
       'model': 'claude-sonnet-5',
       'account': 'dev@example.com',
       'last_prompt': 'Move the settings screen to Material 3 components',
@@ -249,6 +382,7 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'controllable': true,
       'pane_id': '%5',
       'tmux_session': 'ph-codex-1',
+      'terminal': 'tmux',
       'model': 'gpt-5-codex',
       'account': 'dev@example.com',
       'last_prompt': 'The reconnect test fails about one run in ten; find out why',

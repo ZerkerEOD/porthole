@@ -9,7 +9,7 @@
 //
 // Screens, in order: 01-home, 02-session-chat (thinking shown),
 // 03-terminal-view, 04-permission-card, 05-new-session, 06-machines,
-// 07-accounts-usage, 08-settings.
+// 07-accounts-usage, 08-settings, 09-terminals, 10-close-session.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -149,12 +149,24 @@ void main() {
     await waitGone(tester, find.text('Permission: Bash'), reason: 'permission card');
     // The demo answers with the test run about two seconds later.
     await pump(tester, slow ? 16 : 10);
+
+    // Close…: how much of the agent's terminal to close. Captured and
+    // cancelled, so the session stays for the rest of the flow.
+    await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byType(PopupMenuButton<String>)).last);
+    await pump(tester, 2);
+    await tester.tap(find.text('Close…'), warnIfMissed: false);
+    await waitFor(tester, find.text('The whole session'), reason: 'close dialog');
+    await pump(tester, 2);
+    await shot(tester, '10-close-session');
+    await dwell(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await pump(tester, 3);
     await tester.pageBack();
     await pump(tester, 3);
 
     // New session form.
     await tester.tap(find.text('New session'));
-    await waitFor(tester, find.text('Start in tmux'), reason: 'new session screen');
+    await waitFor(tester, find.textContaining('Start in '), reason: 'new session screen');
     await waitFor(tester, find.textContaining('porthole/daemon'), reason: 'repositories loaded');
     await pump(tester, 2);
     await shot(tester, '05-new-session');
@@ -175,11 +187,22 @@ void main() {
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await pump(tester, 2);
     await tester.tap(find.text('Accounts & usage'));
-    await waitFor(tester, find.textContaining('Claude accounts'), reason: 'accounts sheet');
+    await waitFor(tester, find.textContaining('Accounts & usage ·'), reason: 'accounts page');
     await pump(tester, 3);
     await shot(tester, '07-accounts-usage');
     await dwell(tester);
     app.navigatorKey.currentState!.pop();
+    await pump(tester, 3);
+
+    // Terminals: every terminal session on the machine, from the same menu.
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await pump(tester, 2);
+    await tester.tap(find.text('Terminals'));
+    await waitFor(tester, find.text('scratch'), reason: 'terminals screen');
+    await pump(tester, 3);
+    await shot(tester, '09-terminals');
+    await dwell(tester);
+    await tester.pageBack();
     await pump(tester, 3);
 
     // Settings.

@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../client.dart';
+import '../config.dart';
 import '../models.dart';
 import '../store.dart';
 
@@ -102,7 +104,12 @@ class _PairingScreenState extends State<PairingScreen> {
             },
           ),
         ),
-        const Padding(padding: EdgeInsets.all(16), child: Text('On your machine run:  porthole pair', style: TextStyle(fontFamily: 'monospace'))),
+        const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('On your machine run:  porthole pair', style: TextStyle(fontFamily: 'monospace'))),
+        TextButton(
+          key: const ValueKey('setup-guide'),
+          onPressed: () => launchUrl(Uri.parse(BuildConfig.setupUrl), mode: LaunchMode.externalApplication),
+          child: const Text('No porthole command yet? How to install it'),
+        ),
       ],
     );
   }

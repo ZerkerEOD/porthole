@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../client.dart';
+import '../config.dart';
 import '../main.dart';
 import '../models.dart';
 import '../store.dart';
@@ -240,9 +242,19 @@ class _Empty extends StatelessWidget {
           const SizedBox(height: 16),
           Text('No machines paired', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          const Text('Run `porthole pair` on your machine and scan the code. Make sure your VPN is connected.', textAlign: TextAlign.center),
+          const Text(
+            'Porthole needs its daemon on the computer your agents run on. Install it there, run `porthole pair` and scan the code. The phone and the computer must be on the same network or VPN.',
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 24),
           FilledButton.icon(onPressed: onPair, icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan pairing code')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const ValueKey('setup-guide'),
+            onPressed: () => launchUrl(Uri.parse(BuildConfig.setupUrl), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('How to set up your computer'),
+          ),
           const SizedBox(height: 8),
           TextButton(onPressed: onDemo, child: const Text('Try the demo')),
         ]),

@@ -40,6 +40,46 @@ class DemoDaemonClient extends DaemonClient {
   bool _permissionShown = false;
   bool _codexAsked = false;
 
+  /// The machine's terminal sessions, as `terminal.list` answers them. A
+  /// close takes panes out of it.
+  late final List<Map<String, dynamic>> _terms = fx.terminals(info.id);
+
+  /// The pane ids a close of [paneId] at [scope] takes.
+  Set<String> _scopeOf(String paneId, String scope) {
+    for (final s in _terms) {
+      for (final t in (s['tabs'] as List)) {
+        final panes = [for (final p in (t['panes'] as List)) (p as Map)['pane_id'] as String];
+        if (!panes.contains(paneId)) continue;
+        return switch (scope) {
+          'session' => {
+              for (final tt in (s['tabs'] as List))
+                for (final p in (tt['panes'] as List)) (p as Map)['pane_id'] as String,
+            },
+          'tab' => panes.toSet(),
+          _ => {paneId},
+        };
+      }
+    }
+    return {};
+  }
+
+  /// Closes panes: they leave the terminal list, and an agent in one of
+  /// them ends, as it does when its pane is closed for real.
+  void _closePanes(Set<String> gone) {
+    for (final s in _terms) {
+      for (final t in (s['tabs'] as List)) {
+        (t['panes'] as List).removeWhere((p) => gone.contains((p as Map)['pane_id']));
+      }
+      (s['tabs'] as List).removeWhere((t) => ((t as Map)['panes'] as List).isEmpty);
+    }
+    _terms.removeWhere((s) => (s['tabs'] as List).isEmpty);
+    for (final j in _json.values.toList()) {
+      if (j['running'] == true && gone.contains(j['pane_id'])) {
+        _upsert(j['key'] as String, {'status': 'exited', 'running': false, 'controllable': false, 'pane_id': null, 'terminal': null});
+      }
+    }
+  }
+
   void _later(Duration d, void Function() f) {
     final t = Timer(d, () {
       if (!_done) f();
@@ -310,6 +350,21 @@ class DemoDaemonClient extends DaemonClient {
       case 'pane.unsubscribe':
         _tickers.remove(key)?.cancel();
         return {'ok': true};
+      case 'terminal.list':
+        return {
+          'ok': true,
+          'data': {'sessions': jsonDecode(jsonEncode(_terms))},
+        };
+      case 'session.close':
+        final gone = _scopeOf(_json[key]?['pane_id'] as String? ?? '', p['scope'] as String? ?? 'pane');
+        if (gone.isEmpty) throw StateError("the session's pane is already gone");
+        _closePanes(gone);
+        return {'ok': true};
+      case 'terminal.close':
+        final gone = _scopeOf(p['pane_id'] as String? ?? '', p['scope'] as String? ?? 'pane');
+        if (gone.isEmpty) throw StateError('it is already gone');
+        _closePanes(gone);
+        return {'ok': true};
       case 'repos.list':
         return {'ok': true, 'data': fx.repos(info.id)};
       case 'skills.list':
@@ -335,8 +390,9 @@ class DemoDaemonClient extends DaemonClient {
           'status': 'busy',
           'running': true,
           'controllable': true,
-          'pane_id': '%${8 + _spawned}',
+          'pane_id': '${(p['terminal'] as String? ?? (_primary ? 'crabitty' : 'tmux')) == 'crabitty' ? 'c' : ''}%${20 + _spawned}',
           'tmux_session': 'ph-$id',
+          'terminal': (p['terminal'] as String?) ?? (_primary ? 'crabitty' : 'tmux'),
           'model': (p['model'] as String?) ?? switch (provider) { 'claude' => 'claude-opus-5-5', 'antigravity' => 'gemini-4-neon-high', 'copilot' => 'mai-code-2-flash', _ => 'gpt-5-codex' },
           'account': 'dev@example.com',
           'last_prompt': prompt,

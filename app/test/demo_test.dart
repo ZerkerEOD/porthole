@@ -55,6 +55,55 @@ void main() {
     c.close();
   });
 
+  test('the demo lists its terminals and closes panes, tabs and sessions', () async {
+    final c = DemoDaemonClient(fx.demoDaemonInfo());
+    await c.connect();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(c.hasTerminals, isTrue);
+    expect(c.canClose, isTrue);
+    expect(c.terminals.map((t) => t.id), ['crabitty', 'tmux']);
+    expect(c.defaultTerminal, 'crabitty');
+    expect(c.sessions[fx.claude1]?.terminal, 'crabitty');
+    expect(c.sessions[fx.codex1]?.terminal, 'tmux');
+
+    var ts = await c.listTerminals();
+    expect(ts.map((t) => '${t.terminal}:${t.name}'), ['crabitty:daemon', 'crabitty:app', 'tmux:ph-codex-1', 'tmux:scratch']);
+    // Every running agent of the machine has its pane in the list.
+    final agentPanes = {for (final t in ts) for (final p in t.panes) if (p.kind == 'agent') p.sessionKey: p.paneId};
+    for (final s in c.sessions.values.where((s) => s.running)) {
+      expect(agentPanes[s.key], s.paneId, reason: s.key);
+    }
+
+    // A stray pane goes and nothing else changes.
+    final scratch = ts.firstWhere((t) => t.name == 'scratch');
+    await c.closeTerminal(scratch.panes.firstWhere((p) => p.program == 'htop'), CloseScope.pane);
+    ts = await c.listTerminals();
+    expect(ts.firstWhere((t) => t.name == 'scratch').paneCount, 1);
+    // Closing it again is refused, as the daemon refuses a pane that is gone.
+    await expectLater(c.closeTerminal(scratch.panes.firstWhere((p) => p.program == 'htop'), CloseScope.pane), throwsStateError);
+
+    // Closing an agent's whole session ends the agent and takes the other tab.
+    await c.closeSession(fx.claude1, CloseScope.session);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(c.sessions[fx.claude1]?.running, isFalse);
+    expect(c.sessions[fx.claude1]?.status, 'exited');
+    ts = await c.listTerminals();
+    expect(ts.any((t) => t.name == 'daemon'), isFalse);
+    expect(c.sessions[fx.claude2]?.running, isTrue);
+
+    // A session started from the demo lands in the default terminal.
+    final s = await c.spawn(provider: 'claude', dir: '/home/dev/src/porthole', prompt: 'Hello');
+    expect(c.sessions[s.key]?.terminal, 'crabitty');
+    c.close();
+
+    final b = DemoDaemonClient(fx.demoBuildBoxInfo());
+    await b.connect();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(b.terminals.map((t) => t.id), ['tmux']);
+    expect((await b.listTerminals()).every((t) => t.terminal == 'tmux'), isTrue);
+    b.close();
+  });
+
   test('build-box is a second demo machine with its own sessions and repos', () async {
     final c = DemoDaemonClient(fx.demoBuildBoxInfo());
     expect(fx.isDemoDaemonId(c.info.id), isTrue);
@@ -73,6 +122,66 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 5));
     expect(c.permissions, isEmpty);
     c.close();
+  });
+
+  // The store-asset flow (integration_test/demo_flow_test.dart) only runs on
+  // a phone simulator. This walks the screens it added with the same
+  // finders, so a renamed label breaks here first.
+  testWidgets('the demo shows the setup link, Terminals and Close', (tester) async {
+    tester.view.physicalSize = const Size(1290, 2796);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    DemoDaemonClient.permissionDelay = const Duration(days: 1);
+    addTearDown(() => DemoDaemonClient.permissionDelay = const Duration(seconds: 4));
+    Future<void> frames(int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    final store = AppStore();
+    await store.load();
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: store, child: const MaterialApp(home: HomeScreen())));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('setup-guide')), findsOneWidget);
+    expect(find.text('How to set up your computer'), findsOneWidget);
+    await tester.tap(find.text('Try the demo'));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // Terminals, from the machine's menu.
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await frames(3);
+    await tester.tap(find.text('Terminals'), warnIfMissed: false);
+    await frames(8);
+    expect(find.text('scratch'), findsOneWidget);
+    expect(find.textContaining('Crabitty'), findsWidgets);
+    await tester.pageBack();
+    await frames(4);
+
+    // Close… on an agent that shares its Crabitty session with other panes.
+    await tester.tap(find.text('Add rate limiting to the pairing endpoint'));
+    await frames(6);
+    await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byType(PopupMenuButton<String>)).last);
+    await frames(3);
+    await tester.tap(find.text('Close…'), warnIfMissed: false);
+    await frames(6);
+    expect(find.text('The whole session'), findsOneWidget);
+    expect(find.text('Its tab'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await frames(3);
+    await tester.pageBack();
+    await frames(4);
+
+    // Accounts, by the title the flow waits for.
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await frames(3);
+    await tester.tap(find.text('Accounts & usage'), warnIfMissed: false);
+    await frames(6);
+    expect(find.textContaining('Accounts & usage ·'), findsOneWidget);
+
+    await store.remove(fx.demoDaemonInfo());
+    await store.remove(fx.demoBuildBoxInfo());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('Try the demo adds a machine whose permission can be approved', (tester) async {
