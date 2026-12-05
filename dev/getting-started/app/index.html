@@ -1311,13 +1311,14 @@ with and, if you turn it on, to a push relay. It has no accounts and no
 purchases.</p>
 <h2 id="install-it">Install it<a class="headerlink" href="#install-it" title="Permanent link">&para;</a></h2>
 <ul>
-<li>iOS: join the beta through the public TestFlight link,
-  <a href="https://testflight.apple.com/join/wYZrvvYa">https://testflight.apple.com/join/wYZrvvYa</a>. The link becomes active after
-  Apple's beta review. If TestFlight says the beta is not accepting testers
-  yet, try again later.</li>
-<li>Android: the Play closed test link will be added here once the test track
-  is live. Until then, <a href="../../self-host/app/">build the app yourself</a>.</li>
+<li>iOS and iPadOS: <a href="https://apps.apple.com/app/id6837403745">Porthole: Agent Remote</a> on the App Store.
+  Builds that are still being tested are on the public TestFlight link,
+  <a href="https://testflight.apple.com/join/wYZrvvYa">https://testflight.apple.com/join/wYZrvvYa</a>.</li>
+<li>Android: the app is in closed testing on Google Play and is not public
+  yet. Until it is, <a href="../../self-host/app/">build the app yourself</a>.</li>
 </ul>
+<p>App Store version 1.0 has everything on this page except closing sessions
+and the <strong>Terminals</strong> screen, which come with the next app version.</p>
 <h2 id="build-it-yourself">Build it yourself<a class="headerlink" href="#build-it-yourself" title="Permanent link">&para;</a></h2>
 <p><code>app/</code> is a Flutter project. <code>flutter build apk</code> or <code>flutter build ipa</code> gives
 you a build without push. To build with push against your own Firebase project
@@ -1332,15 +1333,17 @@ and relay, follow <a href="../../self-host/app/">Build the app yourself</a>.</p>
 <h2 id="around-the-app">Around the app<a class="headerlink" href="#around-the-app" title="Permanent link">&para;</a></h2>
 <h3 id="home">Home<a class="headerlink" href="#home" title="Permanent link">&para;</a></h3>
 <p>Home lists every session from every connected machine, filtered by <strong>All</strong>, a
-machine, <strong>Claude</strong> or <strong>Codex</strong>. Each row shows a glyph and a word for what
+machine, or an agent (the agent filters appear once sessions of more than one
+agent are listed). Each row shows a glyph and a word for what
 the session is doing: blue means working, amber means it is waiting for you,
 green means ready and grey means it has ended. The <strong>(i)</strong> button explains
 every glyph; so does <a href="../../guide/sessions/#reading-the-states">Reading the states</a>.
 Sessions that need you (a permission prompt, a question, a plan to approve)
 move to the top with a badge. Finished sessions are under
 <strong>History</strong>. <strong>New session</strong> starts an agent on a repository of a connected
-machine. A machine's menu offers <strong>Connect now</strong>, <strong>Accounts &amp; usage</strong>,
-<strong>Open machine view</strong> and <strong>Manage machines</strong>.</p>
+machine. A machine's menu offers <strong>Connect now</strong> while it is offline,
+<strong>Accounts &amp; usage</strong> and <strong>Terminals</strong> while it is online, <strong>Mute
+notifications</strong>, <strong>Open machine view</strong> and <strong>Manage machines</strong>.</p>
 <h3 id="session">Session<a class="headerlink" href="#session" title="Permanent link">&para;</a></h3>
 <p>The session screen renders the conversation from the CLI's own transcript:
 prompts, replies, tool calls and results, and with <strong>Show thinking</strong> the
@@ -1437,7 +1440,8 @@ list.</p>
   notification. Alerts then arrive from the daemon directly, without a relay.</li>
 <li><strong>Push relay</strong> enables notifications while the app is closed. See
   <a href="../../guide/push/">Push notifications</a>.</li>
-<li><strong>Machines</strong> opens the same list as above.</li>
+<li><strong>Machines</strong> shows how many machines are paired and opens the same list as
+  above.</li>
 <li>Links to the privacy policy, terms of service and source code.</li>
 </ul>
 

@@ -1702,6 +1702,8 @@ integration) is shown read-only: you can follow it, but the input bar and the
 terminal view are disabled. Once it has finished, <strong>Resume in tmux…</strong> (or
 <strong>Resume in Crabitty…</strong>) restarts it in a terminal and makes it controllable.</p>
 <h2 id="closing-sessions-and-terminals">Closing sessions and terminals<a class="headerlink" href="#closing-sessions-and-terminals" title="Permanent link">&para;</a></h2>
+<p>Closing and the <strong>Terminals</strong> screen need daemon 0.3.0 and an app version
+newer than 1.0.</p>
 <p>A controllable session's menu (⋮) has <strong>Close…</strong>. It asks how much to close
 and says what each choice takes:</p>
 <ul>
@@ -2227,8 +2229,8 @@ same table is in the app under the <strong>(i)</strong> button on the home scree
 <code>waiting_input</code>, <code>exited</code> or <code>unknown</code>. Sessions that need you sort to the top
 of the home screen.</p>
 <p>Notifications follow three rules. They are sent only for sessions you opened
-from the phone: started with <strong>New session</strong>, or viewed in the app at least
-once. They are sent only when the session needs you: a permission prompt, a
+from the phone in the last seven days (viewed in the app at least once), and
+for sessions started from the app with <strong>New session</strong>. They are sent only when the session needs you: a permission prompt, a
 question, or a turn that has finished and is waiting for your next message.
 Each of those sends one notice per wait; a new message from you starts the
 next wait. A turn that ends while subagents or background commands are still

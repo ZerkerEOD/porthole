@@ -1163,7 +1163,7 @@
 
 <h1 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h1>
 <p>Start with <code>porthole doctor</code> and <code>porthole status</code> on the machine. Daemon logs: <code>journalctl --user -u porthole -f</code> on Linux,
-<code>/tmp/porthole.log</code> for the launchd agent on macOS, or run <code>porthole serve
+<code>~/Library/Logs/porthole.log</code> for the launchd agent on macOS, or run <code>porthole serve
 --log-level debug</code> in a terminal.</p>
 <h2 id="pairing-and-connecting">Pairing and connecting<a class="headerlink" href="#pairing-and-connecting" title="Permanent link">&para;</a></h2>
 <dl>
@@ -1205,7 +1205,7 @@ close within a second and its token stops working.</dd>
 <dl>
 <dt><strong>A session is read-only</strong></dt>
 <dd>Only sessions running inside tmux or a Crabitty window can be controlled.
-Start them with <code>porthole wrap claude</code> (or <code>codex</code>), in a Crabitty window,
+Start them with <code>porthole wrap claude</code> (or <code>codex</code>, <code>antigravity</code>, <code>copilot</code>), in a Crabitty window,
 or from the app's <strong>New session</strong>. A finished session can be restarted in
 a terminal with <strong>Resume in tmux…</strong> or <strong>Resume in Crabitty…</strong>. An agent in
 a Crabitty window that still shows read-only: run <code>porthole doctor</code>,

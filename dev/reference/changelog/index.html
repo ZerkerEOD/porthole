@@ -958,10 +958,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#030-2026-12-05" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        0.3.0 (2026-12-05)
       
     </span>
   </a>
@@ -1087,10 +1087,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#030-2026-12-05" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        0.3.0 (2026-12-05)
       
     </span>
   </a>
@@ -1143,10 +1143,31 @@
 <p>Releases of the daemon are on <a href="https://github.com/ZerkerEOD/porthole/releases">GitHub</a>.
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.</p>
-<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
-<p>Needs an app build that has the Terminals screen; older apps keep working and
-show a Crabitty session as an ordinary controllable one.</p>
+<h2 id="030-2026-12-05">0.3.0 (2026-12-05)<a class="headerlink" href="#030-2026-12-05" title="Permanent link">&para;</a></h2>
+<p>Works with app 1.0, which is on the App Store. Closing sessions and the
+Terminals screen need the app version after 1.0; everything else below is in
+1.0.</p>
+<p>If you installed 0.1.0 or 0.2.0 with the one-line installer, upgrade: those
+releases wrote the agents' hooks with the path of a temporary file, so the
+hooks never reported and notifications for finished turns did not arrive.
+Running the installer again repairs hooks that are already installed. A new
+install no longer adds hooks at all; see "Hooks are optional" below.</p>
+<p>More agents:</p>
 <ul>
+<li><strong>Antigravity CLI and GitHub Copilot CLI</strong>, beside Claude Code and Codex:
+  their sessions, chats, permission prompts, modes and usage. See
+  <a href="../../guide/sessions/#what-each-agent-supports">what each agent supports</a>.</li>
+</ul>
+<p>What you can do from the phone that you could not before:</p>
+<ul>
+<li><strong>Choose the model and the reasoning effort</strong> when you start a session, and
+  change them in a running Claude Code session.</li>
+<li><strong>Open files an agent names by path</strong>: pictures, video, audio, PDFs and
+  text, from the session's folder or from the folders in <code>[files] roots</code>.</li>
+<li><strong>Attach any file</strong>, up to 250 MB, to a message or to a new session.</li>
+<li><strong>Accounts and usage for every agent</strong>, with current figures asked from
+  each agent's own CLI when you open the page, and a note of how old they
+  are. <code>[accounts] live = false</code> turns the asking off.</li>
 <li><strong>Close from the phone.</strong> A controllable session's menu has <strong>Close…</strong>: end
   the agent and close its pane, its window or tab, or its whole terminal
   session. The confirmation says what each choice takes.</li>
@@ -1154,34 +1175,58 @@ show a Crabitty session as an ordinary controllable one.</p>
   session with its windows or tabs and panes, whether or not an agent runs in
   it, and closes any of them. Stray shells and leftover sessions no longer
   have to be cleaned up at the machine.</li>
-<li><strong>Sessions started from the app clean up after themselves.</strong> The pane is
-  kept for ten minutes after the agent exits, so its last screen can be read,
-  and is then closed. Earlier it stayed in tmux until you removed it.</li>
-<li><strong>Crabitty as a second terminal.</strong> An agent started in a Crabitty window is
-  controllable with nothing started first, and the window stays usable at the
-  machine while the phone types. Where Crabitty is installed, <strong>New session</strong>
-  starts there unless you pick tmux; <code>[terminal] default</code> sets it for the
-  machine. Crabitty is a terminal by Porthole's author and is not publicly
-  available yet. See <a href="../../guide/sessions/#controllable-or-read-only">Controllable or read-only</a>.</li>
-<li><strong>Hooks are optional.</strong> The daemon now works out for itself, every three
-  seconds, what the agents' hooks used to tell it: a finished turn, a session
-  waiting for you, a permission prompt. Notifications arrive about five
-  seconds after the event without hooks, and within a second with them.
-  <code>porthole install</code> no longer changes the configuration of Claude Code,
-  Codex, Antigravity CLI or Copilot CLI; <code>porthole install --hooks</code>, or
+<li><strong>Run a suggested command</strong> for a session whose agent runs outside a
+  terminal the daemon drives.</li>
+</ul>
+<p>Hooks are optional:</p>
+<ul>
+<li>The daemon now works out for itself, every three seconds, what the agents'
+  hooks used to tell it: a finished turn, a session waiting for you, a
+  permission prompt. Notifications arrive about five seconds after the event
+  without hooks, and within a second with them.</li>
+<li><code>porthole install</code> no longer changes the configuration of Claude Code,
+  Codex, Antigravity CLI or Copilot CLI. <code>porthole install --hooks</code>, or
   <code>porthole install-hooks</code> later, adds the hooks, and an upgrade keeps hooks
   that are already installed. See
   <a href="../../guide/sessions/#hooks-optional">what hooks add and what they cost</a>.</li>
 <li>A Codex, Antigravity or Copilot session shows whether it is working without
   being opened in the app first.</li>
-<li>Fixed: <code>porthole install</code> run from a download or build folder wrote that
-  folder's path into the hooks, which stopped working without a word once
-  the file was gone. The hooks now name the installed binary,
-  <code>porthole install-hooks</code> repairs a Codex <code>notify</code> line that names another
-  path, and <code>porthole doctor</code> reports hooks whose binary is not there.</li>
+</ul>
+<p>Terminals:</p>
+<ul>
+<li><strong>Crabitty as a second terminal.</strong> An agent started in a Crabitty window is
+  controllable with nothing started first, and the window stays usable at the
+  machine while the phone types. Where Crabitty is installed, <strong>New session</strong>
+  starts there unless you pick tmux; <code>[terminal] default</code> sets it for the
+  machine. Crabitty is a terminal by Porthole's author and is not publicly
+  available yet; without it nothing changes and tmux is used as before. See
+  <a href="../../guide/sessions/#controllable-or-read-only">Controllable or read-only</a>.</li>
+<li><strong>Sessions started from the app clean up after themselves.</strong> The pane is
+  kept for ten minutes after the agent exits, so its last screen can be read,
+  and is then closed. Earlier it stayed in tmux until you removed it.</li>
 <li><code>porthole wrap</code> in a Crabitty window starts the CLI in place, without tmux.</li>
+</ul>
+<p>Fixes:</p>
+<ul>
+<li>A chat no longer shows the same messages again after the app reconnects,
+  and a message sent twice by a retry is typed once.</li>
+<li>A message Claude Code takes up in the middle of a turn appears in the chat.</li>
+<li><code>porthole install</code> run from a download or build folder, which is what the
+  one-line installer does, wrote that folder's path into the hooks. The hooks
+  now name the installed binary, <code>porthole install-hooks</code> repairs a Codex
+  <code>notify</code> line that names another path, and <code>porthole doctor</code> reports hooks
+  whose binary is not there.</li>
+<li><code>porthole install --no-service</code> did not install the hooks.</li>
+<li><code>porthole install-hooks</code> skips an agent that is not on the machine, so no
+  configuration is created for a CLI you do not use.</li>
+</ul>
+<p>Smaller changes:</p>
+<ul>
 <li><code>porthole doctor</code> reports both terminals and the one new sessions start in,
   and honours <code>[tmux] binary</code>.</li>
+<li>Device names and other text that arrives over the network are kept
+  printable in the daemon's output, and pairing attempts are limited per
+  source address.</li>
 </ul>
 <h2 id="020-2026-11-27">0.2.0 (2026-11-27)<a class="headerlink" href="#020-2026-11-27" title="Permanent link">&para;</a></h2>
 <p>Needs app 1.0 or newer. If you upgrade from 0.1.0, read the
