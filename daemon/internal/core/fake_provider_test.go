@@ -88,7 +88,12 @@ func TestFakeProviderLiveScan(t *testing.T) {
 		t.Fatalf("session carries features its provider lacks: %+v", s)
 	}
 
-	// Its status follows the transcript once someone reads it.
+	// Its status comes from the transcript, with nobody reading the session.
+	if s.Status != transcript.StatusBusy {
+		t.Fatalf("status = %s, want busy from the transcript", s.Status)
+	}
+
+	// It still does once someone reads it.
 	evs, _, err := r.Subscribe("fake:s1", 0, 100)
 	if err != nil || len(evs) != 4 {
 		t.Fatalf("subscribe: %d events, err %v", len(evs), err)
@@ -271,15 +276,18 @@ func TestFakeProviderDisabled(t *testing.T) {
 
 // A scan that cannot tell what a session is doing must not erase what its
 // hooks last reported, but only where hooks report both the prompt and the
-// end of the turn: a status no hook would correct is not kept.
+// end of the turn. Where the transcript records the status, the scan reads
+// it there, and a status no hook would correct is not kept.
 func TestScanKeepsHookStatus(t *testing.T) {
 	for _, c := range []struct {
 		name       string
 		promptHook bool
 		want       string
+		restarted  string
 	}{
-		{"prompt hook", true, transcript.StatusBusy},
-		{"no prompt hook", false, transcript.StatusUnknown},
+		{"prompt hook", true, transcript.StatusIdle, transcript.StatusUnknown},
+		// The fixture's transcript ends in the middle of a turn.
+		{"no prompt hook", false, transcript.StatusBusy, transcript.StatusBusy},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := &providertest.Fake{ID: "fake", Home: t.TempDir(), CapsV: provider.Caps{Hooks: c.promptHook, PromptHook: c.promptHook, TranscriptStatus: !c.promptHook}}
@@ -294,7 +302,7 @@ func TestScanKeepsHookStatus(t *testing.T) {
 			r, _ := fakeRegistry(t, f)
 			procs := map[int]proc.Process{11: {PID: 11, PPID: 1, Name: "fake", Args: "fake"}}
 			r.scanWith(context.Background(), procs, nil)
-			r.SetStatus("fake:s1", transcript.StatusBusy) // what a prompt hook does
+			r.SetStatus("fake:s1", transcript.StatusIdle) // what a hook does at a turn end
 			r.scanWith(context.Background(), procs, nil)
 			if s, _ := r.Get("fake:s1"); s.Status != c.want {
 				t.Fatalf("status after the next scan = %s, want %s", s.Status, c.want)
@@ -302,8 +310,8 @@ func TestScanKeepsHookStatus(t *testing.T) {
 			// A session that has exited starts over when it runs again.
 			r.scanWith(context.Background(), map[int]proc.Process{}, nil)
 			r.scanWith(context.Background(), procs, nil)
-			if s, _ := r.Get("fake:s1"); s.Status != transcript.StatusUnknown {
-				t.Fatalf("status of a restarted session = %s, want unknown", s.Status)
+			if s, _ := r.Get("fake:s1"); s.Status != c.restarted {
+				t.Fatalf("status of a restarted session = %s, want %s", s.Status, c.restarted)
 			}
 		})
 	}

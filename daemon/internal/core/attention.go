@@ -25,6 +25,9 @@ type waitState struct {
 	permission, input, done bool
 	gen                     int // bumped on reset; a pending done timer checks it
 	timer                   *time.Timer
+	// resetAt is when this wait started, so the scan does not start it again
+	// for a prompt a hook has already reported.
+	resetAt time.Time
 	// held is set while a turn end waits for background work (running
 	// subagents or background tasks). Tick sends the done once nothing is
 	// pending and the session has been out of busy for the quiet period,
@@ -70,14 +73,30 @@ func (g *AttentionGate) state(key string) *waitState {
 func (g *AttentionGate) Reset(key string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	st := g.waits[key]
-	if st == nil {
+	g.reset(key)
+}
+
+func (g *AttentionGate) reset(key string) {
+	gen := 0
+	if st := g.waits[key]; st != nil {
+		if st.timer != nil {
+			st.timer.Stop()
+		}
+		gen = st.gen
+	}
+	g.waits[key] = &waitState{gen: gen + 1, resetAt: time.Now()}
+}
+
+// Prompted records a prompt the scan found in the transcript, submitted
+// some time after since. It starts a new wait unless one has started since
+// then: a hook, or an answer, was there first.
+func (g *AttentionGate) Prompted(key string, since time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if st := g.waits[key]; st != nil && !st.resetAt.Before(since) {
 		return
 	}
-	if st.timer != nil {
-		st.timer.Stop()
-	}
-	g.waits[key] = &waitState{gen: st.gen + 1}
+	g.reset(key)
 }
 
 // Forget drops the state of a removed session.

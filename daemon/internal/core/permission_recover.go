@@ -384,10 +384,9 @@ func (r *Registry) recoverPermission(key string, scr *term.Screen) {
 	if s.Status != transcript.StatusWaitingPermission {
 		r.SetStatus(key, transcript.StatusWaitingPermission)
 	}
-	if _, ok := r.screenReader(s.Provider); ok {
-		// No hook announced this prompt; the screen is the first to know.
-		r.gate.Permission(key, d.Tool)
-	}
+	// Without a hook the screen is the first to know of this prompt; with
+	// one, the notice has gone out and the gate drops this.
+	r.gate.Permission(key, d.Tool)
 	r.log.Info("permission dialog recovered", "session", key, "id", id, "tool", d.Tool, "options", len(d.Options), "detail_bytes", len(req.Detail))
 }
 

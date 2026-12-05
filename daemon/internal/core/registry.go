@@ -63,6 +63,10 @@ type Registry struct {
 	// screenStatus is what each session's pane last said the CLI is doing,
 	// for providers with a screen reader (guarded by mu).
 	screenStatus map[string]string
+	// watches is what the scan keeps about each running session to raise
+	// notices without hooks (notice.go), guarded by watchMu.
+	watchMu sync.Mutex
+	watches map[string]*watch
 
 	// runsMu guards runs: commands started in their own window, by session
 	// key and run id. runDir, runPoll and runKillAfter override the log
@@ -142,6 +146,7 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		models:       map[string][]provider.Model{},
 		live:         map[string]*liveEntry{},
 		screenStatus: map[string]string{},
+		watches:      map[string]*watch{},
 		runs:         map[string]map[string]*runState{},
 		kick:         make(chan struct{}, 1),
 		deadSince:    map[string]time.Time{},
@@ -394,6 +399,7 @@ func (r *Registry) remove(key string) {
 		}
 	}
 	r.mu.Unlock()
+	r.dropWatch(key)
 	r.gate.Forget(key)
 	r.forgetRuns(key)
 	if had {
@@ -569,11 +575,13 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		s.Question, s.Queued = nil, nil
 		s.Agents = stopAgents(s.Agents)
 		r.upsert(s)
+		r.dropWatch(s.Key)
 	}
 	for _, k := range pendings {
 		r.remove(k)
 	}
 	r.scanScreens(ctx)
+	r.scanNotices()
 }
 
 // finishLive merges summary data and spawn bookkeeping into a live session
@@ -642,13 +650,25 @@ func (r *Registry) finishLive(s *Session, path string) {
 		}
 	}
 	r.sessionExtras(s, prev)
-	if fl != nil {
-		if r.caps(s.Provider).TranscriptStatus && s.Status == transcript.StatusUnknown {
-			s.Status = fl.status
+	news, seen := r.readWatch(s.Key, s.Provider, path)
+	if r.caps(s.Provider).TranscriptStatus {
+		switch {
+		case fl != nil:
+			// A phone has the session open: its follower reads the same file
+			// more often and has already applied what it found.
+			if s.Status == transcript.StatusUnknown {
+				s.Status = fl.status
+			}
+		case news.status != "" && !news.first && s.Question == nil && !r.perm.HasPending(s.Key):
+			// The transcript moved on since the last scan.
+			s.Status = news.status
 		}
-		if fl.model != "" {
-			s.Model = fl.model
+		if s.Status == transcript.StatusUnknown {
+			s.Status = seen
 		}
+	}
+	if fl != nil && fl.model != "" {
+		s.Model = fl.model
 	}
 	holdBusy(s)
 	if s.UpdatedAt.IsZero() {

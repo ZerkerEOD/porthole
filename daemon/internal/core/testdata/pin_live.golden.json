@@ -36,7 +36,7 @@
     "repo": "proj",
     "branch": "main",
     "profile": "$HOME/.codex",
-    "status": "unknown",
+    "status": "idle",
     "running": true,
     "controllable": true,
     "pane_id": "%2",
