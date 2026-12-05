@@ -1392,8 +1392,13 @@ allowed directories, and sees and closes the user's tmux and Crabitty
 sessions, from any address that reaches the daemon. There is no
 second factor; the mitigation is <code>porthole devices revoke</code>, which takes effect
 within a second, and keeping the daemon reachable only over the VPN.</p>
-<p>Hook events arrive through <code>porthole hook</code>, which <code>porthole install-hooks</code>
-registers for the session, prompt, stop, notification and permission events,
+<p>The daemon does not change the configuration of the agent CLIs on its own:
+<code>porthole install</code> leaves it alone, and the hooks are installed only by
+<code>porthole install --hooks</code> or <code>porthole install-hooks</code>. Without them the
+daemon reads status and prompts from the CLIs' session files, from
+<code>claude agents --json</code> and from the terminal screen.</p>
+<p>Where they are installed, hook events arrive through <code>porthole hook</code>, which
+is registered for the session, prompt, stop, notification and permission events,
 and through the Codex <code>notify</code> program <code>porthole codex-notify</code>, which only
 reports completed turns. Antigravity CLI calls <code>porthole hook</code> at the start
 of a conversation, at each prompt and at the end of a turn; none of those can

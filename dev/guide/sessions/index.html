@@ -612,13 +612,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#hooks-permission-prompts-and-status" class="md-nav__link">
+  <a href="#status-prompts-and-notifications" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Hooks: permission prompts and status
+        Status, prompts and notifications
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Status, prompts and notifications">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hooks-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks (optional)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prompts-read-off-the-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prompts read off the terminal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1319,13 +1347,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#hooks-permission-prompts-and-status" class="md-nav__link">
+  <a href="#status-prompts-and-notifications" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Hooks: permission prompts and status
+        Status, prompts and notifications
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Status, prompts and notifications">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hooks-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks (optional)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prompts-read-off-the-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prompts read off the terminal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1541,17 +1597,17 @@ what the CLI reports:</p>
 <tbody>
 <tr>
 <td>Working and ready status</td>
-<td>hooks</td>
-<td>the transcript, once you have opened the session</td>
-<td>hooks and the terminal screen</td>
-<td>hooks and the terminal screen</td>
+<td>Claude Code's own list of sessions</td>
+<td>the transcript</td>
+<td>the transcript and the terminal screen</td>
+<td>the transcript and the terminal screen</td>
 </tr>
 <tr>
 <td>Permission prompts on the phone</td>
-<td>yes</td>
+<td>for controllable sessions; with <a href="#hooks-optional">hooks</a>, for any session</td>
 <td>in the terminal view</td>
-<td>yes, for controllable sessions</td>
-<td>yes</td>
+<td>for controllable sessions</td>
+<td>for controllable sessions; with <a href="#hooks-optional">hooks</a>, for any session</td>
 </tr>
 <tr>
 <td>Multiple-choice questions</td>
@@ -1697,49 +1753,135 @@ are configured; recent directories still work.</p>
 <p>A new session's directory must be inside a configured repository or
 workspace, or be one of the recent directories. The app cannot start an agent
 in any other path.</p>
-<h2 id="hooks-permission-prompts-and-status">Hooks: permission prompts and status<a class="headerlink" href="#hooks-permission-prompts-and-status" title="Permanent link">&para;</a></h2>
-<p><code>porthole install</code> (or <code>porthole install-hooks</code>) registers Porthole as a
-Claude Code hook for <code>SessionStart</code>, <code>SessionEnd</code>, <code>UserPromptSubmit</code>, <code>Stop</code>,
-<code>Notification</code>, <code>PermissionRequest</code>, <code>PermissionDenied</code> and <code>PostModelSwitch</code>, and as the Codex
-<code>notify</code> handler. This is how the daemon learns a session's status (idle,
-busy, waiting for permission, waiting for input, exited) without polling, and
-how a permission prompt reaches the phone.</p>
-<p>For Antigravity CLI it adds one entry named <code>porthole</code> to
+<h2 id="status-prompts-and-notifications">Status, prompts and notifications<a class="headerlink" href="#status-prompts-and-notifications" title="Permanent link">&para;</a></h2>
+<p>The daemon has to know three things about a running session: whether the
+agent is working, whether it is waiting for you, and when a turn has ended.
+It reads all three itself, every three seconds, and installs nothing in the
+agent to do so:</p>
+<ul>
+<li><strong>Claude Code</strong>: the status comes from <code>claude agents --json</code>, Claude
+  Code's own list of its running sessions.</li>
+<li><strong>Codex</strong>: the status comes from the end of the session's rollout file.</li>
+<li><strong>Antigravity CLI</strong> and <strong>Copilot CLI</strong>: the status comes from the
+  session's transcript, and for a controllable session from the terminal
+  screen as well.</li>
+</ul>
+<p>A permission prompt, a plan waiting for approval or a question is read off
+the terminal screen of a <a href="#controllable-or-read-only">controllable</a> session
+and shown in the app as a card with the choices the terminal offers. Tapping
+one presses that choice's keys in the terminal.</p>
+<p>Notifications come from the same readings:</p>
+<ul>
+<li><strong>A finished turn</strong>, when a session that was working stops. It arrives
+  about five seconds after the turn ends: up to three for the next reading,
+  and two more so that a prompt you chain straight after it does not count as
+  an ending.</li>
+<li><strong>An input request</strong>, when a session starts waiting on a question or
+  another prompt.</li>
+<li><strong>A permission prompt</strong>, when a permission dialog appears.</li>
+</ul>
+<p>Each is sent once per wait. A session that picks its work up again by itself,
+for example when a background task reports back, does not announce a
+finished turn a second time; the next one comes after you have sent it
+something or answered a prompt.</p>
+<p>A read-only session has no screen the daemon can read. Its status and its
+finished turns are reported the same way. A prompt that Claude Code or
+Copilot CLI is waiting on is announced, but has to be answered at the
+machine.</p>
+<h3 id="hooks-optional">Hooks (optional)<a class="headerlink" href="#hooks-optional" title="Permanent link">&para;</a></h3>
+<p>Every agent CLI can also run a program on its own events, and
+<code>porthole install-hooks</code> registers Porthole as that program. Nothing above
+depends on it: hooks are an extra you choose, and <code>porthole install</code> does not
+add them unless you ask.</p>
+<p>What hooks add:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>With hooks</th>
+<th>Without</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Notifications and status changes</td>
+<td>within a second</td>
+<td>about five seconds later</td>
+</tr>
+<tr>
+<td>A permission request from Claude Code or Copilot CLI</td>
+<td>held for the phone and answered there with <strong>Allow</strong> or <strong>Deny</strong>, for a read-only session too</td>
+<td>read off the terminal and answered by pressing the dialog's keys, for controllable sessions only</td>
+</tr>
+<tr>
+<td>A Claude Code permission card</td>
+<td>the tool and its whole input</td>
+<td>what the terminal dialog shows</td>
+</tr>
+<tr>
+<td>A Claude Code question with several parts</td>
+<td>all parts on one card</td>
+<td>one part at a time, as the terminal shows them</td>
+</tr>
+<tr>
+<td>The note that auto mode blocked an action (Claude Code)</td>
+<td>shown</td>
+<td>not shown</td>
+</tr>
+</tbody>
+</table>
+<p>For Codex and Antigravity CLI, hooks add only the speed.</p>
+<p>What hooks cost:</p>
+<ul>
+<li><strong>They change the agents' own configuration.</strong> The entries go into Claude
+  Code's <code>settings.json</code>, Codex's <code>config.toml</code>, Antigravity's
+  <code>config/hooks.json</code> and a file of Porthole's own in Copilot's <code>hooks</code>
+  folder. Everything else in those files is kept, and
+  <code>porthole uninstall-hooks</code> removes only what was added.</li>
+<li><strong>They run <code>porthole</code> on every event of every session</strong> of that agent,
+  including sessions you never open in the app. A run is short, and does
+  nothing when the daemon is not running.</li>
+<li><strong>They depend on the binary staying where it is.</strong> A hook names the path of
+  the <code>porthole</code> binary. When that file is moved or deleted the hooks stop
+  reporting and say nothing about it. <code>porthole doctor</code> reports hooks that
+  point at a file that is not there, and <code>porthole install-hooks</code> points them
+  at the binary you run it from. Remove the hooks before you delete the
+  binary.</li>
+<li><strong>They apply to sessions started after they were installed.</strong> Running
+  sessions keep the hooks they started with.</li>
+<li><strong>A permission request waits for the phone first.</strong> With hooks, Claude Code
+  and Copilot CLI draw their own terminal prompt only after the phone has had
+  its time to answer, in the cases listed <a href="#a-permission-request-held-by-a-hook">below</a>.
+  Without hooks the terminal prompt appears at once.</li>
+</ul>
+<p>To install them, add them later, or remove them:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>porthole<span class="w"> </span>install<span class="w"> </span>--hooks<span class="w">      </span><span class="c1"># while installing or upgrading</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>porthole<span class="w"> </span>install-hooks<span class="w">        </span><span class="c1"># at any time later</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>porthole<span class="w"> </span>uninstall-hooks<span class="w">      </span><span class="c1"># remove them again</span>
+</code></pre></div>
+<p>Hooks that are already installed are kept working across an upgrade:
+<code>porthole install</code> points them at the installed binary. It does that only for
+an agent that already has Porthole's hooks, and <code>--no-hooks</code> stops it.
+<code>porthole doctor</code> prints, for each agent profile, whether the hooks are
+installed and whether they work.</p>
+<h4 id="what-is-installed-for-each-agent">What is installed for each agent<a class="headerlink" href="#what-is-installed-for-each-agent" title="Permanent link">&para;</a></h4>
+<p>For Claude Code, one entry for each of <code>SessionStart</code>, <code>SessionEnd</code>,
+<code>UserPromptSubmit</code>, <code>Stop</code>, <code>Notification</code>, <code>PermissionRequest</code>,
+<code>PermissionDenied</code> and <code>PostModelSwitch</code> in <code>settings.json</code>. For Codex, the
+<code>notify</code> setting in <code>config.toml</code>, which reports finished turns.</p>
+<p>For Antigravity CLI, one entry named <code>porthole</code> in
 <code>~/.gemini/config/hooks.json</code>, for <code>SessionStart</code>, <code>PreInvocation</code> and <code>Stop</code>:
 the start of a conversation, each prompt, and the end of a turn. A turn that
 ends while a background command is still running is not reported as finished
 until that command is done. The Antigravity app and IDE read the same file;
 the daemon ignores their events.</p>
-<p>Antigravity has no hook for a prompt that waits on screen, so for a
-controllable session the daemon reads the terminal instead, every few seconds. A command
-that needs approval, a question from the model and the "Do you trust this
-folder?" check at the first start in a directory each appear in the app as a
-card with the choices the terminal offers; tapping one presses that choice's
-key. <strong>Deny</strong> presses Esc, which Antigravity treats as declining and which
-ends the turn. Antigravity's own menus (models, settings, conversations) are
-not read. The screen is also how the daemon learns that a turn was cancelled
-or ended on a declined command, because Antigravity runs no hook then. A
-read-only session has no screen to read: it can show as working after you
-cancel a turn at the keyboard, until its next turn ends.</p>
-<p>For Copilot CLI it writes one file of its own, <code>~/.copilot/hooks/porthole.json</code>,
+<p>For Copilot CLI, one file of Porthole's own, <code>~/.copilot/hooks/porthole.json</code>,
 for <code>sessionStart</code>, <code>userPromptSubmitted</code>, <code>agentStop</code>, <code>sessionEnd</code>,
-<code>notification</code> and <code>permissionRequest</code>. A permission request is handled the
-same way as Claude Code's: held for the phone while one is watching, or for a
-push when you opened the session from a phone, and answered with <strong>Allow</strong> or
-<strong>Deny</strong>. When nobody answers in time the hook gives no answer and Copilot
-draws its own prompt in the terminal, which the daemon then reads and shows
-with the terminal's choices; <strong>Deny</strong> there presses Esc, which stops the
-turn. The same goes for the "Do you trust the files in this folder?" check
-when a session starts in a folder Copilot has not seen. Copilot runs no hook
-when you interrupt a turn, so for a controllable session the daemon takes
-that from the screen as well. Porthole installs no <code>preToolUse</code> hook: Copilot
-treats a failing one as a refusal of the tool call.</p>
-<p>An Antigravity conversation does not exist until its first message. A session
-started from the app without a prompt therefore shows as "New Antigravity
-session", ready for that message, and becomes the conversation once you send
-it.</p>
-<p>When Claude Code asks for permission, the hook tells the daemon, which decides
-who should answer:</p>
+<code>notification</code> and <code>permissionRequest</code>. Porthole installs no <code>preToolUse</code>
+hook: Copilot treats a failing one as a refusal of the tool call.</p>
+<h4 id="a-permission-request-held-by-a-hook">A permission request held by a hook<a class="headerlink" href="#a-permission-request-held-by-a-hook" title="Permanent link">&para;</a></h4>
+<p>When Claude Code or Copilot CLI asks for permission and its hook is
+installed, the hook tells the daemon, which decides who should answer:</p>
 <ol>
 <li>A phone has the session open: the daemon holds the prompt for
    <code>permission_timeout_s</code> (60 s by default) and shows it on the phone with the
@@ -1751,24 +1893,36 @@ who should answer:</p>
    <code>permission_timeout_detached_s</code> (5 minutes) and sends a push, so you have
    time to open the app and answer.</li>
 <li>A terminal is attached and no phone is watching: the hook returns at once
-   and Claude Code draws its own prompt in the terminal, so the person at the
+   and the CLI draws its own prompt in the terminal, so the person at the
    keyboard is not kept waiting.</li>
 </ol>
 <p>In the last case, and whenever a held prompt times out, the daemon reads the
-prompt off the terminal screen and shows it in the app with the same choices
-the terminal offers: <strong>Yes</strong>, <strong>Yes, and always allow…</strong>, <strong>Yes, and switch
-to auto mode</strong>, <strong>No</strong>, or for a plan <strong>Yes, and use auto mode</strong>, <strong>Yes,
-manually approve edits</strong>, <strong>Tell Claude what to change</strong>. Tapping one presses
-the matching keys in the terminal. If the daemon is not running, nothing is
-held and the terminal prompt appears as usual.</p>
+prompt off the terminal screen, as it does without hooks. If the daemon is
+not running, nothing is held and the terminal prompt appears as usual.</p>
 <p>The plan approval dialog is never held by the hook, because a hook decision
-can only say yes or no. The daemon lets the terminal draw it, reads it back
-within a second or two, and shows the whole plan from the plan file on the
-card with the dialog's three choices. After <strong>Tell Claude what to change</strong>,
+can only say yes or no. It is always read off the terminal.</p>
+<h3 id="prompts-read-off-the-terminal">Prompts read off the terminal<a class="headerlink" href="#prompts-read-off-the-terminal" title="Permanent link">&para;</a></h3>
+<p>For Claude Code the card offers what the dialog offers: <strong>Yes</strong>, <strong>Yes, and
+always allow…</strong>, <strong>Yes, and switch to auto mode</strong>, <strong>No</strong>, or for a plan
+<strong>Yes, and use auto mode</strong>, <strong>Yes, manually approve edits</strong>, <strong>Tell Claude
+what to change</strong>. A plan's card shows the whole plan from the plan file, not
+only the part the dialog has room for. After <strong>Tell Claude what to change</strong>,
 type the change in the message box.</p>
-<p>Hooks take effect for sessions started after they were installed; running
-sessions keep their old hook set. <code>porthole uninstall-hooks</code> removes them
-from every agent.</p>
+<p>For Antigravity CLI, a command that needs approval, a question from the model
+and the "Do you trust this folder?" check at the first start in a directory
+each appear as a card. <strong>Deny</strong> presses Esc, which Antigravity treats as
+declining and which ends the turn. Antigravity's own menus (models, settings,
+conversations) are not read. The transcript does not record a turn you
+cancel at the keyboard, so the daemon takes that from the screen; a
+read-only session can show as working after you cancel a turn, until its
+next turn ends.</p>
+<p>For Copilot CLI, a permission prompt and the "Do you trust the files in this
+folder?" check when a session starts in a folder Copilot has not seen each
+appear as a card; <strong>Deny</strong> presses Esc, which stops the turn.</p>
+<p>An Antigravity conversation does not exist until its first message. A session
+started from the app without a prompt therefore shows as "New Antigravity
+session", ready for that message, and becomes the conversation once you send
+it.</p>
 <h2 id="permission-mode">Permission mode<a class="headerlink" href="#permission-mode" title="Permanent link">&para;</a></h2>
 <p>Each Claude session runs in a permission mode: <strong>Manual</strong> (ask before each
 tool), <strong>Accept edits</strong>, <strong>Plan</strong>, <strong>Auto</strong>, and the launch-only <strong>Don't ask</strong>

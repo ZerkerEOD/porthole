@@ -407,6 +407,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#hooks-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks (optional)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#upgrading" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1142,6 +1153,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#hooks-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hooks (optional)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#upgrading" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1243,17 +1265,60 @@ for your OS and architecture, verifies the checksum, and runs <code>porthole ins
 </li>
 <li>Runs the same checks as <a href="../../guide/cli/#doctor"><code>porthole doctor</code></a>: the terminals, the CLIs, the
    profiles it will watch, and whether the daemon answers.</li>
-<li>Installs the hooks of the agent CLIs it finds, the same as
-   <a href="../../guide/cli/#install-hooks"><code>porthole install-hooks</code></a>. The hooks deliver
-   permission prompts and session status to the daemon. They apply to sessions
-   started after this point.</li>
 <li>Prints the next steps: <code>porthole add</code> inside a repository, then <code>porthole pair</code>.</li>
 </ol>
 <p><code>porthole install --no-service</code> skips step 2 (run <code>porthole serve</code> yourself, or use the unit
-files under <code>daemon/packaging/</code>). <code>--no-hooks</code> skips step 4.</p>
+files under <code>daemon/packaging/</code>).</p>
+<p>It does not change the configuration of your agent CLIs. Their hooks are
+optional; see the next section.</p>
+<h2 id="hooks-optional">Hooks (optional)<a class="headerlink" href="#hooks-optional" title="Permanent link">&para;</a></h2>
+<p>Porthole reads each session's status, its prompts and the end of each turn
+itself, every three seconds, so nothing has to be installed in Claude Code,
+Codex, Antigravity CLI or Copilot CLI. Each of them can also be told to
+report its events to Porthole as they happen. Those are the hooks.</p>
+<p><strong>With hooks you gain:</strong></p>
+<ul>
+<li>Notifications and status changes within a second, not about five seconds
+  later.</li>
+<li>A permission request from Claude Code or Copilot CLI that is held for the
+  phone and answered there, also for a session Porthole cannot type into,
+  with the tool's whole input on the card.</li>
+<li>A Claude Code question with several parts shown on one card, and the note
+  that auto mode blocked an action.</li>
+</ul>
+<p><strong>With hooks you accept:</strong></p>
+<ul>
+<li>Porthole's entries in the agents' own configuration files.</li>
+<li>A <code>porthole</code> process started on every event of every session of that
+  agent.</li>
+<li>Hooks that stop reporting, without an error, if the <code>porthole</code> binary is
+  moved or deleted. <code>porthole doctor</code> reports that.</li>
+<li>A Claude Code or Copilot CLI permission prompt that reaches the terminal
+  only after the phone has had its time to answer.</li>
+</ul>
+<p>The full comparison is in
+<a href="../../guide/sessions/#hooks-optional">Sessions</a>.</p>
+<p>Install with hooks:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>porthole<span class="w"> </span>install<span class="w"> </span>--hooks
+</code></pre></div>
+<p>With the one-line installer, set <code>PORTHOLE_HOOKS=1</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://raw.githubusercontent.com/ZerkerEOD/porthole/main/scripts/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="nv">PORTHOLE_HOOKS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>sh
+</code></pre></div>
+<p>Add them later, to an install that has none:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>porthole<span class="w"> </span>install-hooks
+</code></pre></div>
+<p>Remove them again:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>porthole<span class="w"> </span>uninstall-hooks
+</code></pre></div>
+<p>Hooks apply to sessions started after they were installed, and stop for
+sessions started after they were removed. An agent that is not on the machine
+is skipped. <a href="../../guide/cli/#install-hooks"><code>install-hooks</code></a> has the flags for
+one agent or another home directory.</p>
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
 <p>Run the one-line installer again. It downloads the newest release, replaces
-<code>~/.local/bin/porthole</code>, restarts the service and refreshes the hooks. Sessions
+<code>~/.local/bin/porthole</code> and restarts the service. If you installed the hooks,
+it points them at the new binary; it never adds hooks you did not ask for.
+Sessions
 keep running through the restart, with one exception: the service installed by
 version 0.1.0 stopped the sessions it had started when it was restarted, so the
 upgrade from 0.1.0 ends sessions you started from the app (not ones you started in
@@ -1262,7 +1327,7 @@ a terminal). Finish or detach those first. Every later upgrade leaves them alone
 <code>porthole status</code> prints the version you are running, and the
 <a href="../../reference/changelog/">changelog</a> lists what each release added.</p>
 <h2 id="check-it">Check it<a class="headerlink" href="#check-it" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>porthole<span class="w"> </span>status
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>porthole<span class="w"> </span>status
 </code></pre></div>
 <p>prints the version, the addresses the daemon is listening on, and how many
 sessions and devices it knows about. <code>porthole doctor</code> goes through the

@@ -1163,6 +1163,22 @@ show a Crabitty session as an ordinary controllable one.</p>
   starts there unless you pick tmux; <code>[terminal] default</code> sets it for the
   machine. Crabitty is a terminal by Porthole's author and is not publicly
   available yet. See <a href="../../guide/sessions/#controllable-or-read-only">Controllable or read-only</a>.</li>
+<li><strong>Hooks are optional.</strong> The daemon now works out for itself, every three
+  seconds, what the agents' hooks used to tell it: a finished turn, a session
+  waiting for you, a permission prompt. Notifications arrive about five
+  seconds after the event without hooks, and within a second with them.
+  <code>porthole install</code> no longer changes the configuration of Claude Code,
+  Codex, Antigravity CLI or Copilot CLI; <code>porthole install --hooks</code>, or
+  <code>porthole install-hooks</code> later, adds the hooks, and an upgrade keeps hooks
+  that are already installed. See
+  <a href="../../guide/sessions/#hooks-optional">what hooks add and what they cost</a>.</li>
+<li>A Codex, Antigravity or Copilot session shows whether it is working without
+  being opened in the app first.</li>
+<li>Fixed: <code>porthole install</code> run from a download or build folder wrote that
+  folder's path into the hooks, which stopped working without a word once
+  the file was gone. The hooks now name the installed binary,
+  <code>porthole install-hooks</code> repairs a Codex <code>notify</code> line that names another
+  path, and <code>porthole doctor</code> reports hooks whose binary is not there.</li>
 <li><code>porthole wrap</code> in a Crabitty window starts the CLI in place, without tmux.</li>
 <li><code>porthole doctor</code> reports both terminals and the one new sessions start in,
   and honours <code>[tmux] binary</code>.</li>
