@@ -80,7 +80,7 @@ every machine to stop pushing.
 
 The daemon pushes the same notices the app shows live: a permission prompt, a
 question, or a finished turn, once per wait, and only for sessions you opened
-from the phone (see [Status and attention](sessions.md#status-and-attention)).
+from the phone in the last seven days or started from the app (see [Status and attention](sessions.md#status-and-attention)).
 
 ## Per-machine control
 

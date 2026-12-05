@@ -114,13 +114,16 @@ one agent or another home directory.
 Run the one-line installer again. It downloads the newest release, replaces
 `~/.local/bin/porthole` and restarts the service. If you installed the hooks,
 it points them at the new binary; it never adds hooks you did not ask for.
-Sessions
-keep running through the restart, with one exception: the service installed by
+That also repairs the hooks of an install made with release 0.1.0 or 0.2.0,
+whose one-line installer left them pointing at a file that no longer exists.
+Sessions keep running through the restart, with one exception: the service installed by
 version 0.1.0 stopped the sessions it had started when it was restarted, so the
 upgrade from 0.1.0 ends sessions you started from the app (not ones you started in
 a terminal). Finish or detach those first. Every later upgrade leaves them alone.
 
-The app and the daemon move together. App version 1.0 needs daemon 0.2.0 or newer;
+The app and the daemon move together. App version 1.0 needs daemon 0.2.0 or newer,
+and daemon 0.3.0 for agents other than Claude Code and Codex, the model and
+effort choices, files and attachments, and the accounts page.
 `porthole status` prints the version you are running, and the
 [changelog](../reference/changelog.md) lists what each release added.
 

@@ -1,7 +1,7 @@
 # Troubleshooting
 
 Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: `journalctl --user -u porthole -f` on Linux,
-`/tmp/porthole.log` for the launchd agent on macOS, or run `porthole serve
+`~/Library/Logs/porthole.log` for the launchd agent on macOS, or run `porthole serve
 --log-level debug` in a terminal.
 
 ## Pairing and connecting
@@ -49,7 +49,7 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
 
 **A session is read-only**
 :   Only sessions running inside tmux or a Crabitty window can be controlled.
-    Start them with `porthole wrap claude` (or `codex`), in a Crabitty window,
+    Start them with `porthole wrap claude` (or `codex`, `antigravity`, `copilot`), in a Crabitty window,
     or from the app's **New session**. A finished session can be restarted in
     a terminal with **Resume in tmux…** or **Resume in Crabitty…**. An agent in
     a Crabitty window that still shows read-only: run `porthole doctor`,

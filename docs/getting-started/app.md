@@ -6,12 +6,14 @@ purchases.
 
 ## Install it
 
-- iOS: join the beta through the public TestFlight link,
-  <https://testflight.apple.com/join/wYZrvvYa>. The link becomes active after
-  Apple's beta review. If TestFlight says the beta is not accepting testers
-  yet, try again later.
-- Android: the Play closed test link will be added here once the test track
-  is live. Until then, [build the app yourself](../self-host/app.md).
+- iOS and iPadOS: [Porthole: Agent Remote](https://apps.apple.com/app/id6837403745) on the App Store.
+  Builds that are still being tested are on the public TestFlight link,
+  <https://testflight.apple.com/join/wYZrvvYa>.
+- Android: the app is in closed testing on Google Play and is not public
+  yet. Until it is, [build the app yourself](../self-host/app.md).
+
+App Store version 1.0 has everything on this page except closing sessions
+and the **Terminals** screen, which come with the next app version.
 
 ## Build it yourself
 
@@ -32,15 +34,17 @@ The empty home screen offers two things:
 ### Home
 
 Home lists every session from every connected machine, filtered by **All**, a
-machine, **Claude** or **Codex**. Each row shows a glyph and a word for what
+machine, or an agent (the agent filters appear once sessions of more than one
+agent are listed). Each row shows a glyph and a word for what
 the session is doing: blue means working, amber means it is waiting for you,
 green means ready and grey means it has ended. The **(i)** button explains
 every glyph; so does [Reading the states](../guide/sessions.md#reading-the-states).
 Sessions that need you (a permission prompt, a question, a plan to approve)
 move to the top with a badge. Finished sessions are under
 **History**. **New session** starts an agent on a repository of a connected
-machine. A machine's menu offers **Connect now**, **Accounts & usage**,
-**Open machine view** and **Manage machines**.
+machine. A machine's menu offers **Connect now** while it is offline,
+**Accounts & usage** and **Terminals** while it is online, **Mute
+notifications**, **Open machine view** and **Manage machines**.
 
 ### Session
 
@@ -147,5 +151,6 @@ list.
   notification. Alerts then arrive from the daemon directly, without a relay.
 - **Push relay** enables notifications while the app is closed. See
   [Push notifications](../guide/push.md).
-- **Machines** opens the same list as above.
+- **Machines** shows how many machines are paired and opens the same list as
+  above.
 - Links to the privacy policy, terms of service and source code.

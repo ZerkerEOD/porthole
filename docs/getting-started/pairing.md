@@ -42,7 +42,7 @@ Tap **Enter manually** on the pairing screen. The fields are:
 
 | Field | From `porthole pair` |
 |---|---|
-| Host (VPN address) | one of the `host` values; pick the one on the network the phone is on |
+| Host addresses (LAN and/or VPN) | the `host` values, separated by commas or spaces; the app tries each and uses the one that answers |
 | Port | `port` (7433 unless you changed it) |
 | Certificate fingerprint | the `Certificate fingerprint` line |
 | Pairing code | `code` |

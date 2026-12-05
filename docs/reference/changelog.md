@@ -4,11 +4,34 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
-## Unreleased
+## 0.3.0 (2026-12-05)
 
-Needs an app build that has the Terminals screen; older apps keep working and
-show a Crabitty session as an ordinary controllable one.
+Works with app 1.0, which is on the App Store. Closing sessions and the
+Terminals screen need the app version after 1.0; everything else below is in
+1.0.
 
+If you installed 0.1.0 or 0.2.0 with the one-line installer, upgrade: those
+releases wrote the agents' hooks with the path of a temporary file, so the
+hooks never reported and notifications for finished turns did not arrive.
+Running the installer again repairs hooks that are already installed. A new
+install no longer adds hooks at all; see "Hooks are optional" below.
+
+More agents:
+
+- **Antigravity CLI and GitHub Copilot CLI**, beside Claude Code and Codex:
+  their sessions, chats, permission prompts, modes and usage. See
+  [what each agent supports](../guide/sessions.md#what-each-agent-supports).
+
+What you can do from the phone that you could not before:
+
+- **Choose the model and the reasoning effort** when you start a session, and
+  change them in a running Claude Code session.
+- **Open files an agent names by path**: pictures, video, audio, PDFs and
+  text, from the session's folder or from the folders in `[files] roots`.
+- **Attach any file**, up to 250 MB, to a message or to a new session.
+- **Accounts and usage for every agent**, with current figures asked from
+  each agent's own CLI when you open the page, and a note of how old they
+  are. `[accounts] live = false` turns the asking off.
 - **Close from the phone.** A controllable session's menu has **Close…**: end
   the agent and close its pane, its window or tab, or its whole terminal
   session. The confirmation says what each choice takes.
@@ -16,34 +39,58 @@ show a Crabitty session as an ordinary controllable one.
   session with its windows or tabs and panes, whether or not an agent runs in
   it, and closes any of them. Stray shells and leftover sessions no longer
   have to be cleaned up at the machine.
-- **Sessions started from the app clean up after themselves.** The pane is
-  kept for ten minutes after the agent exits, so its last screen can be read,
-  and is then closed. Earlier it stayed in tmux until you removed it.
-- **Crabitty as a second terminal.** An agent started in a Crabitty window is
-  controllable with nothing started first, and the window stays usable at the
-  machine while the phone types. Where Crabitty is installed, **New session**
-  starts there unless you pick tmux; `[terminal] default` sets it for the
-  machine. Crabitty is a terminal by Porthole's author and is not publicly
-  available yet. See [Controllable or read-only](../guide/sessions.md#controllable-or-read-only).
-- **Hooks are optional.** The daemon now works out for itself, every three
-  seconds, what the agents' hooks used to tell it: a finished turn, a session
-  waiting for you, a permission prompt. Notifications arrive about five
-  seconds after the event without hooks, and within a second with them.
-  `porthole install` no longer changes the configuration of Claude Code,
-  Codex, Antigravity CLI or Copilot CLI; `porthole install --hooks`, or
+- **Run a suggested command** for a session whose agent runs outside a
+  terminal the daemon drives.
+
+Hooks are optional:
+
+- The daemon now works out for itself, every three seconds, what the agents'
+  hooks used to tell it: a finished turn, a session waiting for you, a
+  permission prompt. Notifications arrive about five seconds after the event
+  without hooks, and within a second with them.
+- `porthole install` no longer changes the configuration of Claude Code,
+  Codex, Antigravity CLI or Copilot CLI. `porthole install --hooks`, or
   `porthole install-hooks` later, adds the hooks, and an upgrade keeps hooks
   that are already installed. See
   [what hooks add and what they cost](../guide/sessions.md#hooks-optional).
 - A Codex, Antigravity or Copilot session shows whether it is working without
   being opened in the app first.
-- Fixed: `porthole install` run from a download or build folder wrote that
-  folder's path into the hooks, which stopped working without a word once
-  the file was gone. The hooks now name the installed binary,
-  `porthole install-hooks` repairs a Codex `notify` line that names another
-  path, and `porthole doctor` reports hooks whose binary is not there.
+
+Terminals:
+
+- **Crabitty as a second terminal.** An agent started in a Crabitty window is
+  controllable with nothing started first, and the window stays usable at the
+  machine while the phone types. Where Crabitty is installed, **New session**
+  starts there unless you pick tmux; `[terminal] default` sets it for the
+  machine. Crabitty is a terminal by Porthole's author and is not publicly
+  available yet; without it nothing changes and tmux is used as before. See
+  [Controllable or read-only](../guide/sessions.md#controllable-or-read-only).
+- **Sessions started from the app clean up after themselves.** The pane is
+  kept for ten minutes after the agent exits, so its last screen can be read,
+  and is then closed. Earlier it stayed in tmux until you removed it.
 - `porthole wrap` in a Crabitty window starts the CLI in place, without tmux.
+
+Fixes:
+
+- A chat no longer shows the same messages again after the app reconnects,
+  and a message sent twice by a retry is typed once.
+- A message Claude Code takes up in the middle of a turn appears in the chat.
+- `porthole install` run from a download or build folder, which is what the
+  one-line installer does, wrote that folder's path into the hooks. The hooks
+  now name the installed binary, `porthole install-hooks` repairs a Codex
+  `notify` line that names another path, and `porthole doctor` reports hooks
+  whose binary is not there.
+- `porthole install --no-service` did not install the hooks.
+- `porthole install-hooks` skips an agent that is not on the machine, so no
+  configuration is created for a CLI you do not use.
+
+Smaller changes:
+
 - `porthole doctor` reports both terminals and the one new sessions start in,
   and honours `[tmux] binary`.
+- Device names and other text that arrives over the network are kept
+  printable in the daemon's output, and pairing attempts are limited per
+  source address.
 
 ## 0.2.0 (2026-11-27)
 

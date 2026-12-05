@@ -5,7 +5,7 @@ port = 7433
 workspaces = ["~/Programming"]   # parent dirs scanned two levels deep for git repos
 repos = []                  # single repos to offer; `porthole add` writes them to repos.toml instead
                             # (directories you have already run an agent in appear automatically)
-profiles = []               # extra agent home dirs to watch (CLAUDE_CONFIG_DIR, CODEX_HOME)
+profiles = []               # extra agent home dirs to watch (CLAUDE_CONFIG_DIR, CODEX_HOME, COPILOT_HOME)
 
 [claude]
 enabled = true
@@ -28,8 +28,16 @@ binary = "copilot"
 binary = "tmux"
 session_prefix = "ph"       # spawned sessions are named ph-<provider>-<id>
 
+[crabitty]
+enabled = true              # used when Crabitty is installed
+binary = "crabitty"
+
+[terminal]
+default = ""                # "" = Crabitty when installed, else tmux; or "tmux" / "crabitty"
+
 [hooks]
-permission_timeout_s = 60   # how long a permission prompt waits for the phone
+permission_timeout_s = 60   # how long a permission prompt waits for a phone that is watching
+permission_timeout_detached_s = 300  # ... when no terminal is attached and the phone must answer
 
 [files]
 roots = ["~", "/tmp"]       # folders whose files the phone can open by path (hidden folders are never served)

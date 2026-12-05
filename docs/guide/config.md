@@ -2,8 +2,8 @@
 
 The daemon reads `~/.config/porthole/config.toml`, or the file given with
 `--config`. The file is optional. With no file the daemon listens on every
-private address on port 7433, watches the default Claude Code and Codex
-profiles, and offers the repositories it has seen sessions in.
+private address on port 7433, watches the default profiles of Claude Code,
+Codex, Antigravity CLI and Copilot CLI, and offers the repositories it has seen sessions in.
 `porthole config` prints the effective values and the paths in use.
 
 Two files sit next to each other:
@@ -30,6 +30,7 @@ profiles = []               # extra agent home dirs to watch (CLAUDE_CONFIG_DIR,
 [claude]
 enabled = true
 binary = "claude"
+# models = ["fable", "opus[1m]"]   # replaces the models the app offers for a new session
 
 [codex]
 enabled = true
@@ -59,12 +60,12 @@ permission_timeout_s = 60   # how long a permission prompt waits for a phone tha
 permission_timeout_detached_s = 300  # ... when no terminal is attached and the phone must answer
 
 [files]
-roots = ["~", "/tmp"]       # folders whose files the phone can open by path
+roots = ["~", "/tmp"]       # folders whose files the phone can open by path (hidden folders are never served)
 max_upload_mb = 250         # largest file the phone can send
 
 [accounts]
-live = true                 # ask each agent's CLI for current usage when the account page is opened
-live_ttl_s = 300            # how long an answer is kept
+live = true                 # ask each agent's own CLI for current usage when the account page is opened
+live_ttl_s = 300            # how long an answer is kept, in seconds
 
 [cswap]
 enabled = true              # auto-off when cswap is not on PATH
@@ -82,11 +83,11 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | Key | Default | Meaning |
 |---|---|---|
 | `name` | the hostname | The machine name the app shows. |
-| `listen` | `["auto"]` | `auto` binds every loopback, RFC1918, CGNAT (`100.64.0.0/10`), IPv6 ULA and VPN-interface address (`tailscale*`, `wg*`, `utun*`, `tun*`, `nebula*`, `zt*`). Give explicit IP addresses to bind only those. A public address is refused unless `serve` runs with `--allow-public-bind-i-understand`; see [Security](../reference/security.md). |
+| `listen` | `["auto"]` | `auto` binds every loopback, link-local IPv4, RFC1918, CGNAT (`100.64.0.0/10`), IPv6 ULA and VPN-interface address (`tailscale*`, `wg*`, `utun*`, `tun*`, `nebula*`, `zt*`), and skips container and bridge interfaces (`docker*`, `br-*`, `veth*`, `virbr*`, `lxc*`, `cni*`, `flannel*`, `podman*`). Give explicit IP addresses to bind only those. A public address is refused unless `serve` runs with `--allow-public-bind-i-understand`; see [Security](../reference/security.md). |
 | `port` | `7433` | TCP port for the app. Open it in the host firewall on the interface the phone uses. |
 | `workspaces` | none | Parent directories scanned two levels deep for git repositories, offered in **New session**. `~` and environment variables are expanded. `porthole add --workspace` records the same thing in `repos.toml`. |
 | `repos` | none | Individual repositories offered in **New session** without scanning. `porthole add` records them in `repos.toml`; this key is for listing them by hand. |
-| `profiles` | none | Extra `CLAUDE_CONFIG_DIR` or `CODEX_HOME` directories to watch for transcripts, on top of `~/.claude`, `~/.codex` and anything a running process is using. |
+| `profiles` | none | Extra agent home directories to watch for transcripts (a `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, Antigravity home or `COPILOT_HOME`), on top of `~/.claude`, `~/.codex`, `~/.gemini`, `~/.copilot` and anything a running process is using. |
 
 ### `[claude]`, `[codex]`, `[antigravity]` and `[copilot]`
 
@@ -126,7 +127,7 @@ the daemon reads it from there.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `permission_timeout_s` | `60` | How long a Claude Code permission prompt waits for a phone that has the session open before the terminal prompt takes over. |
+| `permission_timeout_s` | `60` | How long a Claude Code or Copilot CLI permission prompt waits for a phone that has the session open before the terminal prompt takes over. |
 | `permission_timeout_detached_s` | `300` | The wait when no phone is watching, the session was opened from a phone, and no terminal is attached to its terminal session (no tmux client, no Crabitty window), so a push notification can be answered. With a terminal attached the prompt goes straight to the terminal; the phone can still answer it from the screen. |
 
 ### `[files]`

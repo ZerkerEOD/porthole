@@ -43,8 +43,9 @@ the certificate fingerprint and the code. The code is 8 characters of base32
 from 5 random bytes, valid for 120 seconds, and deleted on first use. The
 daemon keeps only a SHA-256 hash of it in memory and compares hashes in
 constant time. A source address that fails five times in one minute is refused
-until the window passes, and `POST /v1/pair` as a whole admits one request
-every two seconds with a burst of ten.
+until the window passes. `POST /v1/pair` admits one request every two seconds
+per source address, with a burst of ten, and ten a second across all sources,
+with a burst of one hundred.
 
 A successful pairing returns a device id and a 32-byte random token, base64url
 encoded, sent to the app once. The daemon stores the token's SHA-256 in
@@ -107,11 +108,14 @@ the WebSocket a phone can:
   the client;
 - press named keys from a fixed allowlist (Enter, Escape, arrows, C-c and the
   like) or single printable characters, up to 32 per message;
-- answer a pending permission prompt with allow or deny. The daemon holds the
-  hook open only while a phone subscribes to that session, gives each prompt a
-  random id, and accepts an answer only for an id that is still pending. After
-  `hooks.permission_timeout_s` (default 60) the hook returns no decision and
-  the terminal prompt appears as usual;
+- answer a pending permission prompt with allow or deny. Where the hooks are
+  installed, the daemon holds the hook open while a phone subscribes to that
+  session, for `hooks.permission_timeout_s` (default 60), or, when no phone
+  is watching, the session was opened from a phone and no terminal is
+  attached to it, for `hooks.permission_timeout_detached_s` (default 300). It
+  gives each prompt a random id and accepts an answer only for an id that is
+  still pending. After the wait the hook returns no decision and the terminal
+  prompt appears as usual;
 - list every tmux and Crabitty session of the user, with or without an
   agent in it: its name, its windows or tabs, and for each pane the program
   running, its working directory and its title, with control characters
@@ -164,7 +168,8 @@ daemon reads status and prompts from the CLIs' session files, from
 `claude agents --json` and from the terminal screen.
 
 Where they are installed, hook events arrive through `porthole hook`, which
-is registered for the session, prompt, stop, notification and permission events,
+is registered for the session, prompt, stop, notification, permission and
+model-switch events,
 and through the Codex `notify` program `porthole codex-notify`, which only
 reports completed turns. Antigravity CLI calls `porthole hook` at the start
 of a conversation, at each prompt and at the end of a turn; none of those can

@@ -52,7 +52,9 @@ porthole pair                          # scan the QR with the app
 ## App
 
 `app/` is a Flutter project for Android and iOS, with a Linux desktop target
-for development. Beta links are in the
+for development. It is on the
+[App Store](https://apps.apple.com/app/id6837403745); Android is in closed
+testing. Beta links are in the
 [docs](https://zerkersec.io/porthole/docs/latest/getting-started/app/). To build
 it with your own Firebase project and relay, see
 [Build the app yourself](https://zerkersec.io/porthole/docs/latest/self-host/app/).

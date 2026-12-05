@@ -11,13 +11,13 @@ Every frame is a JSON text message:
 ```
 
 Client requests carry an `id`; the daemon answers with `{"type":"result","id":...,"payload":{"ok":bool,"error"?:string,"data"?:any}}`.
-Unsolicited daemon messages have no `id`. Max frame 64 KiB from the client;
+Unsolicited daemon messages have no `id`. Max frame 64 KiB from the client, except `file.put`, which may be up to 16 MiB;
 the daemon may send larger history pages (up to ~1 MiB).
 
 ## Pairing (HTTPS, no auth)
 
 `POST /v1/pair` `{"code":"ABCDEFGH","device_name":"iPhone","push_key"?:"<b64 X25519 pub>"}` →
-`{"device_id","token","name","version","protocol"}`. The code comes from
+`{"device_id","token","name","version","protocol","push","push_pub"?}` (`push`: a relay is configured; `push_pub`: the daemon's X25519 key, when `push_key` was sent). The code comes from
 `porthole pair` as a QR with URL `porthole://pair?d=<base64url JSON>` where the
 JSON is `{"v":1,"name","hosts":[...],"port","fp","code","exp"}`. Codes are single
 use, expire after 120 s, and five failures per minute per source address lock
@@ -79,7 +79,7 @@ that source out for a minute.
 
 ## Types
 
-**Session** `{key, id, provider: <provider id>, title, cwd, repo, branch, profile, status, running, controllable, pane_id?, tmux_session?, terminal?, pid?, kind?, model?, account?, last_prompt?, started_at, updated_at, size?, spawned?, pending?, question?, permission_mode?, queued?:[string], last_denied?, agents?:[AgentInfo], agents_total?, usage?:Usage}`
+**Session** `{key, id, provider: <provider id>, title, cwd, repo, branch, profile, status, running, controllable, pane_id?, tmux_session?, terminal?, pid?, kind?, model?, account?, last_prompt?, started_at, updated_at, size?, sidechain?, spawned?, pending?, question?, permission_mode?, queued?:[string], last_denied?, agents?:[AgentInfo], agents_total?, usage?:Usage}`
 `controllable` is set while the agent runs in a pane of a terminal the daemon drives. `terminal` names that terminal (`tmux`, `crabitty`), `pane_id` the pane (`%12` in tmux, `c%12` in Crabitty: an opaque string to a client) and `tmux_session` the name of its terminal session, in either terminal; the field kept its name.
 
 **Terminal** `{id, label, available, default?}` a terminal the daemon drives: `available` when a session can be started in it now, `default` on the one a session starts in when `session.spawn` names none.
@@ -110,7 +110,7 @@ When the daemon did not see the dialog open (no hook is installed, it restarted,
 
 Event types include `user`, `assistant.text`, `assistant.thinking`, `tool.use`, `tool.result`, `status`, `compact`, `model_switch`, `usage`, `system` and `command`. A `command` event is a shell command the person ran in the session with the CLI's `!` prefix (`text` is the command, `meta` `{source:"bang", stdout, stderr}`, each capped at 20 KB) or a slash command's output (`text` empty, `meta.source:"slash"`). A `system` event with `meta.kind:"task_notification"` is the CLI's notice that a background subagent or command finished (`agent_id` names the agent; `text` reads like `Agent "…" finished · 64k tokens · 15 tool uses · 1m 32s`).
 
-`type` ∈ `meta user assistant.text assistant.thinking tool.use tool.result status usage model_switch compact system`.
+`type` ∈ `meta user command assistant.text assistant.thinking tool.use tool.result status usage model_switch compact system`.
 Text over 16 KiB is clipped with `truncated:true`.
 
 **Event numbering.** `seq` starts at 1 and rises by one per event of a transcript. The numbers belong to an `epoch`, an opaque string sent with every page and every push: within one epoch a `seq` always names the same event; across epochs the numbers cannot be compared. The epoch changes when the daemon restarts and when a transcript file is truncated or replaced.
@@ -118,8 +118,6 @@ Text over 16 KiB is clipped with `truncated:true`.
 A client keeps its events ordered by `seq` and without duplicates: the same event can arrive both in a page and in a push, and a push can arrive before the reply to the subscribe that started it. After a reconnect the client sends `session.subscribe` with `after` and `epoch`. The daemon answers with the events past `after` (`has_more` is then meaningless), or, when it cannot continue from there (another epoch, more than 1000 events behind, or a cursor it does not know), with the latest page and `reset: true`; the client then replaces what it holds. An `event` or `agent.events` push under another epoch than the one the client holds, possibly with no events, means the same: load the transcript again.
 
 A message a person sends while Claude Code is busy and that the CLI takes up in the middle of the turn appears as a `user` event at the point where the model received it.
-
-**PermissionRequest** `{id, session_key, tool_name, tool_input, cwd, created_at, expires_at}`
 
 **AccountsSnapshot** `{fetched_at, claude?: {fetched_at, raw: <cswap list --json document>, active_email, schema_version}, codex?: {email, rate_limits:{plan, primary:{used_percent, window_minutes, resets_at}, secondary:{...}}, seen_at}, providers?: {<provider id>: {email?, rate_limits?, seen_at?, limits?, plan?, stats?, note?, source?, as_of?, refreshing?, live_error?}}}` (`codex` takes the same optional fields). `claude` and `codex` keep their own keys; the account of any other provider is under `providers`. Every account but `claude` may carry `stats: [{label, value, detail?}]`, figures the daemon added up from the CLI's own files (Copilot's AI credits this month), and `note`, a sentence for the person about what the figures cover or why there are none. `email` is whatever names the account (for Copilot a GitHub login). `rate_limits` are as old as `seen_at`; a window whose `resets_at` has passed no longer describes the account. `accounts.get` reads the files again before it answers. `limits: [{label, used_percent, resets_at?, detail?}]` are allowances that are not a five-hour and weekly pair (Copilot's quotas, Antigravity's per model group), each drawn as a bar. `source` is `live` when the figures are what the provider's CLI answered when asked, `files` when they are what it left on disk; `as_of` is when they were true. `refreshing` is set while a CLI is being asked, and `live_error` says why the last attempt failed (the figures held before it stay). An app from before these fields draws `rate_limits`, `stats` and `note` as it did.
 
@@ -164,4 +162,4 @@ Every refusal, including an unknown session and a missing file, is `404` with th
 
 ## Local control socket
 
-`$XDG_RUNTIME_DIR/porthole/porthole.sock` (0600), plain HTTP: `GET /status`, `POST /pair/new`, `GET /devices`, `POST /devices/revoke`, `GET /sessions`, `GET /notes`, `POST /hook` (Claude Code hook JSON in, hook JSON out), `POST /codex-notify`.
+`$XDG_RUNTIME_DIR/porthole/porthole.sock` (0600), plain HTTP: `GET /status`, `POST /pair/new`, `GET /devices`, `POST /devices/revoke`, `GET /sessions`, `GET /repos`, `GET /runs`, `GET /notes`, `POST /config/reload`, `POST /hook/<provider>` (the agent's hook JSON in, hook JSON out) for `claude`, `codex`, `antigravity` and `copilot`, and the older routes `POST /hook` (Claude Code) and `POST /codex-notify`.

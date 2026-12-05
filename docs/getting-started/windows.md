@@ -3,8 +3,9 @@
 There is no native Windows build. Session discovery reads `/proc` and runs
 `ps`, control goes through the `tmux` binary, and the service installer knows
 systemd and launchd only. On Windows, run the daemon inside a WSL2 distribution
-and run Claude Code or Codex inside the same distribution: the daemon reads
-their transcripts from `~/.claude` and `~/.codex` of the Linux home, so agents
+and run the agent CLIs inside the same distribution: the daemon reads their
+transcripts from `~/.claude`, `~/.codex`, `~/.gemini` and `~/.copilot` of the
+Linux home, so agents
 started from PowerShell or cmd are not seen. Everything on
 [Install the daemon](install.md) applies inside WSL2; this page covers what
 differs.
@@ -140,5 +141,6 @@ complete. Then follow [Pair a phone](pairing.md).
 - Agents started on the Windows side (PowerShell, cmd, Windows Terminal without
   WSL) are not discovered. The daemon only sees processes and transcripts inside
   its own distribution.
-- `porthole wrap`, hooks and session control need `tmux` and `claude` or `codex`
-  installed inside the distribution, on the Linux `PATH`.
+- `porthole wrap`, hooks and session control need `tmux` and the agent CLI
+  (`claude`, `codex`, `agy` or `copilot`) installed inside the distribution,
+  on the Linux `PATH`.

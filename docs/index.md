@@ -36,14 +36,14 @@ porthole pair                            # prints a QR code
 ```
 
 On the phone, install the app (see [The app](getting-started/app.md#install-it)
-for the beta links), tap **Scan pairing code** and point it at the QR. The
+for the App Store link), tap **Scan pairing code** and point it at the QR. The
 longer version:
 
 1. [Install the daemon](getting-started/install.md)
 2. [Pair a phone](getting-started/pairing.md)
 3. [The app](getting-started/app.md)
 
-Store and beta links for the app are on [The app](getting-started/app.md#install-it).
+The App Store link and the beta links for the app are on [The app](getting-started/app.md#install-it).
 Source code and daemon releases: <https://github.com/ZerkerEOD/porthole>.
 
 ## Where to go next

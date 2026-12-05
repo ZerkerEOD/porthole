@@ -78,6 +78,9 @@ terminal view are disabled. Once it has finished, **Resume in tmux…** (or
 
 ## Closing sessions and terminals
 
+Closing and the **Terminals** screen need daemon 0.3.0 and an app version
+newer than 1.0.
+
 A controllable session's menu (⋮) has **Close…**. It asks how much to close
 and says what each choice takes:
 
@@ -579,8 +582,8 @@ Each session carries a status: `idle`, `busy`, `waiting_permission`,
 of the home screen.
 
 Notifications follow three rules. They are sent only for sessions you opened
-from the phone: started with **New session**, or viewed in the app at least
-once. They are sent only when the session needs you: a permission prompt, a
+from the phone in the last seven days (viewed in the app at least once), and
+for sessions started from the app with **New session**. They are sent only when the session needs you: a permission prompt, a
 question, or a turn that has finished and is waiting for your next message.
 Each of those sends one notice per wait; a new message from you starts the
 next wait. A turn that ends while subagents or background commands are still
