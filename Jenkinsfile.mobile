@@ -81,25 +81,32 @@ pipeline {
             steps {
                 catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE', message: 'Store assets failed') {
                     checkout scm
-                    withCredentials([
-                        file(credentialsId: 'porthole-store-defines-json', variable: 'STORE_DEFINES'),
-                    ]) {
-                        sh '''
-                            set -e
-                            cp "$STORE_DEFINES" app/dart_defines/store.json
-                            export PATH="$HOME/flutter/bin:$HOME/.local/share/gem/ruby/4.0.0/bin:/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:$PATH"
-                            export CI=true FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_DISABLE_COLORS=1
-                            cd app
-                            flutter --version
-                            flutter pub get
-                            cd ios
-                            bundle config set --local path 'vendor/bundle'
-                            bundle install
-                            bundle exec pod install --repo-update
-                            bundle exec fastlane assets
-                        '''
+                    script {
+                        // The screenshots are archived even when the recording that
+                        // follows them fails.
+                        try {
+                            withCredentials([
+                                file(credentialsId: 'porthole-store-defines-json', variable: 'STORE_DEFINES'),
+                            ]) {
+                                sh '''
+                                    set -e
+                                    cp "$STORE_DEFINES" app/dart_defines/store.json
+                                    export PATH="$HOME/flutter/bin:$HOME/.local/share/gem/ruby/4.0.0/bin:/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:$PATH"
+                                    export CI=true FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_DISABLE_COLORS=1
+                                    cd app
+                                    flutter --version
+                                    flutter pub get
+                                    cd ios
+                                    bundle config set --local path 'vendor/bundle'
+                                    bundle install
+                                    bundle exec pod install --repo-update
+                                    bundle exec fastlane assets
+                                '''
+                            }
+                        } finally {
+                            archiveArtifacts artifacts: 'app/build/assets/**', fingerprint: true, allowEmptyArchive: true
+                        }
                     }
-                    archiveArtifacts artifacts: 'app/build/assets/**', fingerprint: true
                 }
             }
             post {
