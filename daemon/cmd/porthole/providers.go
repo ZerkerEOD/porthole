@@ -96,17 +96,96 @@ func (t *hookTargets) each(fn func(p provider.Provider, hi provider.HookInstalle
 	}
 }
 
+// installedBinary is set by `porthole install` to the copy it put in place.
+var installedBinary string
+
+// hookBinary is the binary the agents' hooks call: the installed copy when
+// this run installed one, else the binary that is running. Without this,
+// `install` run from a download or build folder wrote that folder's path
+// into the hooks, which stopped working once the file there was gone.
+func hookBinary() string {
+	if installedBinary != "" {
+		return installedBinary
+	}
+	return binaryPath()
+}
+
+// refreshHooks rewrites the hooks of every agent CLI that already has
+// Porthole's, in its default home, so they run binary and carry the current
+// set of events. An agent without them is left alone: hooks are something
+// the user asks for. It reports whether any agent had hooks.
+func refreshHooks(binary string) (found bool) {
+	cfg, err := config.Load(flagConfig)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hooks:", err)
+		return true
+	}
+	for _, p := range provider.All() {
+		hi, ok := p.(provider.HookInstaller)
+		if !ok {
+			continue
+		}
+		dir := p.DefaultProfileDir()
+		if !hi.HooksInstalled(dir) {
+			continue
+		}
+		found = true
+		changed, file, err := hi.InstallHooks(dir, binary, provider.HookOptions{PermissionTimeoutS: cfg.Hooks.PermissionTimeoutS})
+		switch {
+		case err != nil:
+			fmt.Fprintln(os.Stderr, p.Name()+":", err)
+		case changed:
+			fmt.Printf("%s: hooks refreshed in %s\n", p.Name(), file)
+		default:
+			fmt.Printf("%s: hooks installed\n", p.Name())
+		}
+	}
+	return found
+}
+
+// staleHook returns the program an agent's installed hooks run when that
+// program is not there, "" otherwise.
+func staleHook(hi provider.HookInstaller, dir string) string {
+	br, ok := hi.(provider.HookBinaryReporter)
+	if !ok {
+		return ""
+	}
+	bin := br.HookBinary(dir)
+	if bin == "" {
+		return ""
+	}
+	if _, err := os.Stat(bin); err == nil {
+		return ""
+	}
+	if !strings.ContainsRune(bin, os.PathSeparator) {
+		// A bare command name is looked up on PATH when the hook runs.
+		if _, err := exec.LookPath(bin); err == nil {
+			return ""
+		}
+	}
+	return bin
+}
+
 func installHooksCmd() *cobra.Command {
 	var t *hookTargets
 	c := &cobra.Command{
 		Use:   "install-hooks",
-		Short: "Make the agent CLIs report their events to Porthole",
+		Short: "Make the agent CLIs report their events to Porthole (optional)",
+		Long: `Make the agent CLIs report their events to Porthole.
+
+Hooks are optional: without them Porthole reads the same things from the
+agents' session files and terminals every few seconds. With them, notices
+arrive within a second, a permission request can be answered from the phone
+for a session Porthole cannot type into, and the request shows its full
+input. They are written into each agent's own configuration and run the
+porthole binary on every agent event, so remove them with
+"porthole uninstall-hooks" before deleting that binary.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(flagConfig)
 			if err != nil {
 				return err
 			}
-			bin := binaryPath()
+			bin := hookBinary()
 			var failed []string
 			t.each(func(p provider.Provider, hi provider.HookInstaller, dir string) {
 				// Do not create configuration for a CLI that is not here,

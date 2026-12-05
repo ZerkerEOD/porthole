@@ -181,6 +181,9 @@ func (Provider) UninstallHooks(profileDir string) (bool, error) {
 
 func (Provider) HooksInstalled(profileDir string) bool { return hooks.CodexInstalled(profileDir) }
 
+// HookBinary implements provider.HookBinaryReporter.
+func (Provider) HookBinary(profileDir string) string { return hooks.CodexBinary(profileDir) }
+
 // LegacyHookRoute is the path `porthole codex-notify` posts to.
 func (Provider) LegacyHookRoute() string { return "/codex-notify" }
 

@@ -440,10 +440,14 @@ func doctor(ctx context.Context) error {
 			if !hasHooks {
 				continue
 			}
-			if hi.HooksInstalled(prof.Dir) {
+			switch bin := staleHook(hi, prof.Dir); {
+			case !hi.HooksInstalled(prof.Dir):
+				fmt.Println("  hooks: not installed (optional; `porthole install-hooks` adds them)")
+			case bin != "":
+				fmt.Println("  hooks: NOT WORKING: they run", bin+", which is not there.")
+				fmt.Println("         `porthole install-hooks` points them at this binary; `porthole uninstall-hooks` removes them.")
+			default:
 				fmt.Println("  hooks: installed")
-			} else {
-				fmt.Println("  hooks: not installed (run `porthole install-hooks`)")
 			}
 		}
 	}

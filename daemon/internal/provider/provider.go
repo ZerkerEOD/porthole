@@ -282,6 +282,15 @@ type HookInstaller interface {
 	HooksInstalled(profileDir string) bool
 }
 
+// HookBinaryReporter is implemented by a HookInstaller that can say which
+// program its installed entries run, so a check can tell when that program
+// is no longer there.
+type HookBinaryReporter interface {
+	// HookBinary returns the path the installed entries run, "" when none
+	// are installed or the path cannot be read.
+	HookBinary(profileDir string) string
+}
+
 // ErrHookConflict is wrapped by InstallHooks when the CLI's configuration
 // already uses the one slot the daemon needs; the user has to merge by hand.
 var ErrHookConflict = errors.New("hook slot already in use")

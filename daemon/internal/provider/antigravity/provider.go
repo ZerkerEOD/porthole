@@ -211,6 +211,9 @@ func (Provider) UninstallHooks(profileDir string) (bool, error) { return Uninsta
 
 func (Provider) HooksInstalled(profileDir string) bool { return HooksInstalled(profileDir) }
 
+// HookBinary implements provider.HookBinaryReporter.
+func (Provider) HookBinary(profileDir string) string { return HookBinary(profileDir) }
+
 func (Provider) DecodeHook(body []byte) (provider.HookEvent, error) { return DecodeHook(body) }
 
 // EncodeDecision is never asked for: no hook carries a permission request.

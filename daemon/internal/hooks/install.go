@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -35,6 +36,34 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// Binary returns the program a hook command line runs: its first word, with
+// the quoting shellQuote adds taken off. It is "" for an empty line.
+func Binary(cmd string) string {
+	cmd = strings.TrimLeft(cmd, " \t")
+	if !strings.HasPrefix(cmd, "'") {
+		if i := strings.IndexAny(cmd, " \t"); i >= 0 {
+			return cmd[:i]
+		}
+		return cmd
+	}
+	// 'a'\''b' is a'b: quoted runs joined by escaped quotes.
+	var b strings.Builder
+	rest := cmd
+	for strings.HasPrefix(rest, "'") {
+		end := strings.IndexByte(rest[1:], '\'')
+		if end < 0 {
+			return ""
+		}
+		b.WriteString(rest[1 : 1+end])
+		rest = rest[end+2:]
+		if strings.HasPrefix(rest, `\'`) {
+			b.WriteByte('\'')
+			rest = rest[2:]
+		}
+	}
+	return b.String()
 }
 
 // InstallClaude merges Porthole hook entries into <profile>/settings.json,
@@ -153,6 +182,10 @@ func UninstallClaude(profileDir string) (changed bool, err error) {
 	if !changed {
 		return false, nil
 	}
+	if len(hooks) == 0 {
+		// Nothing of the user's own is left there: leave no empty section.
+		delete(doc, "hooks")
+	}
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return false, err
@@ -171,13 +204,20 @@ func InstallCodex(profileDir, binary string) (changed bool, err error) {
 	}
 	want := fmt.Sprintf("notify = [%q, %q]", binary, "codex-notify")
 	lines := strings.Split(string(b), "\n")
-	for _, l := range lines {
+	for i, l := range lines {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "notify") && strings.Contains(t, "=") {
-			if strings.Contains(t, "codex-notify") {
+			if !strings.Contains(t, "codex-notify") {
+				return false, fmt.Errorf("%w: config.toml already has %q; replace it with %s", ErrNotifyTaken, t, want)
+			}
+			// Ours. A line this package wrote for a binary at another path
+			// is pointed at this one; one edited into another shape is the
+			// user's and stays.
+			if _, plain := codexNotifyBinary(t); !plain || t == want {
 				return false, nil
 			}
-			return false, fmt.Errorf("%w: config.toml already has %q; replace it with %s", ErrNotifyTaken, t, want)
+			lines[i] = want
+			return true, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600)
 		}
 	}
 	// Top-level keys must precede any [table]; insert at the top.
@@ -218,6 +258,75 @@ func ClaudeInstalled(profileDir string) bool {
 		}
 	}
 	return false
+}
+
+// ClaudeBinary returns the program the Porthole hook entries in
+// <profile>/settings.json run, "" when there are none.
+func ClaudeBinary(profileDir string) string {
+	b, err := os.ReadFile(filepath.Join(profileDir, "settings.json"))
+	if err != nil {
+		return ""
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		return ""
+	}
+	// Every entry is written with one binary; should they differ, report one
+	// that is missing rather than one that is there.
+	found := ""
+	for _, list := range doc.Hooks {
+		for _, entry := range list {
+			for _, h := range entry.Hooks {
+				if !isOurs(h.Command) {
+					continue
+				}
+				bin := Binary(h.Command)
+				if _, err := os.Stat(bin); err != nil {
+					return bin
+				}
+				found = bin
+			}
+		}
+	}
+	return found
+}
+
+// CodexBinary returns the program the notify line InstallCodex wrote runs,
+// "" when there is none or the line has been edited into another shape.
+func CodexBinary(profileDir string) string {
+	b, err := os.ReadFile(filepath.Join(profileDir, "config.toml"))
+	if err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if isCodexNotify(l) {
+			bin, _ := codexNotifyBinary(l)
+			return bin
+		}
+	}
+	return ""
+}
+
+// codexNotifyBinary reads the binary out of a notify line of exactly the
+// shape InstallCodex writes: notify = ["<binary>", "codex-notify"].
+func codexNotifyBinary(line string) (bin string, ok bool) {
+	t := strings.TrimSpace(line)
+	rest, found := strings.CutPrefix(t, "notify = [")
+	if !found {
+		return "", false
+	}
+	q, err := strconv.QuotedPrefix(rest)
+	if err != nil || rest[len(q):] != `, "codex-notify"]` {
+		return "", false
+	}
+	bin, err = strconv.Unquote(q)
+	return bin, err == nil
 }
 
 // isCodexNotify recognises the notify line InstallCodex writes.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 )
 
 // install-hooks must not create configuration for an agent CLI that is not
@@ -121,5 +123,133 @@ func TestInCrabittySession(t *testing.T) {
 		if got := inCrabittySession(env(tc.env)); got != tc.want {
 			t.Errorf("inCrabittySession(%v) = %v", tc.env, got)
 		}
+	}
+}
+
+// The hooks call the copy `install` put in place, not the file install was
+// run from.
+func TestHookBinaryIsTheInstalledCopy(t *testing.T) {
+	t.Cleanup(func() { installedBinary = "" })
+	installedBinary = ""
+	if got := hookBinary(); got != binaryPath() {
+		t.Fatalf("without an install: %q, want the running binary %q", got, binaryPath())
+	}
+	installedBinary = "/home/u/.local/bin/porthole"
+	if got := hookBinary(); got != "/home/u/.local/bin/porthole" {
+		t.Fatalf("after an install: %q", got)
+	}
+}
+
+// What `install` does about hooks when it is not asked for them: an agent
+// without Porthole's hooks keeps its configuration untouched, and hooks that
+// are there are pointed at the installed binary.
+func TestRefreshHooksOnlyTouchesInstalledOnes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("PATH", t.TempDir())
+	flagConfig = ""
+	// Both agents have been used here; only Claude Code has the hooks.
+	settings := filepath.Join(home, ".claude", "settings.json")
+	codexCfg := filepath.Join(home, ".codex", "config.toml")
+	for _, d := range []string{filepath.Join(home, ".claude", "projects"), filepath.Join(home, ".codex", "sessions")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(codexCfg, []byte("model = \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if refreshHooks("/home/u/.local/bin/porthole") {
+		t.Fatal("refreshHooks reported hooks in a home that has none")
+	}
+	if _, err := os.Stat(settings); err == nil {
+		t.Fatal("settings.json was created for an agent without hooks")
+	}
+
+	c := installHooksCmd()
+	c.SetArgs([]string{"--no-codex"})
+	installedBinary = filepath.Join(home, "build", "porthole") // a place that is later gone
+	t.Cleanup(func() { installedBinary = "" })
+	if err := c.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	hi, br := hookInstallerOf(t, "claude")
+	dir := filepath.Join(home, ".claude")
+	if got := staleHook(hi, dir); got != installedBinary {
+		t.Fatalf("staleHook = %q, want the missing %q", got, installedBinary)
+	}
+
+	bin := filepath.Join(home, ".local", "bin", "porthole")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !refreshHooks(bin) {
+		t.Fatal("refreshHooks did not see the installed hooks")
+	}
+	if got := br.HookBinary(dir); got != bin {
+		t.Fatalf("hooks run %q after the refresh, want %q", got, bin)
+	}
+	if got := staleHook(hi, dir); got != "" {
+		t.Fatalf("staleHook = %q for a binary that is there", got)
+	}
+	if b, _ := os.ReadFile(codexCfg); string(b) != "model = \"x\"\n" {
+		t.Fatalf("the configuration of an agent without hooks changed: %q", b)
+	}
+}
+
+func hookInstallerOf(t *testing.T, name string) (provider.HookInstaller, provider.HookBinaryReporter) {
+	t.Helper()
+	for _, p := range provider.All() {
+		if p.Name() == name {
+			return p.(provider.HookInstaller), p.(provider.HookBinaryReporter)
+		}
+	}
+	t.Fatalf("no provider %s", name)
+	return nil, nil
+}
+
+// install takes --hooks to add the hooks and --no-hooks to leave them be,
+// never both.
+func TestInstallHookFlags(t *testing.T) {
+	c := installCmd()
+	if c.Flags().Lookup("hooks") == nil || c.Flags().Lookup("no-hooks") == nil {
+		t.Fatal("install lacks --hooks or --no-hooks")
+	}
+	c.SetArgs([]string{"--hooks", "--no-hooks"})
+	c.SilenceUsage, c.SilenceErrors = true, true
+	if err := c.Execute(); err == nil {
+		t.Fatal("--hooks with --no-hooks was accepted")
+	}
+}
+
+// install --hooks runs install-hooks with that command's defaults, whatever
+// flags install itself was given.
+func TestInstallRunsHooksWithoutItsOwnFlags(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("PATH", t.TempDir())
+	flagConfig = ""
+	if err := os.MkdirAll(filepath.Join(home, ".claude", "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	args := os.Args
+	t.Cleanup(func() { os.Args = args })
+	os.Args = []string{"porthole", "install", "--no-service", "--hooks"}
+	if err := runInstallHooks(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	hi, _ := hookInstallerOf(t, "claude")
+	if !hi.HooksInstalled(filepath.Join(home, ".claude")) {
+		t.Fatal("the hooks were not installed")
 	}
 }

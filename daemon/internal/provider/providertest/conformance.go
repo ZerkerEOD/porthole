@@ -449,6 +449,27 @@ func hookInstall(t *testing.T, p provider.Provider, fx Fixture) {
 	if !hi.HooksInstalled(dir) {
 		t.Error("HooksInstalled is false after InstallHooks")
 	}
+	br, reports := hi.(provider.HookBinaryReporter)
+	if reports {
+		if got := br.HookBinary(dir); got != bin {
+			t.Errorf("HookBinary = %q after installing %q", got, bin)
+		}
+		// Installed again from another place, the hooks follow.
+		moved := bin + "-moved"
+		if ch, _, err := hi.InstallHooks(dir, moved, provider.HookOptions{PermissionTimeoutS: 60}); err != nil || !ch {
+			t.Errorf("InstallHooks with another binary: changed=%v err=%v", ch, err)
+		}
+		if got := br.HookBinary(dir); got != moved {
+			t.Errorf("HookBinary = %q after installing %q", got, moved)
+		}
+		if _, _, err := hi.InstallHooks(dir, bin, provider.HookOptions{PermissionTimeoutS: 60}); err != nil {
+			t.Fatal(err)
+		}
+		first, err = os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if ch, _, err := hi.InstallHooks(dir, bin, provider.HookOptions{PermissionTimeoutS: 60}); err != nil || ch {
 		t.Errorf("second InstallHooks: changed=%v err=%v, want no change", ch, err)
 	}
@@ -460,6 +481,11 @@ func hookInstall(t *testing.T, p provider.Provider, fx Fixture) {
 	}
 	if hi.HooksInstalled(dir) {
 		t.Error("HooksInstalled is true after UninstallHooks")
+	}
+	if reports {
+		if got := br.HookBinary(dir); got != "" {
+			t.Errorf("HookBinary = %q after UninstallHooks", got)
+		}
 	}
 	if ch, err := hi.UninstallHooks(dir); err != nil || ch {
 		t.Errorf("second UninstallHooks: changed=%v err=%v, want no change", ch, err)

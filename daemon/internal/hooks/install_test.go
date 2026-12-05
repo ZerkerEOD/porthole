@@ -153,3 +153,90 @@ func TestUninstallCodex(t *testing.T) {
 		t.Fatalf("foreign notify line was changed: %q", b)
 	}
 }
+
+// A notify line written for a binary at another path is pointed at the new
+// one; a line the user reshaped is left alone.
+func TestInstallCodexRepairsItsOwnLine(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.toml")
+	os.WriteFile(cfg, []byte("notify = [\"/tmp/build/porthole\", \"codex-notify\"]\nmodel = \"x\"\n"), 0o600)
+	if got := CodexBinary(dir); got != "/tmp/build/porthole" {
+		t.Fatalf("CodexBinary = %q", got)
+	}
+	ch, err := InstallCodex(dir, "/home/u/.local/bin/porthole")
+	if err != nil || !ch {
+		t.Fatalf("changed=%v err=%v", ch, err)
+	}
+	b, _ := os.ReadFile(cfg)
+	if string(b) != "notify = [\"/home/u/.local/bin/porthole\", \"codex-notify\"]\nmodel = \"x\"\n" {
+		t.Fatalf("got %q", b)
+	}
+	if got := CodexBinary(dir); got != "/home/u/.local/bin/porthole" {
+		t.Fatalf("CodexBinary after the repair = %q", got)
+	}
+	own := "notify = [\"sh\", \"-c\", \"porthole codex-notify; beep\"]\n"
+	os.WriteFile(cfg, []byte(own), 0o600)
+	if ch, err := InstallCodex(dir, "/home/u/.local/bin/porthole"); err != nil || ch {
+		t.Fatalf("a reshaped line: changed=%v err=%v", ch, err)
+	}
+	if b, _ := os.ReadFile(cfg); string(b) != own {
+		t.Fatalf("a reshaped line was rewritten: %q", b)
+	}
+	if got := CodexBinary(dir); got != "" {
+		t.Fatalf("CodexBinary of a reshaped line = %q", got)
+	}
+}
+
+// Binary undoes shellQuote and stops at the first word.
+func TestBinary(t *testing.T) {
+	for _, bin := range []string{"/usr/local/bin/porthole", "/home/a b/porthole", "/home/it's/porthole", "porthole"} {
+		if got := Binary(shellQuote(bin) + " hook --provider x 2>/dev/null || printf '{}'"); got != bin {
+			t.Errorf("Binary of the line for %q = %q", bin, got)
+		}
+	}
+	if got := Binary(""); got != "" {
+		t.Errorf("Binary of nothing = %q", got)
+	}
+}
+
+// ClaudeBinary names the program the installed entries run, and prefers one
+// that is missing when entries disagree.
+func TestClaudeBinary(t *testing.T) {
+	dir := t.TempDir()
+	if got := ClaudeBinary(dir); got != "" {
+		t.Fatalf("no settings: %q", got)
+	}
+	gone := filepath.Join(dir, "gone", "porthole")
+	if _, err := InstallClaude(dir, gone, 60); err != nil {
+		t.Fatal(err)
+	}
+	if got := ClaudeBinary(dir); got != gone {
+		t.Fatalf("got %q, want %q", got, gone)
+	}
+	here := filepath.Join(dir, "porthole")
+	os.WriteFile(here, nil, 0o755)
+	if _, err := InstallClaude(dir, here, 60); err != nil {
+		t.Fatal(err)
+	}
+	if got := ClaudeBinary(dir); got != here {
+		t.Fatalf("after a reinstall: %q, want %q", got, here)
+	}
+}
+
+// Removing the hooks from settings that had none of their own leaves no
+// empty hooks section behind.
+func TestUninstallClaudeLeavesNoEmptySection(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	os.WriteFile(path, []byte(`{"model":"x"}`), 0o600)
+	if _, err := InstallClaude(dir, "/usr/bin/porthole", 60); err != nil {
+		t.Fatal(err)
+	}
+	if ch, err := UninstallClaude(dir); err != nil || !ch {
+		t.Fatalf("changed=%v err=%v", ch, err)
+	}
+	b, _ := os.ReadFile(path)
+	if strings.Contains(string(b), "hooks") || !strings.Contains(string(b), `"model": "x"`) {
+		t.Fatalf("got %s", b)
+	}
+}

@@ -14,10 +14,17 @@ import (
 )
 
 func installCmd() *cobra.Command {
-	var noService, noHooks bool
+	var noService, withHooks, noHooks bool
 	c := &cobra.Command{
 		Use:   "install",
-		Short: "Put porthole in ~/.local/bin, start it as a user service, and install the hooks",
+		Short: "Put porthole in ~/.local/bin and start it as a user service",
+		Long: `Put porthole in ~/.local/bin and start it as a user service.
+
+Porthole works without changing the agent CLIs' own configuration. Their
+hooks are an optional extra: --hooks installs them now, and
+"porthole install-hooks" installs them later. Hooks that are already
+installed are refreshed so they keep pointing at the installed binary;
+--no-hooks leaves them as they are.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if os.Geteuid() == 0 {
 				return fmt.Errorf("run porthole install as the user who runs claude/codex, not root")
@@ -30,6 +37,7 @@ func installCmd() *cobra.Command {
 				return err
 			}
 			fmt.Println("binary:", bin)
+			installedBinary = bin
 			if !noService {
 				notes, err := install.Service(cmd.Context(), bin)
 				if err != nil {
@@ -46,11 +54,16 @@ func installCmd() *cobra.Command {
 				return err
 			}
 			fmt.Println()
-			if !noHooks {
-				hooks := installHooksCmd()
-				hooks.SetArgs(nil)
-				if err := hooks.ExecuteContext(cmd.Context()); err != nil {
+			switch {
+			case withHooks:
+				if err := runInstallHooks(cmd.Context()); err != nil {
 					fmt.Fprintln(os.Stderr, "hooks:", err)
+				}
+			case noHooks:
+				// The agents' configuration is left exactly as it is.
+			default:
+				if !refreshHooks(bin) {
+					fmt.Println("hooks: not installed. Porthole works without them; `porthole install-hooks` adds them later.")
 				}
 			}
 			cfg, err := config.Load(flagConfig)
@@ -68,8 +81,19 @@ func installCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&noService, "no-service", false, "do not register a user service")
-	c.Flags().BoolVar(&noHooks, "no-hooks", false, "do not install the agent CLI hooks")
+	c.Flags().BoolVar(&withHooks, "hooks", false, "also install the agent CLI hooks (optional; see `porthole install-hooks`)")
+	c.Flags().BoolVar(&noHooks, "no-hooks", false, "do not refresh hooks that are already installed")
+	c.MarkFlagsMutuallyExclusive("hooks", "no-hooks")
 	return c
+}
+
+// runInstallHooks runs install-hooks with its defaults. The empty argument
+// list is deliberate: given none, the command would read this process's own
+// arguments, and fail on install's flags.
+func runInstallHooks(ctx context.Context) error {
+	hooks := installHooksCmd()
+	hooks.SetArgs([]string{})
+	return hooks.ExecuteContext(ctx)
 }
 
 // waitForDaemon gives a freshly started service time to bind its addresses so

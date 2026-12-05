@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/hooks"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 )
 
@@ -116,6 +117,31 @@ func UninstallHooks(profileDir string) (changed bool, err error) {
 func HooksInstalled(profileDir string) bool {
 	b, err := os.ReadFile(hooksPath(profileDir))
 	return err == nil && bytes.Contains(b, []byte("hook --provider "+Name))
+}
+
+// HookBinary returns the program the hooks in the file InstallHooks wrote
+// run, "" when the file is not there.
+func HookBinary(profileDir string) string {
+	b, err := os.ReadFile(hooksPath(profileDir))
+	if err != nil {
+		return ""
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Bash string `json:"bash"`
+		} `json:"hooks"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		return ""
+	}
+	for _, ev := range hookEvents {
+		for _, h := range doc.Hooks[ev] {
+			if h.Bash != "" {
+				return hooks.Binary(h.Bash)
+			}
+		}
+	}
+	return ""
 }
 
 // hookPayload is what the CLI writes to a hook command's standard input,

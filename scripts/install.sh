@@ -1,10 +1,13 @@
 #!/bin/sh
 # Porthole daemon installer: downloads the latest release for this OS/arch,
 # verifies its checksum, and runs `porthole install` (binary in ~/.local/bin,
-# user service, Claude Code / Codex hooks).
+# user service). The agent CLIs' own configuration is not changed unless you
+# ask for their hooks, which are optional.
 #   curl -fsSL https://raw.githubusercontent.com/ZerkerEOD/porthole/main/scripts/install.sh | sh
 # Env: PORTHOLE_VERSION=v1.2.3 pins a release; PORTHOLE_NO_SERVICE=1 skips the
-# service; PORTHOLE_NO_HOOKS=1 skips the hooks. Never run this as root.
+# service; PORTHOLE_HOOKS=1 also installs the agent CLI hooks;
+# PORTHOLE_NO_HOOKS=1 leaves hooks that are already installed as they are
+# (without it they are pointed at the new binary). Never run this as root.
 set -eu
 REPO=ZerkerEOD/porthole
 if [ "$(id -u)" = 0 ]; then echo "run as the user who runs claude/codex, not root" >&2; exit 1; fi
@@ -35,4 +38,7 @@ flags=""
 [ "${PORTHOLE_NO_HOOKS:-}" = 1 ] && flags="$flags --no-hooks"
 # shellcheck disable=SC2086
 "$tmp/porthole" install $flags
+# Asked for by name, so that this also works with a release from before
+# `install --hooks` existed.
+if [ "${PORTHOLE_HOOKS:-}" = 1 ]; then "$HOME/.local/bin/porthole" install-hooks; fi
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: add $HOME/.local/bin to your PATH to run porthole by name" ;; esac

@@ -272,6 +272,9 @@ func (Provider) UninstallHooks(profileDir string) (bool, error) {
 
 func (Provider) HooksInstalled(profileDir string) bool { return hooks.ClaudeInstalled(profileDir) }
 
+// HookBinary implements provider.HookBinaryReporter.
+func (Provider) HookBinary(profileDir string) string { return hooks.ClaudeBinary(profileDir) }
+
 // ---- subagents, background tasks, usage ----
 
 func (Provider) ListAgents(transcriptPath string) ([]transcript.AgentInfo, error) {

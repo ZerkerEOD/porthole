@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/hooks"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 )
 
@@ -142,6 +143,26 @@ func HooksInstalled(profileDir string) bool {
 	}
 	_, ok := doc[hookName].(map[string]any)
 	return ok
+}
+
+// HookBinary returns the program the porthole entry in hooks.json runs, ""
+// when there is none.
+func HookBinary(profileDir string) string {
+	doc, err := readHooks(hooksPath(profileDir))
+	if err != nil {
+		return ""
+	}
+	entry, _ := doc[hookName].(map[string]any)
+	for _, ev := range hookEvents {
+		list, _ := entry[ev].([]any)
+		for _, it := range list {
+			m, _ := it.(map[string]any)
+			if cmd, _ := m["command"].(string); cmd != "" {
+				return hooks.Binary(cmd)
+			}
+		}
+	}
+	return ""
 }
 
 // hookPayload is what the CLI writes to a hook command's standard input.
