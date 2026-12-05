@@ -163,9 +163,13 @@ platform :ios do
     defines.join(" ")
   end
 
+  # True once the app is running on the simulator.
+  def demo_app_running?(udid)
+    `xcrun simctl spawn #{udid} launchctl list 2>/dev/null`.include?("UIKitApplication:#{APP_IDENTIFIER}")
+  end
+
   # Runs the demo flow on one simulator; returns the directory holding the PNGs.
-  # `binary` is a prebuilt Runner.app (flutter build ios --simulator), so the
-  # recording does not start with minutes of compile time.
+  # `binary` is a prebuilt Runner.app, for a caller that has one.
   def drive_demo(udid, slow: false, binary: nil)
     shots = File.join(app_dir, "build/screenshots")
     FileUtils.rm_rf(shots)
@@ -215,17 +219,30 @@ platform :ios do
       sh("xcrun simctl erase #{udid}")
       boot_simulator(udid)
       booted << udid
-      sh("cd #{app_dir.shellescape} && flutter build ios --simulator --debug -t integration_test/demo_flow_test.dart #{demo_defines(slow: true)}")
-      binary = File.join(app_dir, "build/ios/iphonesimulator/Runner.app")
-      UI.user_error!("flutter build ios --simulator left no app at #{binary}") unless File.directory?(binary)
       video = File.join(out, "demo.mp4")
       FileUtils.rm_f(video)
-      recorder = Process.spawn("xcrun", "simctl", "io", udid, "recordVideo", "--codec", "h264", "--force", video)
+      # The drive builds the app itself, for this one simulator: that is the
+      # build the screenshots above already proved. (A separate
+      # `flutter build ios --simulator` fails on the build Mac with an Xcode
+      # error that names no cause.) Filming starts when the app shows up on
+      # the simulator, so the compile is not on film.
+      driver = Thread.new { drive_demo(udid, slow: true) }
+      driver.report_on_exception = false
+      recorder = nil
       begin
-        drive_demo(udid, slow: true, binary: binary)
+        deadline = Time.now + 900
+        until demo_app_running?(udid)
+          driver.value unless driver.alive? # raises what stopped the drive
+          UI.user_error!("The demo app never started on the simulator") if Time.now > deadline || !driver.alive?
+          sleep 0.3
+        end
+        recorder = Process.spawn("xcrun", "simctl", "io", udid, "recordVideo", "--codec", "h264", "--force", video)
+        driver.value
       ensure
-        Process.kill("INT", recorder)
-        Process.wait(recorder)
+        if recorder
+          Process.kill("INT", recorder)
+          Process.wait(recorder)
+        end
       end
       UI.user_error!("No recording at #{video}") unless File.exist?(video)
       UI.success("Recording: #{video} (#{(File.size(video) / 1024.0 / 1024.0).round(1)} MB)")
