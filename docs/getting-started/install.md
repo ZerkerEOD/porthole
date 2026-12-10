@@ -121,9 +121,10 @@ version 0.1.0 stopped the sessions it had started when it was restarted, so the
 upgrade from 0.1.0 ends sessions you started from the app (not ones you started in
 a terminal). Finish or detach those first. Every later upgrade leaves them alone.
 
-The app and the daemon move together. App version 1.0 needs daemon 0.2.0 or newer,
+The app and the daemon move together. The app needs daemon 0.2.0 or newer,
 and daemon 0.3.0 for agents other than Claude Code and Codex, the model and
-effort choices, files and attachments, and the accounts page.
+effort choices, files and attachments, the accounts page, and (from app 1.1)
+closing sessions and the Terminals screen.
 `porthole status` prints the version you are running, and the
 [changelog](../reference/changelog.md) lists what each release added.
 

@@ -7,8 +7,7 @@ Settings, About.
 ## 0.3.0 (2026-12-05)
 
 Works with app 1.0, which is on the App Store. Closing sessions and the
-Terminals screen need the app version after 1.0; everything else below is in
-1.0.
+Terminals screen need app 1.1; everything else below is in 1.0.
 
 If you installed 0.1.0 or 0.2.0 with the one-line installer, upgrade: those
 releases wrote the agents' hooks with the path of a temporary file, so the
@@ -62,8 +61,9 @@ Terminals:
   controllable with nothing started first, and the window stays usable at the
   machine while the phone types. Where Crabitty is installed, **New session**
   starts there unless you pick tmux; `[terminal] default` sets it for the
-  machine. Crabitty is a terminal by Porthole's author and is not publicly
-  available yet; without it nothing changes and tmux is used as before. See
+  machine. Crabitty is a terminal by Porthole's author, in pre-release and
+  built from [its source](https://github.com/ZerkerEOD/crabitty); without it
+  nothing changes and tmux is used as before. See
   [Controllable or read-only](../guide/sessions.md#controllable-or-read-only).
 - **Sessions started from the app clean up after themselves.** The pane is
   kept for ten minutes after the agent exits, so its last screen can be read,

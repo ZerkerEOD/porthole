@@ -106,7 +106,7 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 
 ### `[crabitty]`
 
-Crabitty is not publicly available yet; without it these keys do nothing.
+Crabitty is in pre-release and built from [its source](https://github.com/ZerkerEOD/crabitty); without it these keys do nothing.
 
 | Key | Default | Meaning |
 |---|---|---|

@@ -12,8 +12,8 @@ purchases.
 - Android: the app is in closed testing on Google Play and is not public
   yet. Until it is, [build the app yourself](../self-host/app.md).
 
-App Store version 1.0 has everything on this page except closing sessions
-and the **Terminals** screen, which come with the next app version.
+Closing sessions, the **Terminals** screen and the choice of terminal for a
+new session came with app 1.1. Version 1.0 has everything else on this page.
 
 ## Build it yourself
 

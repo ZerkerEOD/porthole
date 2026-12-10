@@ -41,8 +41,9 @@ session is called controllable on this site. Porthole drives two terminals:
   nothing started first: every Crabitty window, tab and split is a session
   of Crabitty's background service, which the daemon reads and types into
   while the window stays open and usable at the machine. Crabitty is a
-  terminal by Porthole's author that is not publicly available yet; what
-  this site says about it applies once it is.
+  terminal by Porthole's author. It is in pre-release: its source is
+  [public](https://github.com/ZerkerEOD/crabitty) and it is built from
+  there, with no released builds yet.
 
 There are three ways to get a controllable session:
 
@@ -78,8 +79,8 @@ terminal view are disabled. Once it has finished, **Resume in tmux…** (or
 
 ## Closing sessions and terminals
 
-Closing and the **Terminals** screen need daemon 0.3.0 and an app version
-newer than 1.0.
+Closing and the **Terminals** screen need daemon 0.3.0 and app 1.1 or
+newer.
 
 ![Close: its pane, its tab or the whole session](../assets/screens/close.png){ width="260" }
 ![Terminals: every session on the machine](../assets/screens/terminals.png){ width="260" }
