@@ -1,1 +1,1 @@
-claude code,codex,terminal,tmux,remote,ssh,developer,agent,coding,vpn,self-hosted
+claude code,codex,terminal,tmux,remote,ssh,developer,agent,coding,self-hosted,homelab

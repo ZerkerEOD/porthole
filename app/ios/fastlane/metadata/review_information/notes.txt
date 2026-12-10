@@ -1,4 +1,8 @@
-Porthole is a free, open-source companion app for a program the user runs on their own computer (the Porthole daemon, https://github.com/ZerkerEOD/porthole). The app connects to that daemon over the user's own VPN or local network and shows and controls the coding-agent sessions (Claude Code, Codex CLI) running there. There are no accounts, no purchases, no ads, and no login.
+VPN: this app has no VPN functionality. It does not create, configure, install or manage VPN configurations or tunnels, does not use the NetworkExtension VPN APIs (NEVPNManager, NETunnelProviderManager, packet tunnel or proxy providers), and has no Network Extension or Personal VPN entitlement; its only entitlement is aps-environment. It does not route, proxy, inspect or filter any network traffic from the device. It collects no information through a VPN and shares none.
+
+The word "VPN" appears in the app's interface text because the app is a remote control for a program the user runs on their own computer. The app opens an ordinary TLS WebSocket connection to an address the user enters, which must be on a private network: the same Wi-Fi, or a network the user already set up themselves with a separate app. Porthole only connects across that network and has no part in providing or operating it.
+
+Porthole is a free, open-source companion app for a program the user runs on their own computer (the Porthole daemon, https://github.com/ZerkerEOD/porthole). The app connects to that daemon over the user's own private or local network and shows and controls the coding-agent sessions (Claude Code, Codex CLI, Antigravity CLI, Copilot CLI) running there. There are no accounts, no purchases, no ads, and no login.
 
 Because the app needs a daemon on a computer, it includes a built-in demo machine so you can see every feature without one:
 
@@ -6,14 +10,17 @@ Because the app needs a daemon on a computer, it includes a built-in demo machin
 2. A machine named "demo-box" appears with sample sessions. After a few seconds one session asks for permission to run a command; Allow or Deny it from the banner or from the session.
 3. Open a session to read the transcript, type a message, or switch to the terminal view.
 4. Use the + button to start a new session, and the machines icon to rename, mute or forget the demo machine.
-5. Background the app before the permission prompt appears (within about four seconds of adding the demo) to see a local notification; tapping it opens the session.
+5. New in 1.1: in an open session that is running, the menu at the top right has "Close…", which asks what to close (the pane, its tab or the whole terminal session) and ends that sample session. On the first screen, the menu beside a machine's name has "Terminals", a list of the sample terminal sessions on that machine; each can be closed from there.
+6. Background the app before the permission prompt appears (within about four seconds of adding the demo) to see a local notification; tapping it opens the session.
 
 Push notifications while the app is closed are optional. They require a relay server that the user runs themselves (documented in the repository) or whose URL they are given; the app takes the relay URL in Settings > Push relay and has no other configuration. Nothing in the app sells or promotes anything.
 
-Permissions: camera for scanning the daemon's pairing QR code; notifications for prompts.
+New in 1.1: "How to set up your computer" on the empty first screen, "How to install it" on the pairing screen and "Documentation" in Settings open the project's documentation website (https://zerkersec.io/porthole/docs/latest/) in the browser. It explains how to install the free daemon; nothing is sold there.
+
+Permissions: camera for scanning the daemon's pairing QR code and taking a photo to attach to a message; photo library for attaching a photo or video; notifications for prompts.
 
 Encryption: the app uses standard algorithms only (TLS, X25519, HKDF-SHA256, XChaCha20-Poly1305); it qualifies for the export-compliance exemption and ITSAppUsesNonExemptEncryption is set to false.
 
-A 60-second recording of the demo flow: https://zerkersec.io/porthole/demo.mp4
+A 90-second recording of the demo flow: https://zerkersec.io/porthole/demo.mp4
 
 Contact: privacy@zerkersec.io
