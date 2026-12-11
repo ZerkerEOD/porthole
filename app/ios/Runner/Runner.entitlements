@@ -4,5 +4,13 @@
 <dict>
 	<key>aps-environment</key>
 	<string>production</string>
+	<!-- The app's own group stays first: it is where everything the app has
+	     stored so far lives, and the first entry is where new items go. The
+	     second is shared with the notification service extension. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+		<string>$(AppIdentifierPrefix)io.zerkersec.porthole.push</string>
+	</array>
 </dict>
 </plist>
