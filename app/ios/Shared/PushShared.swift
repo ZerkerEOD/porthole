@@ -62,10 +62,14 @@ enum PushSharedStore {
         return SecItemAdd(item.merging(fresh) { $1 } as CFDictionary, nil)
     }
 
-    /// `<team prefix>.<groupName>`. The prefix is not known at build time in
-    /// code, so it is read off the group the keychain files a probe item
+    /// `<team prefix>.<groupName>`. Code does not know the prefix, so it is
+    /// taken from Info.plist, where the build writes `$(AppIdentifierPrefix)`,
+    /// and failing that read off the group the keychain files a probe item
     /// under: the app's own group, `<team prefix>.<bundle id>`.
     static func sharedGroup() -> String? {
+        if let prefix = Bundle.main.object(forInfoDictionaryKey: "AppIdentifierPrefix") as? String, isTeamPrefix(prefix) {
+            return prefix + groupName
+        }
         let probe: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
@@ -81,9 +85,17 @@ enum PushSharedStore {
         }
         guard status == errSecSuccess,
               let attrs = out as? [CFString: Any],
-              let group = attrs[kSecAttrAccessGroup] as? String,
-              let dot = group.firstIndex(of: ".")
+              let group = attrs[kSecAttrAccessGroup] as? String
         else { return nil }
-        return String(group[..<dot]) + "." + groupName
+        if let dot = group.firstIndex(of: "."), isTeamPrefix(String(group[...dot])) {
+            return String(group[...dot]) + groupName
+        }
+        // A build signed by no team (the simulator): groups carry no prefix.
+        return groupName
+    }
+
+    /// A team prefix is ten letters and digits and a dot, as in `7TR3QAL8DC.`.
+    static func isTeamPrefix(_ s: String) -> Bool {
+        s.count == 11 && s.hasSuffix(".") && s.dropLast().allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 }

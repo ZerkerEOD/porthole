@@ -1,4 +1,9 @@
 import UserNotifications
+import os
+
+/// Why a push was or was not rewritten, for Console on the Mac. Never the
+/// session, its title or the machine.
+private let log = Logger(subsystem: "io.zerkersec.porthole.push", category: "extension")
 
 /// Rewrites a push before iOS shows it.
 ///
@@ -23,9 +28,18 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         deliver = contentHandler
         self.content = content
-        if let ct = content.userInfo["ct"] as? String,
-           let shared = PushSharedStore.read(),
-           let notice = PushNotice.open(ct: ct, keys: shared.keyData) {
+        guard let ct = content.userInfo["ct"] as? String else {
+            log.info("left as sent: not a sealed push")
+            contentHandler(content)
+            return
+        }
+        guard let shared = PushSharedStore.read() else {
+            log.info("left as sent: nothing from the app to read (not unlocked since restart, or no machine paired)")
+            contentHandler(content)
+            return
+        }
+        if let notice = PushNotice.open(ct: ct, keys: shared.keyData) {
+            log.info("opened: kind \(notice.kind, privacy: .public), names \(shared.names, privacy: .public)")
             let text = NoticeText.push(kind: notice.kind, title: notice.title, machine: notice.machine, names: shared.names)
             content.title = text.title
             content.body = text.body
@@ -33,6 +47,8 @@ final class NotificationService: UNNotificationServiceExtension {
             if let session = notice.session, !session.isEmpty {
                 content.threadIdentifier = session
             }
+        } else {
+            log.info("left as sent: none of \(shared.keyData.count, privacy: .public) key(s) opens it")
         }
         contentHandler(content)
     }

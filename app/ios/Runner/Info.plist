@@ -12,6 +12,8 @@
 	<string>Porthole uses the camera to scan the pairing QR code shown by `porthole pair` on your computer, and to take a photo to attach to a message.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Attach a photo or video to a message for the agent on your machine.</string>
+	<key>AppIdentifierPrefix</key>
+	<string>$(AppIdentifierPrefix)</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Porthole connects to the daemon on your own computer over your own private or local network.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
