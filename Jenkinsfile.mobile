@@ -52,13 +52,18 @@ pipeline {
                             export PATH="$HOME/flutter/bin:$HOME/.local/share/gem/ruby/4.0.0/bin:/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:$PATH"
                             export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/porthole_certs_deploy -o IdentitiesOnly=yes"
                             export CI=true FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_DISABLE_COLORS=1
+                            # The code the notification service extension runs, against the
+                            # vectors the daemon and the app are checked against.
+                            (cd app/ios && swiftc -O Shared/PushEnvelope.swift Shared/PushNotice.swift Shared/NoticeText.swift Shared/PushShared.swift SharedCheck/main.swift -o "$WORKSPACE@tmp/push-check" && "$WORKSPACE@tmp/push-check" ../../proto/testdata)
                             cd app
                             flutter --version
                             flutter pub get
                             cd ios
+                            # No CocoaPods: every plugin is a Swift package. Folders an earlier
+                            # run left behind would only confuse Xcode.
+                            rm -rf Pods Podfile.lock
                             bundle config set --local path 'vendor/bundle'
                             bundle install
-                            bundle exec pod install --repo-update
                             bundle exec fastlane build build_number:auto
                             if [ "${UPLOAD_TESTFLIGHT}" = "true" ]; then
                                 bundle exec fastlane testflight_upload
@@ -100,8 +105,8 @@ pipeline {
                                     flutter pub get
                                     cd ios
                                     bundle config set --local path 'vendor/bundle'
+                                    rm -rf Pods Podfile.lock
                                     bundle install
-                                    bundle exec pod install --repo-update
                                     bundle exec fastlane assets
                                 '''
                             }
