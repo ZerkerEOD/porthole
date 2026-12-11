@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/chacha20poly1305"
 	"golang.org/x/crypto/curve25519"
@@ -104,16 +105,33 @@ func NewClient(relayURL string) (*Client, error) {
 	return &Client{RelayURL: strings.TrimRight(relayURL, "/"), HTTP: &http.Client{Timeout: 10 * time.Second}}, nil
 }
 
-// ErrRejected means the relay refused the grant (expired, revoked, limited).
+// ErrRejected means the relay refused the grant (expired or revoked): it is
+// of no further use and the phone has to register a new one.
 var ErrRejected = errors.New("push: relay rejected the push")
+
+// ErrLimited means the relay dropped this push because the device is over
+// its rate limit or daily cap. The grant is still good.
+var ErrLimited = errors.New("push: relay limit reached")
+
+// titleMax is how many bytes of a session title go into a notice.
+const titleMax = 80
+
+// clip shortens s to at most max bytes without cutting a character in two.
+func clip(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
+}
 
 // Send encrypts n with key and posts it under grant. collapse groups
 // notifications for the same session so only the latest is shown. The
 // relay's HTTP status is returned when a response arrived.
 func (c *Client) Send(ctx context.Context, grant string, key []byte, n Notification, collapse string) (int, error) {
-	if len(n.Title) > 80 {
-		n.Title = n.Title[:80]
-	}
+	n.Title = clip(n.Title, titleMax)
 	pt, err := json.Marshal(n)
 	if err != nil {
 		return 0, err
@@ -145,8 +163,10 @@ func (c *Client) Send(ctx context.Context, grant string, key []byte, n Notificat
 	switch {
 	case resp.StatusCode == 200 || resp.StatusCode == 202:
 		return resp.StatusCode, nil
-	case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 410 || resp.StatusCode == 429:
+	case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 410:
 		return resp.StatusCode, fmt.Errorf("%w (%d)", ErrRejected, resp.StatusCode)
+	case resp.StatusCode == 429:
+		return resp.StatusCode, ErrLimited
 	default:
 		return resp.StatusCode, fmt.Errorf("push: relay returned %s", resp.Status)
 	}
