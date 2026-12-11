@@ -1,6 +1,4 @@
-- Close a session from the phone: its pane, its tab or the whole terminal session.
-- Terminals: a new screen that lists every terminal session on a machine and what runs in each.
-- Choose which terminal a new session starts in when the machine has more than one.
-- Links to the setup guide on the first screen, on the pairing screen and in Settings.
-
-Closing and the Terminals screen need Porthole daemon 0.3.0 on the computer.
+- A notification now says which session needs you, also while the app is closed. It is opened on your phone; the relay that delivers it cannot read it.
+- New switch in Settings: Show session names in notifications. Turn it off to keep session and machine names off the lock screen.
+- Tapping a notification opens the session it is about.
+- Settings shows the app's version.
