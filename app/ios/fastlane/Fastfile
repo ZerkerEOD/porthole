@@ -10,6 +10,9 @@ default_platform(:ios)
 
 APP_IDENTIFIER = "io.zerkersec.porthole".freeze
 MATCH_PROFILE = "match AppStore #{APP_IDENTIFIER}".freeze
+# The notification service extension is a second bundle with its own profile.
+EXTENSION_IDENTIFIER = "#{APP_IDENTIFIER}.NotificationService".freeze
+EXTENSION_PROFILE = "match AppStore #{EXTENSION_IDENTIFIER}".freeze
 # Simulators the store screenshots come from: iPhone 6.9" (1320x2868) and
 # iPad 13" (2064x2752), the two sizes App Store Connect asks for. The demo
 # recording is taken on the first one.
@@ -32,7 +35,7 @@ platform :ios do
     readonly = options.fetch(:readonly, true)
     match(
       type: "appstore",
-      app_identifier: [APP_IDENTIFIER],
+      app_identifier: [APP_IDENTIFIER, EXTENSION_IDENTIFIER],
       readonly: readonly,
       force: readonly ? false : options.fetch(:force, false),
       api_key: asc_api_key,
@@ -43,6 +46,11 @@ platform :ios do
   desc "One-time: create the Apple Distribution cert + App Store profile and seed porthole-certs."
   lane :bootstrap_signing do
     sync_signing(readonly: false, force: true)
+  end
+
+  desc "Create the profiles porthole-certs does not have yet (a new bundle id), leaving the others as they are."
+  lane :extend_signing do
+    sync_signing(readonly: false)
   end
 
   # Next build number = highest build App Store Connect knows about + 1
@@ -70,6 +78,14 @@ platform :ios do
       code_sign_identity: "Apple Distribution",
       profile_name: MATCH_PROFILE,
       targets: ["Runner"]
+    )
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: File.expand_path("../Runner.xcodeproj", __dir__),
+      team_id: ENV["FASTLANE_TEAM_ID"],
+      code_sign_identity: "Apple Distribution",
+      profile_name: EXTENSION_PROFILE,
+      targets: ["NotificationService"]
     )
     build_number = options[:build_number]
     build_number = nil if build_number.to_s.empty? || build_number == "auto"

@@ -18,6 +18,8 @@
 	<dict>
 		<key>io.zerkersec.porthole</key>
 		<string>match AppStore io.zerkersec.porthole</string>
+		<key>io.zerkersec.porthole.NotificationService</key>
+		<string>match AppStore io.zerkersec.porthole.NotificationService</string>
 	</dict>
 </dict>
 </plist>

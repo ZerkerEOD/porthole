@@ -2,6 +2,9 @@
 # One-time iOS signing seed on the Mac mini, driven from this workstation so the secrets
 # come straight out of sops and never rest on the Mac. Run from the repository root.
 #   scripts/mac-seed-signing.sh <ssh-host> [checkout-dir]
+# For a bundle id added later (the notification service extension), only the missing
+# profile is made, from the branch that has the lane and the new id:
+#   PORTHOLE_SEED_LANE=extend_signing PORTHOLE_SEED_REF=<branch> scripts/mac-seed-signing.sh <ssh-host>
 # On the Mac it: ensures ~/.ssh/porthole_certs_deploy exists (prints the public half if it
 # had to create it; add that as a write deploy key on ZerkerEOD/porthole-certs, then rerun),
 # clones or updates the Porthole checkout, installs the fastlane bundle and runs
@@ -18,6 +21,10 @@ DIR="${2:-ph-build/porthole}"
 SOPS_DIR="$HOME/.config/sops"
 get() { (cd "$SOPS_DIR" && sops -d --extract "[\"$1\"][\"value\"]" zerkersec.yaml); }
 REPO_URL="${PORTHOLE_REPO_URL:-https://github.com/ZerkerEOD/porthole.git}"
+LANE="${PORTHOLE_SEED_LANE:-bootstrap_signing}"
+REF="${PORTHOLE_SEED_REF:-main}"
+case "$LANE" in bootstrap_signing|extend_signing) ;; *) echo "unknown lane $LANE" >&2; exit 2 ;; esac
+case "$REF" in *[!A-Za-z0-9._/-]*|"") echo "bad ref $REF" >&2; exit 2 ;; esac
 REMOTE_SCRIPT='.porthole-seed.sh'
 
 echo "== deploy key on $HOST"
@@ -45,8 +52,8 @@ export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/porthole_certs_deploy -o IdentitiesOnl
 set -a; . "$TMP/seed.env"; set +a
 export ASC_API_KEY_PATH="$TMP/asc.p8"
 mkdir -p "$(dirname "$HOME/$DIR")"
-if [ -d "$HOME/$DIR/.git" ]; then git -C "$HOME/$DIR" fetch -q origin && git -C "$HOME/$DIR" checkout -q main && git -C "$HOME/$DIR" pull -q --ff-only
-else git clone -q "$REPO_URL" "$HOME/$DIR"; fi
+if [ ! -d "$HOME/$DIR/.git" ]; then git clone -q "$REPO_URL" "$HOME/$DIR"; fi
+git -C "$HOME/$DIR" fetch -q origin && git -C "$HOME/$DIR" checkout -q --detach "origin/$REF"
 cd "$HOME/$DIR/app"
 xcodebuild -version | head -1
 flutter --version | head -1
@@ -54,8 +61,8 @@ flutter pub get >/dev/null
 cd ios
 bundle config set --local path vendor/bundle >/dev/null
 bundle install --quiet
-bundle exec fastlane bootstrap_signing
-echo "seed complete"
+bundle exec fastlane "$LANE"
+echo "seed complete ($LANE)"
 REMOTE
 
 echo "== seed session (secrets over stdin, removed on exit)"
@@ -66,4 +73,4 @@ echo "== seed session (secrets over stdin, removed on exit)"
   printf 'FASTLANE_TEAM_ID=%s\n' "$(get PORTHOLE_APPLE_TEAM_ID)"
   printf '__P8__\n'
   get PORTHOLE_ASC_API_KEY_P8
-} | ssh "$HOST" "DIR='$DIR' REPO_URL='$REPO_URL' bash ~/$REMOTE_SCRIPT"
+} | ssh "$HOST" "DIR='$DIR' REPO_URL='$REPO_URL' LANE='$LANE' REF='$REF' bash ~/$REMOTE_SCRIPT"
