@@ -6,8 +6,9 @@ Settings, About.
 
 ## 0.3.0 (2026-12-05)
 
-Works with app 1.0, which is on the App Store. Closing sessions and the
-Terminals screen need app 1.1; everything else below is in 1.0.
+Works with app 1.0 and 1.1; both have been on the App Store, and 1.1 is the
+current version. Closing sessions and the Terminals screen need app 1.1;
+everything else below is in 1.0 as well.
 
 If you installed 0.1.0 or 0.2.0 with the one-line installer, upgrade: those
 releases wrote the agents' hooks with the path of a temporary file, so the
