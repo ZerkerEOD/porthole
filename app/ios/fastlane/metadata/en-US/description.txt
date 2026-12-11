@@ -11,7 +11,7 @@ Porthole turns your phone into a remote for the coding-agent sessions running on
 
 Security first: the daemon only listens on private network addresses, every phone is paired with a single-use code and pinned TLS certificate, and input is typed literally into the session, never run through a shell.
 
-Push notifications while the app is closed need a small relay. Run your own (the relay is open source and documented) or paste the URL of one that is provided to you. Without a relay the app still alerts you while it is open.
+Push notifications while the app is closed need a small relay. Run your own (the relay is open source and documented) or paste the URL of one that is provided to you. A notification says which session needs you; it is encrypted for your phone, so the relay cannot read it, and a switch keeps the names off your lock screen. Without a relay the app still alerts you while it is open.
 
 Try it without a machine: the first screen has "Try the demo", a built-in sample machine.
 
