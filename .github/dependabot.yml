@@ -24,3 +24,6 @@ updates:
       # 1.4.1 and later need Dart 3.13; the builds pin Flutter 3.44.6 (Dart 3.12).
       - dependency-name: gpt_markdown
         versions: [">=1.4.1"]
+      # 23 needs Android Gradle Plugin 9; the project is on 8.
+      - dependency-name: flutter_local_notifications
+        update-types: ["version-update:semver-major"]
