@@ -1,5 +1,8 @@
 import Flutter
 import UIKit
+import os
+
+private let pushLog = Logger(subsystem: "io.zerkersec.porthole.push", category: "app")
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -29,8 +32,10 @@ import UIKit
         names: args?["names"] as? Bool ?? true)
       let status = PushSharedStore.write(shared)
       if status == errSecSuccess {
+        pushLog.info("left \(shared.keys.count, privacy: .public) key(s) for the extension, names \(shared.names, privacy: .public)")
         result(nil)
       } else {
+        pushLog.error("could not leave the keys for the extension: keychain status \(status, privacy: .public)")
         result(FlutterError(code: "keychain", message: "status \(status)", details: nil))
       }
     }
