@@ -87,4 +87,28 @@ void main() {
     c.close();
     c2.close();
   });
+
+  testWidgets('with session names off a live alert names neither the session nor the machine', (tester) async {
+    var names = false;
+    final shown = <(String, String)>[];
+    final w = AttentionWatcher(AppStore(), names: () => names, show: ({required id, required title, required body, sessionKey, urgent = false}) => shown.add((title, body)))..foreground = false;
+    final c = FakeClient();
+    c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': [session('claude:a')]});
+    await c.subscribe('claude:a');
+    w.check(c);
+    c.inject('session.upsert', session('claude:a', status: 'waiting_input'));
+    w.check(c);
+    expect(shown, [('Porthole', 'A session is waiting for your input')]);
+
+    // Turned on again, the next alert carries the names as before.
+    names = true;
+    c.inject('session.upsert', session('claude:a', status: 'busy'));
+    w.check(c);
+    c.inject('session.upsert', session('claude:a', status: 'waiting_input'));
+    w.check(c);
+    expect(shown.last.$2, 'Waiting for your input');
+    expect(shown.last.$1, endsWith(' · desk'));
+    expect(shown.last.$1, isNot('Porthole'));
+    await tester.pump(const Duration(seconds: 6));
+  });
 }

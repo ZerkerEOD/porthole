@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,11 +22,16 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _keepAlive = false;
+  /// "1.2.0 (20)", once the platform has answered.
+  String? _version;
 
   @override
   void initState() {
     super.initState();
     BackgroundLink.isRunning().then((v) => mounted ? setState(() => _keepAlive = v) : null);
+    PackageInfo.fromPlatform().then((i) {
+      if (mounted) setState(() => _version = '${i.version} (${i.buildNumber})');
+    }).catchError((_) {});
   }
 
   @override
@@ -34,6 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final watcher = context.read<AttentionWatcher>();
     final store = context.watch<AppStore>();
     final chat = context.watch<ChatPrefs>();
+    final notice = context.watch<NoticePrefs>();
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(children: [
@@ -61,6 +68,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             await watcher.setEnabled(v);
             setState(() {});
           },
+        ),
+        SwitchListTile(
+          key: const ValueKey('settings-notice-names'),
+          title: const Text('Show session names in notifications'),
+          subtitle: Text(notice.names
+              ? 'Notifications say which session and machine need you. They are encrypted for this phone, so nothing in between can read them.'
+              : 'Notifications say that a session needs you, without its name or the machine.'),
+          value: notice.names,
+          onChanged: notice.setNames,
         ),
         if (BackgroundLink.supported)
           SwitchListTile(
@@ -111,7 +127,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           SwitchListTile(
             title: const Text('Push notifications'),
-            subtitle: const Text('Delivered through the relay as an encrypted wake-up; your sessions never leave the VPN.'),
+            subtitle: const Text('Delivered through the relay, encrypted so only this phone can read them. Your sessions stay on your own network.'),
             value: push.enabled,
             onChanged: (v) => push.setEnabled(v),
           ),
@@ -134,7 +150,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ListTile(
           leading: ClipOval(child: Image.asset('assets/splash/avatar.gif', width: 44, height: 44, fit: BoxFit.cover)),
           title: const Text('Porthole'),
-          subtitle: const Text('Brought to you by Aaron Sullivan (ZerkerEOD)'),
+          subtitle: Text('${_version == null ? '' : 'Version $_version\n'}Brought to you by Aaron Sullivan (ZerkerEOD)', key: const ValueKey('settings-version')),
+          isThreeLine: _version != null,
         ),
         ListTile(
           leading: const Icon(Icons.alternate_email),

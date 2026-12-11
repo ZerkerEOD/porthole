@@ -3,9 +3,9 @@
 library;
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
 
 class PushKeys {
   PushKeys._(this._keyPair, this.publicKeyB64);
@@ -14,6 +14,15 @@ class PushKeys {
 
   static Future<PushKeys> generate() async {
     final kp = await X25519().newKeyPair();
+    final pub = await kp.extractPublicKey();
+    return PushKeys._(kp, base64Url.encode(pub.bytes).replaceAll('=', ''));
+  }
+
+  /// A key pair from a fixed 32-byte private key, for the shared test
+  /// vectors (proto/testdata/push_vectors.json).
+  @visibleForTesting
+  static Future<PushKeys> fromSeed(List<int> seed) async {
+    final kp = await X25519().newKeyPairFromSeed(seed);
     final pub = await kp.extractPublicKey();
     return PushKeys._(kp, base64Url.encode(pub.bytes).replaceAll('=', ''));
   }

@@ -243,7 +243,7 @@ class _Empty extends StatelessWidget {
           Text('No machines paired', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           const Text(
-            'Porthole needs its daemon on the computer your agents run on. Install it there, run `porthole pair` and scan the code. The phone and the computer must be on the same network or VPN.',
+            'Porthole needs its daemon on the computer your agents run on. Install it there, run `porthole pair` and scan the code. The phone has to reach the computer over a private network: the same Wi-Fi, or one you have set up yourself.',
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
