@@ -19,8 +19,11 @@ import 'package:uuid/uuid.dart';
 import 'client.dart';
 import 'config.dart';
 import 'models.dart';
+import 'notice_text.dart';
 import 'notifications.dart';
+import 'prefs.dart';
 import 'push_crypto.dart';
+import 'push_ext.dart';
 import 'store.dart';
 
 enum RelayState { none, active, inactive, error }
@@ -64,6 +67,10 @@ class PushService extends ChangeNotifier {
 
   static const _secure = FlutterSecureStorage();
 
+  /// Called when the user taps a push that iOS showed by itself: the session
+  /// it is about, and whether the tap started the app.
+  void Function(String sessionKey, {required bool cold})? onOpen;
+
   bool get hasRelay => relayUrl != null;
   RelayTarget? get target => relayUrl == null ? null : RelayTarget.parse(relayUrl!);
   String get relayHost => target?.host ?? '';
@@ -97,6 +104,12 @@ class PushService extends ChangeNotifier {
       );
       FirebaseMessaging.onMessage.listen(_onMessage);
       FirebaseMessaging.onBackgroundMessage(_backgroundHandler);
+      // iOS shows a push itself while the app is closed, so a tap on one
+      // arrives here and not through the local-notification path.
+      FirebaseMessaging.onMessageOpenedApp.listen((m) => _opened(m.data, cold: false));
+      FirebaseMessaging.instance.getInitialMessage().then((m) {
+        if (m != null) _opened(m.data, cold: true);
+      }).catchError((_) {});
       if (enabled && relayUrl != null) await refreshGrant();
     } catch (e) {
       lastError = '$e';
@@ -278,31 +291,39 @@ class PushService extends ChangeNotifier {
     await _handle(m.data);
   }
 
-  static Future<void> _handle(Map<String, dynamic> data) async {
-    final ct = data['ct'] as String?;
-    if (ct == null) return;
-    // Try every paired daemon's key; the first that decrypts wins.
-    final keys = await _loadKeys();
-    for (final entry in keys) {
-      final parts = entry.split(':');
-      if (parts.length != 2) continue;
-      final key = base64Url.decode(parts[1]);
-      final n = await decryptNotice(key, ct);
-      if (n == null) continue;
-      final kind = n['k'] as String? ?? 'done';
-      final title = n['t'] as String? ?? 'Session';
-      final daemon = n['d'] as String? ?? '';
-      final body = switch (kind) {
-        'permission' => 'needs a permission approval',
-        'input' => 'is waiting for your input',
-        'error' => 'hit an error',
-        _ => 'finished and is waiting for you',
-      };
-      await Notifier.instance.init();
-      await Notifier.instance.show(id: '${n['s']}', title: '$title${daemon.isNotEmpty ? ' · $daemon' : ''}', body: body, sessionKey: n['s'] as String?, urgent: kind == 'permission' || kind == 'input');
-      return;
-    }
+  Future<void> _opened(Map<String, dynamic> data, {required bool cold}) async {
+    final n = await openPushPayload(data, await _loadKeys());
+    final key = n?['s'] as String?;
+    if (key != null && key.isNotEmpty) onOpen?.call(key, cold: cold);
   }
+
+  static Future<void> _handle(Map<String, dynamic> data) async {
+    final n = await openPushPayload(data, await _loadKeys());
+    if (n == null) return;
+    final kind = n['k'] as String? ?? 'done';
+    final text = pushNoticeText(kind: kind, title: n['t'] as String?, machine: n['d'] as String?, names: await NoticePrefs.readNames());
+    await Notifier.instance.init();
+    await Notifier.instance.show(id: '${n['s']}', title: text.title, body: text.body, sessionKey: n['s'] as String?, urgent: kind == 'permission' || kind == 'input');
+  }
+
+  /// Gives the notification service extension the current keys and the
+  /// "Show session names" choice. Cheap; called at start and on every change.
+  static Future<void> syncExtension({bool? names}) async {
+    await writePushExtension(pushKeyBytes(await _loadKeys()), names ?? await NoticePrefs.readNames());
+  }
+}
+
+/// Opens the notice in a push's data with the first of [keys] (entries of
+/// `'<machine id>:<base64url key>'`) that fits, or null when none does.
+@visibleForTesting
+Future<Map<String, dynamic>?> openPushPayload(Map<String, dynamic> data, List<String> keys) async {
+  final ct = data['ct'];
+  if (ct is! String || ct.isEmpty) return null;
+  for (final key in pushKeyBytes(keys)) {
+    final n = await decryptNotice(key, ct);
+    if (n != null) return n;
+  }
+  return null;
 }
 
 @pragma('vm:entry-point')
@@ -338,6 +359,7 @@ Future<void> rememberPushKey(String daemonId, List<int> key) async {
   try {
     await PushService._secure.write(key: _keysKey, value: jsonEncode(list));
   } catch (_) {}
+  await PushService.syncExtension();
 }
 
 Future<void> forgetPushKey(String daemonId) async {
@@ -345,4 +367,5 @@ Future<void> forgetPushKey(String daemonId) async {
   try {
     await PushService._secure.write(key: _keysKey, value: jsonEncode(list));
   } catch (_) {}
+  await PushService.syncExtension();
 }

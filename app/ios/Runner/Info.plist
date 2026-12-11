@@ -13,7 +13,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Attach a photo or video to a message for the agent on your machine.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Porthole connects to the daemon on your own computer over your VPN or local network.</string>
+	<string>Porthole connects to the daemon on your own computer over your own private or local network.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIBackgroundModes</key>

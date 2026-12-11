@@ -1,0 +1,16 @@
+{
+  "comment": "What a notification says for a push notice. The app (app/lib/notice_text.dart) and the iOS notification service extension (app/ios/Shared/NoticeText.swift) must both give exactly these.",
+  "cases": [
+    {"kind": "permission", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "needs a permission approval"},
+    {"kind": "input", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "is waiting for your input"},
+    {"kind": "done", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "finished and is waiting for you"},
+    {"kind": "error", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "hit an error"},
+    {"kind": "something new", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "finished and is waiting for you"},
+    {"kind": "done", "title": "", "machine": "desk", "names": true, "want_title": "Session · desk", "want_body": "finished and is waiting for you"},
+    {"kind": "done", "title": "Fix the login redirect", "machine": "", "names": true, "want_title": "Fix the login redirect", "want_body": "finished and is waiting for you"},
+    {"kind": "permission", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_body": "A session needs a permission approval"},
+    {"kind": "input", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_body": "A session is waiting for your input"},
+    {"kind": "done", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_body": "A session finished and is waiting for you"},
+    {"kind": "error", "title": "", "machine": "", "names": false, "want_title": "Porthole", "want_body": "A session hit an error"}
+  ]
+}

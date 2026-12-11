@@ -18,24 +18,29 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = AppStore();
   final push = PushService(store);
-  final watcher = AttentionWatcher(store);
+  final noticePrefs = NoticePrefs();
+  final watcher = AttentionWatcher(store, names: () => noticePrefs.names);
   final chatPrefs = ChatPrefs();
   store.onMuteChanged = push.onMuteChanged;
+  push.onOpen = (key, {required cold}) => _openWhenReady(store, key, splash: cold);
+  noticePrefs.onChanged = (names) => PushService.syncExtension(names: names);
   await Notifier.instance.init();
   await BackgroundLink.init();
   store.load();
   push.init();
   watcher.start();
   await chatPrefs.load();
+  await noticePrefs.load();
   Notifier.instance.onTap = (key) => openSession(store, key);
   final launch = Notifier.instance.launchPayload;
-  if (launch != null && launch.isNotEmpty) _openWhenReady(store, launch);
+  if (launch != null && launch.isNotEmpty) _openWhenReady(store, launch, splash: true);
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: store),
       ChangeNotifierProvider.value(value: push),
       Provider.value(value: watcher),
       ChangeNotifierProvider.value(value: chatPrefs),
+      ChangeNotifierProvider.value(value: noticePrefs),
     ],
     child: const PortholeApp(),
   ));
@@ -50,20 +55,27 @@ void openSession(AppStore store, String key) {
   nav.push(MaterialPageRoute(builder: (_) => SessionScreen(client: c, sessionKey: key)));
 }
 
-/// Cold start from a notification tap: wait until the machine has said hello
-/// and the splash is gone, then open the session. Gives up after 20 s.
-void _openWhenReady(AppStore store, String key) {
+/// Opens the session a notification tap points at once the app can: at a
+/// cold start ([splash]) that is after the machine has said hello and the
+/// splash is gone; from the background it is at once when the session is
+/// already known. Gives up after 20 s.
+void _openWhenReady(AppStore store, String key, {required bool splash}) {
+  bool known() => store.clients.values.any((c) => c.sessions.containsKey(key));
+  if (!splash && known()) {
+    openSession(store, key);
+    return;
+  }
   final deadline = DateTime.now().add(const Duration(seconds: 20));
-  final splash = SplashScreen.skip ? Duration.zero : const Duration(milliseconds: 3600);
+  final wait = !splash || SplashScreen.skip ? Duration.zero : const Duration(milliseconds: 3600);
   late void Function() listener;
   listener = () {
     if (DateTime.now().isAfter(deadline)) {
       store.removeListener(listener);
       return;
     }
-    if (!store.clients.values.any((c) => c.sessions.containsKey(key))) return;
+    if (!known()) return;
     store.removeListener(listener);
-    Future.delayed(splash, () => openSession(store, key));
+    Future.delayed(wait, () => openSession(store, key));
   };
   store.addListener(listener);
 }
