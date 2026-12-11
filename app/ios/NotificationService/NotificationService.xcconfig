@@ -1,0 +1,4 @@
+// The extension takes its version and build number from the same place as
+// the app (flutter build writes them here); App Store Connect refuses an
+// extension whose version differs from its app's.
+#include? "../Flutter/Generated.xcconfig"
