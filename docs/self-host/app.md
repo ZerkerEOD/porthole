@@ -22,7 +22,7 @@ app then has no **Push relay** field in Settings and everything else works
 |---|---|
 | Both | Flutter with Dart 3.11.4 or later (`environment.sdk` in `app/pubspec.yaml`), a clone of the repository |
 | Android | Java 17 (`compileOptions` in `app/android/app/build.gradle.kts`), an Android SDK; the app targets API 26 and up (`minSdk`) |
-| iOS | A Mac with Xcode and CocoaPods (`app/ios/Podfile`, iOS 15 and up), and an Apple Developer Program membership: the App ID's Push Notifications capability and the APNs key are registered under it |
+| iOS | A Mac with Xcode (iOS 15 and up; the plugins are Swift packages, so no CocoaPods), and an Apple Developer Program membership: the App ID's Push Notifications capability and the APNs key are registered under it |
 
 ## Pick your own app id and name
 
@@ -34,7 +34,7 @@ every place below before you register anything with Apple or Firebase.
 |---|---|
 | `app/android/app/build.gradle.kts` | `namespace` (line 19) and `applicationId` (line 35) |
 | `app/android/app/src/main/kotlin/io/zerkersec/porthole/MainActivity.kt` | the `package` line; move the file to the matching directory |
-| `app/ios/Runner.xcodeproj/project.pbxproj` | the three `PRODUCT_BUNDLE_IDENTIFIER = io.zerkersec.porthole;` lines (the Runner target); the `RunnerTests` entries follow the same prefix |
+| `app/ios/Runner.xcodeproj/project.pbxproj` | the three `PRODUCT_BUNDLE_IDENTIFIER = io.zerkersec.porthole;` lines (the Runner target); the `RunnerTests` entries follow the same prefix, and so do the three `io.zerkersec.porthole.NotificationService` lines: the extension's id must be the app's id followed by `.NotificationService` |
 | `app/android/app/src/main/AndroidManifest.xml` | `android:label` |
 | `app/ios/Runner/Info.plist` | `CFBundleDisplayName` and `CFBundleName` |
 
@@ -48,7 +48,10 @@ generated from `app/assets/icon/*.svg` with `dart run flutter_launcher_icons`
 At developer.apple.com, Certificates, Identifiers & Profiles:
 
 1. Identifiers, +, App IDs, App. Bundle ID explicit, your id from above, tick
-   **Push Notifications**, Register.
+   **Push Notifications**, Register. Register a second one the same way for
+   the notification service extension, `<your id>.NotificationService`, with
+   no capability ticked. The extension is what lets a push say which session
+   needs you while the app is closed.
 2. Keys, +, tick **Apple Push Notifications service (APNs)**, Continue,
    Register, Download. The file is `AuthKey_<KEYID>.p8` and can be downloaded
    only once; keep the Key ID.
@@ -132,10 +135,13 @@ keyPassword=…
 ### iOS
 
 Open `app/ios/Runner.xcworkspace` in Xcode once, select the Runner target,
-Signing & Capabilities, and choose your team; signing is set to Automatic in
-the project. `app/ios/Runner/Runner.entitlements` already carries
-`aps-environment`, which needs the Push Notifications capability on the App
-ID registered above. Then either run straight onto a connected phone:
+Signing & Capabilities, and choose your team; do the same for the
+NotificationService target. Signing is set to Automatic in the project.
+`app/ios/Runner/Runner.entitlements` already carries `aps-environment`, which
+needs the Push Notifications capability on the App ID registered above, and a
+keychain group the app shares with the extension
+(`io.zerkersec.porthole.push`). That name sits under your own team's prefix,
+so it can stay as it is. Then either run straight onto a connected phone:
 
 ```sh
 cd app

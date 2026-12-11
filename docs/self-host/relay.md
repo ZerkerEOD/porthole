@@ -78,13 +78,15 @@ set `[push] relay_url` in the daemon config to the base URL.
 3. The app hands the grant to each paired daemon over the VPN.
 4. When a session needs you and the phone is not connected, the daemon
    encrypts a notice with the key agreed at pairing and posts
-   `{grant, ct}` to the relay.
+   `{grant, ct, collapse}` to the relay; `collapse` is a digest that lets the
+   platform replace an older notice for the same session.
 5. The relay checks the signature, expiry, deny list and rate limits, then
    sends the ciphertext through FCM. The phone decrypts it and shows the
    notification, and the app fetches details from the daemon on open.
 
-The relay never sees session content, repository names or prompts. It sees a
-push token, a device id and a timestamp.
+The relay never sees session content, session titles, repository names or
+prompts. It sees a push token, a device id, the collapse digest and a
+timestamp.
 
 ## Blocking a device
 

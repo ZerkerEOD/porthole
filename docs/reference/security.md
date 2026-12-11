@@ -277,14 +277,24 @@ generates an X25519 key pair and sends the public key; the daemon generates its
 own pair, derives a 32-byte key with HKDF-SHA256 over the shared secret and the
 info string `porthole-push-v1`, stores that key in `devices.json`, returns its
 public key and discards its private key. The app derives the same key and
-stores it in the keystore.
+stores it in the keystore. On iOS, from app 1.2, a copy of the push keys and
+the "Show session names" choice is kept in a second keychain item, in an
+access group shared with the app's notification service extension, readable
+after the first unlock and never leaving the device. Nothing else is shared
+with the extension: not the pairing token, not the machine list.
 
 A notice is a JSON object with the kind (permission, input or done), the
-session key, the title clipped to 80 characters, the daemon name and a
-timestamp. The daemon seals it with XChaCha20-Poly1305 under the pairing key
-with a random 24-byte nonce; the ciphertext is capped at 480 bytes. The relay,
-FCM and the platforms carry only that ciphertext, and the APNs alert text is
-the fixed "A session needs your attention".
+session key, the title clipped to 80 bytes, the daemon name and a timestamp.
+The daemon seals it with XChaCha20-Poly1305 under the pairing key with a
+random 24-byte nonce; the ciphertext is capped at 480 bytes. The relay, FCM
+and the platforms carry only that ciphertext. The APNs alert the relay sends
+is the fixed "A session needs your attention"; the text a user reads is
+written on the phone, by the app on Android and by the app's notification
+service extension on iOS, after the notice is opened there. The extension uses
+no network. With "Show session names in notifications" off, the phone writes
+a text without the title and the daemon name. `proto/testdata/push_vectors.json`
+holds the test vectors the daemon, the app and the extension are checked
+against.
 
 The app obtains a grant with `POST /v1/grant`, sending a random device id it
 generates, the platform, the FCM registration token, and the credential from
@@ -307,7 +317,8 @@ and kind every 45 seconds; `collapse` is the first 32 hex characters of the
 SHA-256 of the session key. The relay verifies the signature and expiry, checks
 the deny list, enforces 10 pushes per minute per device id and 300 per day (a
 KV counter that expires after two days), and forwards to FCM. A 400 or 404 from
-FCM becomes a 410, on which the daemon drops the grant.
+FCM becomes a 410, on which the daemon drops the grant, as it does on 401 and
+403. A 429 from either limit drops that push and keeps the grant.
 
 At grant time the relay sees the relay credential, device id, platform, push
 token and client IP; per push it sees the grant contents, the ciphertext, the

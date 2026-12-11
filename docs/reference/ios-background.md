@@ -14,5 +14,6 @@ arrive from the daemon directly.
 The only way to wake an iOS app from outside is Apple's push service, which
 requires a server holding the app's push key. That is the role of the push
 relay: the daemon sends an encrypted notice through the relay, the phone
-receives it as a notification, and the app fetches the details from your
-machine when you open it. See [Push notifications](../guide/push.md).
+opens it and shows which session needs you, and the app fetches the details
+from your machine when you open it. See
+[Push notifications](../guide/push.md#what-a-notification-says).
