@@ -4,6 +4,27 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
+## Unreleased
+
+Daemon 0.3.1:
+
+- **A busy minute no longer stops push.** When the relay answered a push with
+  "too many" (429), the daemon dropped the phone's grant, and no push arrived
+  until the app had connected again. It now drops only that push.
+- A session title longer than 80 bytes is cut between characters. It could be
+  cut inside one, which showed as a broken character at the end.
+
+App 1.2:
+
+- **A push on iOS says which session needs you.** With the app closed, iOS
+  showed the relay's fixed text, "A session needs your attention". The app
+  now opens the push on the phone and shows the session, the machine and
+  what it needs, as Android already did. Tapping it opens that session.
+- **Show session names in notifications**, a new switch in Settings, on by
+  default. Off, a notification says only that a session needs you. See
+  [What a notification says](../guide/push.md#what-a-notification-says).
+- Settings shows the app's version.
+
 ## 0.3.0 (2026-12-05)
 
 Works with app 1.0 and 1.1; both have been on the App Store, and 1.1 is the

@@ -18,10 +18,34 @@ moment; a connected app gets the same event over the socket instead.
 The daemon encrypts a notice (session title, machine name, the kind of
 attention needed) with a key agreed at pairing and posts the ciphertext to the
 relay. The relay checks a signed grant and forwards the ciphertext through FCM
-to the phone, which decrypts it and shows the notification. The relay stores a
-push token, a random device id and a timestamp. The app fetches the details
-from your machine when you open it. See
+to the phone, which decrypts it and shows the notification. The relay cannot
+read a notice, and neither can Google or Apple on the way. The relay keeps no
+list of phones: the push token travels inside the grant the daemon presents.
+The app fetches the details from your machine when you open it. See
 [Security](../reference/security.md) for the relay's place in the model.
+
+## What a notification says
+
+A notification names the session and the machine, and says what it needs:
+
+> **Fix the login redirect · desk**<br>
+> needs a permission approval
+
+**Settings → Show session names in notifications** is on by default. Turn it
+off and a notification says only that a session needs you ("A session needs a
+permission approval"), with no title and no machine, for anyone who can see
+your lock screen. The switch changes what the phone shows; what travels is
+sealed either way. It needs app 1.2.
+
+On iOS a push that arrives while the app is closed is opened by a small
+extension inside the app, on the phone. Two cases still show the relay's own
+fixed text, "A session needs your attention":
+
+- the phone has been restarted and not unlocked since (the key is not
+  readable until the first unlock);
+- the app is older than 1.2.
+
+Tapping a notification opens the session it is about.
 
 ## Use the hosted relay
 
@@ -71,9 +95,11 @@ an app built against your own Firebase project; see
 | Relay: could not verify | The relay could not be reached. The app keeps the last grant if it has one and retries. |
 
 Grants last at most 30 days and the app renews one within three days of its
-expiry. If the relay answers 401, 403 or 410 (invalid grant, blocked device,
-push token gone), the app drops the stored grant and requests a fresh one.
-**Re-check** forces a renewal now. **Remove relay** forgets the URL and tells
+expiry. If the relay answers a push with 401, 403 or 410 (invalid grant,
+blocked device, push token gone), the daemon drops the grant it holds for that
+phone, and the phone hands it a fresh one the next time the app connects. A
+429 (too many pushes in a minute or a day) drops only that push; before daemon
+0.3.1 it dropped the grant as well. **Re-check** forces a renewal now. **Remove relay** forgets the URL and tells
 every machine to stop pushing.
 
 ## What is pushed

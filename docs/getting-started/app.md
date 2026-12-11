@@ -168,6 +168,10 @@ list.
   since). The position is remembered on the phone for each session.
 - **Notify while connected** shows local notifications for permission prompts
   and input requests while the app is open or kept alive.
+- **Show session names in notifications** (app 1.2, on by default) decides
+  whether a notification names the session and the machine or says only
+  that a session needs you. See
+  [What a notification says](../guide/push.md#what-a-notification-says).
 - **Stay connected in the background** (Android) runs a foreground service
   that keeps the connection to the daemon open, with a persistent
   notification. Alerts then arrive from the daemon directly, without a relay.
@@ -175,4 +179,5 @@ list.
   [Push notifications](../guide/push.md).
 - **Machines** shows how many machines are paired and opens the same list as
   above.
-- Links to the privacy policy, terms of service and source code.
+- **About** shows the app's version (from app 1.2) and links to the
+  documentation, the privacy policy, the terms of service and the source code.
