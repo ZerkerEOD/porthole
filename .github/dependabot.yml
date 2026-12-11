@@ -12,7 +12,15 @@ updates:
     directory: /relay
     schedule: { interval: weekly }
     groups: { npm: { patterns: ["*"] } }
+    ignore:
+      # @cloudflare/vitest-pool-workers accepts vitest 4 only.
+      - dependency-name: vitest
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pub
     directory: /app
     schedule: { interval: weekly }
     groups: { pub: { patterns: ["*"] } }
+    ignore:
+      # 1.4.1 and later need Dart 3.13; the builds pin Flutter 3.44.6 (Dart 3.12).
+      - dependency-name: gpt_markdown
+        versions: [">=1.4.1"]
