@@ -70,19 +70,25 @@ Install the Android SDK with the "Android Emulator" and a system image, then cre
 MSG
     return 0
   fi
-  local avd
-  avd=$("$emu" -list-avds 2>/dev/null | grep -v '^INFO' | head -1 || true)
+  # PORTHOLE_AVD names the AVD to use (on a machine with other projects' AVDs,
+  # make one for this: the flow installs the app and resets its data). Without
+  # it the first AVD is taken. PORTHOLE_EMU_ARGS adds emulator arguments, for
+  # example "-no-window -gpu swiftshader_indirect" to run without a display.
+  local avd="${PORTHOLE_AVD:-}"
+  [ -n "$avd" ] || avd=$("$emu" -list-avds 2>/dev/null | grep -v '^INFO' | head -1 || true)
   if [ -z "$avd" ]; then
     cat >&2 <<MSG
 screenshots skipped: no AVD. Create one (a phone profile; Play wants phone-sized shots):
-  avdmanager create avd -n porthole -k "system-images;android-35;google_apis;x86_64" -d pixel_8
+  avdmanager create avd -n porthole -k "system-images;android-35;google_apis;x86_64" -d pixel_2
+(pixel_2 is 1080x1920: Play takes nothing taller than 2:1.)
 MSG
     return 0
   fi
   local adb="$sdk/platform-tools/adb"
   [ -x "$adb" ] || adb=adb
   echo "booting AVD $avd"
-  "$emu" -avd "$avd" -no-snapshot -no-boot-anim -no-audio -netdelay none -netspeed full >/dev/null 2>&1 &
+  # shellcheck disable=SC2086
+  "$emu" -avd "$avd" -no-snapshot -no-boot-anim -no-audio -netdelay none -netspeed full ${PORTHOLE_EMU_ARGS:-} >/dev/null 2>&1 &
   local emu_pid=$!
   local serial="" i
   trap '"$adb" -s "${serial:-emulator-5554}" emu kill >/dev/null 2>&1 || kill $emu_pid 2>/dev/null || true' EXIT
