@@ -1334,13 +1334,15 @@ set <code>[push] relay_url</code> in the daemon config to the base URL.</p>
 <li>The app hands the grant to each paired daemon over the VPN.</li>
 <li>When a session needs you and the phone is not connected, the daemon
    encrypts a notice with the key agreed at pairing and posts
-   <code>{grant, ct}</code> to the relay.</li>
+   <code>{grant, ct, collapse}</code> to the relay; <code>collapse</code> is a digest that lets the
+   platform replace an older notice for the same session.</li>
 <li>The relay checks the signature, expiry, deny list and rate limits, then
    sends the ciphertext through FCM. The phone decrypts it and shows the
    notification, and the app fetches details from the daemon on open.</li>
 </ol>
-<p>The relay never sees session content, repository names or prompts. It sees a
-push token, a device id and a timestamp.</p>
+<p>The relay never sees session content, session titles, repository names or
+prompts. It sees a push token, a device id, the collapse digest and a
+timestamp.</p>
 <h2 id="blocking-a-device">Blocking a device<a class="headerlink" href="#blocking-a-device" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>npx<span class="w"> </span>wrangler<span class="w"> </span>kv<span class="w"> </span>key<span class="w"> </span>put<span class="w"> </span>--binding<span class="w"> </span>DENY<span class="w"> </span>&lt;device-id&gt;<span class="w"> </span><span class="m">1</span>
 </code></pre></div>

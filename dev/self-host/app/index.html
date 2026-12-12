@@ -1382,7 +1382,7 @@ app then has no <strong>Push relay</strong> field in Settings and everything els
 </tr>
 <tr>
 <td>iOS</td>
-<td>A Mac with Xcode and CocoaPods (<code>app/ios/Podfile</code>, iOS 15 and up), and an Apple Developer Program membership: the App ID's Push Notifications capability and the APNs key are registered under it</td>
+<td>A Mac with Xcode (iOS 15 and up; the plugins are Swift packages, so no CocoaPods), and an Apple Developer Program membership: the App ID's Push Notifications capability and the APNs key are registered under it</td>
 </tr>
 </tbody>
 </table>
@@ -1408,7 +1408,7 @@ every place below before you register anything with Apple or Firebase.</p>
 </tr>
 <tr>
 <td><code>app/ios/Runner.xcodeproj/project.pbxproj</code></td>
-<td>the three <code>PRODUCT_BUNDLE_IDENTIFIER = io.zerkersec.porthole;</code> lines (the Runner target); the <code>RunnerTests</code> entries follow the same prefix</td>
+<td>the three <code>PRODUCT_BUNDLE_IDENTIFIER = io.zerkersec.porthole;</code> lines (the Runner target); the <code>RunnerTests</code> entries follow the same prefix, and so do the three <code>io.zerkersec.porthole.NotificationService</code> lines: the extension's id must be the app's id followed by <code>.NotificationService</code></td>
 </tr>
 <tr>
 <td><code>app/android/app/src/main/AndroidManifest.xml</code></td>
@@ -1428,7 +1428,10 @@ generated from <code>app/assets/icon/*.svg</code> with <code>dart run flutter_la
 <p>At developer.apple.com, Certificates, Identifiers &amp; Profiles:</p>
 <ol>
 <li>Identifiers, +, App IDs, App. Bundle ID explicit, your id from above, tick
-   <strong>Push Notifications</strong>, Register.</li>
+   <strong>Push Notifications</strong>, Register. Register a second one the same way for
+   the notification service extension, <code>&lt;your id&gt;.NotificationService</code>, with
+   no capability ticked. The extension is what lets a push say which session
+   needs you while the app is closed.</li>
 <li>Keys, +, tick <strong>Apple Push Notifications service (APNs)</strong>, Continue,
    Register, Download. The file is <code>AuthKey_&lt;KEYID&gt;.p8</code> and can be downloaded
    only once; keep the Key ID.</li>
@@ -1532,10 +1535,13 @@ enough to install on your own phone. To sign with your own keystore, create
 <p><code>storeFile</code> is resolved relative to <code>app/android/</code>.</p>
 <h3 id="ios">iOS<a class="headerlink" href="#ios" title="Permanent link">&para;</a></h3>
 <p>Open <code>app/ios/Runner.xcworkspace</code> in Xcode once, select the Runner target,
-Signing &amp; Capabilities, and choose your team; signing is set to Automatic in
-the project. <code>app/ios/Runner/Runner.entitlements</code> already carries
-<code>aps-environment</code>, which needs the Push Notifications capability on the App
-ID registered above. Then either run straight onto a connected phone:</p>
+Signing &amp; Capabilities, and choose your team; do the same for the
+NotificationService target. Signing is set to Automatic in the project.
+<code>app/ios/Runner/Runner.entitlements</code> already carries <code>aps-environment</code>, which
+needs the Push Notifications capability on the App ID registered above, and a
+keychain group the app shares with the extension
+(<code>io.zerkersec.porthole.push</code>). That name sits under your own team's prefix,
+so it can stay as it is. Then either run straight onto a connected phone:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span>app
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>flutter<span class="w"> </span>pub<span class="w"> </span>get
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>flutter<span class="w"> </span>run<span class="w"> </span>--release<span class="w"> </span>--dart-define-from-file<span class="o">=</span>dart_defines/store.json
