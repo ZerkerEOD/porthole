@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porthole/client.dart' show ConnState;
 import 'package:porthole/models.dart';
 import 'package:porthole/screens/new_session.dart';
 import 'package:porthole/screens/terminals.dart';
@@ -382,6 +383,20 @@ void main() {
       final d = await open(tester, client: _TermClient()..failList = true);
       expect(find.text('no terminal answers'), findsOneWidget);
       await finish(tester, d);
+    });
+
+    testWidgets('the list is read again when the machine comes back', (tester) async {
+      final c = await open(tester, client: _TermClient()..failList = true);
+      expect(find.text('no terminal answers'), findsOneWidget);
+      c.failList = false;
+      c.setState(ConnState.disconnected);
+      await tester.pump();
+      expect(c.sent('terminal.list'), hasLength(1));
+      c.setState(ConnState.connected);
+      await tester.pumpAndSettle();
+      expect(c.sent('terminal.list'), hasLength(2));
+      expect(find.text('no terminal answers'), findsNothing);
+      await finish(tester, c);
     });
   });
 

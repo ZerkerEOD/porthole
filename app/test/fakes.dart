@@ -72,6 +72,8 @@ class FakeClient extends DaemonClient {
   String? failPane;
   /// When set, session.subscribe fails with this message.
   String? failSubscribe;
+  /// When set, agent.subscribe fails with this message.
+  String? failAgent;
   /// The epoch this daemon numbers events under; empty for a daemon from
   /// before epochs, which also ignores `after`.
   String epoch = '';
@@ -168,6 +170,7 @@ class FakeClient extends DaemonClient {
         if (failPane != null) throw StateError(failPane!);
         return {'ok': true, 'data': {'screen': {'lines': ['\$ waiting'], 'width': 80, 'height': 24}}};
       case 'agent.subscribe':
+        if (failAgent != null) throw StateError(failAgent!);
         return {'ok': true, 'data': {'key': p['key'], 'agent_id': p['agent_id'], 'events': const [], 'has_more': false}};
       case 'skills.list':
         return {'ok': true, 'data': const []};

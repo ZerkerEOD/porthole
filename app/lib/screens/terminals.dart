@@ -21,11 +21,29 @@ class _TerminalsScreenState extends State<TerminalsScreen> {
   List<TermSession>? _sessions;
   String? _error;
   bool _loading = false;
+  bool _wasOnline = false;
 
   @override
   void initState() {
     super.initState();
+    _wasOnline = widget.client.online;
+    widget.client.addListener(_onClient);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.client.removeListener(_onClient);
+    super.dispose();
+  }
+
+  /// Reads the list again when the machine is back after a dropped
+  /// connection: what is shown may be out of date, or never arrived.
+  void _onClient() {
+    final online = widget.client.online;
+    final back = online && !_wasOnline;
+    _wasOnline = online;
+    if (back && mounted) _load();
   }
 
   Future<void> _load() async {

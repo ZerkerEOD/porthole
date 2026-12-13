@@ -247,6 +247,10 @@ class _AgentScreenState extends State<AgentScreen> {
   int _eventsGen = 0;
   bool _loading = true, _hasMore = false, _loadingMore = false;
   String? _error;
+  /// The transcript could not be asked for because the machine was not
+  /// connected; it is asked for again once it is.
+  bool _awaitLink = false;
+  bool _wasOnline = false;
 
   @override
   void initState() {
@@ -266,7 +270,19 @@ class _AgentScreenState extends State<AgentScreen> {
       _hasMore = more;
     });
     _positions.itemPositions.addListener(_onPositions);
+    _wasOnline = widget.client.online;
+    widget.client.addListener(_onClient);
     _subscribe();
+  }
+
+  /// Loads what a dropped connection left unloaded once the machine is
+  /// back, without the user pressing Retry.
+  void _onClient() {
+    final online = widget.client.online;
+    final back = online && !_wasOnline;
+    _wasOnline = online;
+    if (!mounted || _loading || !online || _events.isNotEmpty) return;
+    if (_awaitLink || (back && _error != null)) _subscribe();
   }
 
   @override
@@ -274,6 +290,7 @@ class _AgentScreenState extends State<AgentScreen> {
     _sub?.cancel();
     _resetSub?.cancel();
     _positions.itemPositions.removeListener(_onPositions);
+    widget.client.removeListener(_onClient);
     unawaited(widget.client.unsubscribeAgent(widget.sessionKey, widget.agent.id));
     super.dispose();
   }
@@ -282,6 +299,7 @@ class _AgentScreenState extends State<AgentScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _awaitLink = false;
     });
     try {
       final (evs, more) = await widget.client.subscribeAgent(widget.sessionKey, widget.agent.id, limit: 150);
@@ -291,9 +309,14 @@ class _AgentScreenState extends State<AgentScreen> {
       _append(evs);
       _hasMore = more;
     } catch (e) {
-      _error = '$e';
+      if (widget.client.online) {
+        _error = '$e';
+      } else {
+        _awaitLink = true;
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
+      _onClient();
     }
   }
 
@@ -452,7 +475,7 @@ class _AgentScreenState extends State<AgentScreen> {
   }
 
   Widget _body() {
-    if (_loading && _events.isEmpty) return const Center(child: CircularProgressIndicator());
+    if ((_loading || _awaitLink) && _events.isEmpty) return const Center(child: CircularProgressIndicator());
     if (_error != null && _events.isEmpty) {
       return Center(
         child: Padding(

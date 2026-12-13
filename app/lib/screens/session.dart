@@ -88,6 +88,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   /// The transcript could not be asked for because the machine was not
   /// connected; [_loadWhenLinked] asks again once it is.
   bool _awaitLink = false;
+  bool _wasOnline = false;
   Timer? _retry;
   bool _showThinking = false;
   ScreenSnapshot? _screen;
@@ -165,6 +166,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       _pendingPane = s.paneId;
       _pendingTmux = s.tmuxSession;
     }
+    _wasOnline = widget.client.online;
     widget.client.addListener(_onClient);
     _evSub = widget.client.events.listen((e) {
       if (e.$1 != _key) return;
@@ -218,6 +220,11 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       _paneError = null;
     }
     if (c.online && _terminal && _session?.controllable == true && _screen == null && _paneError == null && !c.hasPaneSubscription(_key)) _subscribePane();
+    // Back after a dropped connection: what could not be loaded is asked
+    // for again without the user pressing Retry.
+    final back = c.online && !_wasOnline;
+    _wasOnline = c.online;
+    if (back && _error != null && _events.isEmpty && !_loading) _subscribe();
     _loadWhenLinked();
     if (mounted) setState(() {});
   }

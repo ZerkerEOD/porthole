@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porthole/client.dart' show ConnState;
 import 'package:porthole/screens/agents.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
@@ -57,6 +58,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefill, startsWith('About the agent working on "Add the cache step"'));
     expect(c.sent('agent.unsubscribe').single['agent_id'], 'x');
+    await finish(tester, c);
+  });
+
+  testWidgets('an agent opened before the machine is connected loads once it is', (tester) async {
+    final c = FakeClient();
+    c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': [{...session('claude:a4'), 'agents': [agent('x', running: true, finished: false)]}]});
+    c
+      ..failAgent = 'disconnected'
+      ..state = ConnState.disconnected;
+    await tester.pumpWidget(MaterialApp(home: AgentScreen(client: c, sessionKey: 'claude:a4', agent: c.sessions['claude:a4']!.agents.first)));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Bad state'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Retry'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    c.failAgent = null;
+    c.setState(ConnState.connected);
+    await tester.pump();
+    await tester.pump();
+    expect(c.sent('agent.subscribe'), hasLength(2));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await finish(tester, c);
   });
 

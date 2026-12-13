@@ -342,6 +342,20 @@ void main() {
       await pumpSession(tester, key, sessions: [session(key, status: 'idle')], client: c);
       expect(find.text('Bad state: transcript unreadable'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
+
+      // The connection drops and comes back: the screen asks again itself.
+      c.failSubscribe = null;
+      c.transcripts[key] = [
+        {'seq': 1, 'type': 'user', 'text': 'Fix the flaky test'},
+      ];
+      c.setState(ConnState.disconnected);
+      await tester.pump();
+      expect(c.sent('session.subscribe'), hasLength(1), reason: 'nothing to ask while the machine is away');
+      c.setState(ConnState.connected);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Fix the flaky test'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Retry'), findsNothing);
       await finish(tester, c);
     });
 
