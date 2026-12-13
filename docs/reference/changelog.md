@@ -39,6 +39,9 @@ Daemon:
   them by hand.
 - **Accounts & usage lists what was found.** A Codex section no longer
   appears on a machine where nobody is signed in to Codex.
+- **Folders that are not repositories.** A folder listed under `repos`, or
+  added with `porthole add --folder`, is offered under **New session** as it
+  is. Before, only a git repository was offered, even when listed by hand.
 - `install-hooks`, `uninstall-hooks` and the two status line commands take
   `--agent <id>`; `wrap` takes an agent's id; `doctor` and `status` list
   your agents.

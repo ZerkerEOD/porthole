@@ -1495,6 +1495,11 @@ type Repo struct {
 // Repos lists explicit repositories, git repositories under each workspace
 // (two levels deep), and the directories of known sessions, most recently
 // used first.
+//
+// What is found by looking (under a workspace, or where a session ran) is
+// listed only when it is a git repository: that keeps scratch folders out.
+// A directory the owner listed by name is listed as it is, repository or
+// not, since naming it is the owner's say that sessions are started there.
 func (r *Registry) Repos() []Repo {
 	var out []Repo
 	last := map[string]Session{}
@@ -1512,7 +1517,9 @@ func (r *Registry) Repos() []Repo {
 			return
 		}
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-			return
+			if st, serr := os.Stat(dir); source != "repo" || serr != nil || !st.IsDir() {
+				return
+			}
 		}
 		seen[dir] = true
 		rp := Repo{Name: filepath.Base(dir), Path: dir, Workspace: workspace, Source: source, Branch: gitBranch(dir)}

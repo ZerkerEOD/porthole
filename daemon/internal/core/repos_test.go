@@ -81,4 +81,36 @@ func TestReposSourcesAndReload(t *testing.T) {
 	if _, err := r.insideWorkspace(filepath.Join(explicit, "sub")); err != nil {
 		t.Fatal("subdir of an added repo should be spawnable:", err)
 	}
+
+	// A folder the owner names is offered as it is, repository or not: a
+	// place sessions are started in need not be one. The same folder found
+	// only because a session ran there stays out (it did, above).
+	if _, err := config.AddManaged(config.ManagedPath(cfgPath), plain, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	var named *Repo
+	for _, rp := range r.Repos() {
+		if rp.Path == plain {
+			named = &rp
+		}
+	}
+	if named == nil || named.Source != "repo" || named.Branch != "" || named.Name != "plain" {
+		t.Fatalf("a named folder without .git: %+v", named)
+	}
+	if _, err := r.insideWorkspace(plain); err != nil {
+		t.Fatal("a named folder should be spawnable:", err)
+	}
+	// A name that is not a directory is not offered.
+	file := filepath.Join(base, "a-file")
+	_ = os.WriteFile(file, []byte("x"), 0o600)
+	if _, err := config.AddManaged(config.ManagedPath(cfgPath), file, false); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = r.Reload()
+	if _, ok := srcOf()[file]; ok {
+		t.Fatal("a file was offered as a place to start sessions")
+	}
 }

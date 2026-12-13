@@ -38,7 +38,7 @@ func gitTopLevel(dir string) (string, error) {
 			return d, nil
 		}
 		if filepath.Dir(d) == d {
-			return "", fmt.Errorf("%s is not inside a git repository (use --workspace to add a parent folder instead)", real)
+			return "", fmt.Errorf("%s is not inside a git repository (use --folder to offer it as it is, or --workspace to add a parent folder)", real)
 		}
 	}
 }
@@ -67,14 +67,16 @@ func reloadDaemon() {
 }
 
 func addCmd() *cobra.Command {
-	var workspace, yes bool
+	var workspace, folder, yes bool
 	c := &cobra.Command{
 		Use:   "add [dir]",
 		Short: "Offer a repository (or, with --workspace, a parent folder) in the app",
 		Long: `Records the repository containing dir (default: the current directory) in
 repos.toml next to config.toml and tells a running daemon to reload.
 With --workspace the directory itself is recorded and scanned two levels
-deep for git repositories.`,
+deep for git repositories. With --folder the directory itself is recorded
+whether or not it is a git repository, for a place you start sessions in
+that is not one.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig()
@@ -86,7 +88,20 @@ deep for git repositories.`,
 				dir = args[0]
 			}
 			var target, what string
-			if workspace {
+			if workspace && folder {
+				return errors.New("use --workspace or --folder, not both")
+			}
+			if folder {
+				target, err = resolveDir(dir)
+				if err != nil {
+					return err
+				}
+				st, err := os.Stat(target)
+				if err != nil || !st.IsDir() {
+					return fmt.Errorf("%s is not a directory", target)
+				}
+				what = "folder"
+			} else if workspace {
 				target, err = resolveDir(dir)
 				if err != nil {
 					return err
@@ -129,6 +144,7 @@ deep for git repositories.`,
 		},
 	}
 	c.Flags().BoolVar(&workspace, "workspace", false, "add the directory as a workspace (scanned for repositories) instead of one repository")
+	c.Flags().BoolVar(&folder, "folder", false, "add the directory itself, whether or not it is a git repository")
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return c
 }

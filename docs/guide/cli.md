@@ -240,7 +240,7 @@ and closes its connections within a second.
 ### `add`
 
 ```
-porthole add [dir] [--workspace] [--yes|-y]
+porthole add [dir] [--workspace] [--folder] [--yes|-y]
 ```
 
 Records a repository so the app can start sessions in it. With no argument it
@@ -251,6 +251,7 @@ told to reload at once; otherwise the change applies at the next start.
 | Flag | Meaning |
 |---|---|
 | `--workspace` | record the directory as a workspace (a parent folder scanned two levels deep for git repositories) instead of a single repository |
+| `--folder` | record the directory itself, whether or not it is a git repository: for a working folder you start sessions in that is not one |
 | `--yes`, `-y` | do not ask for confirmation |
 
 

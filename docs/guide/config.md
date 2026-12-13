@@ -86,7 +86,7 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | `listen` | `["auto"]` | `auto` binds every loopback, link-local IPv4, RFC1918, CGNAT (`100.64.0.0/10`), IPv6 ULA and VPN-interface address (`tailscale*`, `wg*`, `utun*`, `tun*`, `nebula*`, `zt*`), and skips container and bridge interfaces (`docker*`, `br-*`, `veth*`, `virbr*`, `lxc*`, `cni*`, `flannel*`, `podman*`). Give explicit IP addresses to bind only those. A public address is refused unless `serve` runs with `--allow-public-bind-i-understand`; see [Security](../reference/security.md). |
 | `port` | `7433` | TCP port for the app. Open it in the host firewall on the interface the phone uses. |
 | `workspaces` | none | Parent directories scanned two levels deep for git repositories, offered in **New session**. `~` and environment variables are expanded. `porthole add --workspace` records the same thing in `repos.toml`. |
-| `repos` | none | Individual repositories offered in **New session** without scanning. `porthole add` records them in `repos.toml`; this key is for listing them by hand. |
+| `repos` | none | Individual repositories offered in **New session** without scanning. `porthole add` records them in `repos.toml`; this key is for listing them by hand. A folder listed here is offered whether or not it is a git repository, so this is also where a working folder that is not one goes (`porthole add --folder` records one the same way). |
 | `profiles` | none | Extra agent home directories to watch for transcripts (a `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, Antigravity home or `COPILOT_HOME`), on top of `~/.claude`, `~/.codex`, `~/.gemini`, `~/.copilot` and anything a running process is using. |
 
 ### `[claude]`, `[codex]`, `[antigravity]` and `[copilot]`

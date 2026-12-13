@@ -131,3 +131,40 @@ func TestHooksForAnAgentAreAskedForByName(t *testing.T) {
 		t.Error("a built-in agent was accepted as --agent")
 	}
 }
+
+// A place sessions are started in that is not a git repository is added
+// with --folder; without it the command says how.
+func TestAddAFolderThatIsNotARepository(t *testing.T) {
+	home := t.TempDir()
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		home = real
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run"))
+	flagConfig = ""
+	t.Cleanup(func() { _, _ = provider.Configure(nil) })
+	work := filepath.Join(home, "Engagements")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) error { c := addCmd(); c.SetArgs(args); return c.Execute() }
+
+	if err := run("--yes", work); err == nil || !strings.Contains(err.Error(), "--folder") {
+		t.Fatalf("a folder that is not a repository, without --folder: %v", err)
+	}
+	if err := run("--yes", "--folder", work); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(home, ".config", "porthole", "repos.toml"))
+	if err != nil || !strings.Contains(string(b), work) {
+		t.Fatalf("repos.toml = %q (%v)", b, err)
+	}
+	cfg, err := loadConfig()
+	if err != nil || len(cfg.Repos) != 1 || cfg.Repos[0] != work {
+		t.Fatalf("repos = %v (%v)", cfg.Repos, err)
+	}
+	if err := run("--yes", "--folder", "--workspace", work); err == nil {
+		t.Error("--folder and --workspace together were accepted")
+	}
+}
