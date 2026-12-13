@@ -669,6 +669,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#agent-your-own-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [[agent]]: your own agents
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#tmux" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1259,6 +1270,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#agent-your-own-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [[agent]]: your own agents
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#tmux" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1550,6 +1572,115 @@ Codex, Antigravity CLI and Copilot CLI, and offers the repositories it has seen 
 </tr>
 </tbody>
 </table>
+<h3 id="agent-your-own-agents"><code>[[agent]]</code>: your own agents<a class="headerlink" href="#agent-your-own-agents" title="Permanent link">&para;</a></h3>
+<p>An agent of your own is one of the built-in agents' CLIs run from another
+home directory, shown and counted under its own name. The usual case is
+Claude Code pointed at a model server of yours: a launcher sets
+<code>CLAUDE_CONFIG_DIR</code> to a second home and the server's address and key, then
+starts <code>claude</code>. Without an <code>[[agent]]</code> table such a session shows as plain
+Claude; with one it has its own label and colour in the app, its own history,
+its own entry under <strong>New session</strong> and its own token counts under
+<strong>Accounts &amp; usage</strong>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[[agent]]</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">id</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"local"</span><span class="w">                   </span><span class="c1"># in session keys and on the command line</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">label</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"Local model"</span><span class="w">             </span><span class="c1"># what the app shows</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">base</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude"</span><span class="w">                  </span><span class="c1"># the built-in agent whose CLI this is</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">home</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/.claude-local"</span><span class="w">         </span><span class="c1"># that CLI's home directory for this agent</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fish"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude-local $argv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">]</span><span class="w">   </span><span class="c1"># how to start one</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"qwen3-coder"</span><span class="p">]</span><span class="w">           </span><span class="c1"># offered under New session</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">color</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"#7AA2F7"</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="n">price_in</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="mf">0.20</span><span class="w">                   </span><span class="c1"># per million tokens, for an estimated cost</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="n">price_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.60</span>
+</code></pre></div>
+<p>Repeat the table for each agent.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>required</td>
+<td>2 to 24 lower-case letters and digits, starting with a letter. Not the name of a built-in agent.</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>the id</td>
+<td>The name the app shows.</td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>required</td>
+<td>The built-in agent whose CLI this is. Only <code>claude</code> can be a base for now.</td>
+</tr>
+<tr>
+<td><code>home</code></td>
+<td>required</td>
+<td>The CLI's home directory for this agent: what the launcher sets <code>CLAUDE_CONFIG_DIR</code> to. A session belongs to the agent when its files are kept under this home.</td>
+</tr>
+<tr>
+<td><code>launch</code></td>
+<td>not set</td>
+<td>The command that starts a session, as a list. The daemon adds the CLI's own flags after it (<code>--resume</code>, <code>--permission-mode</code>, <code>--model</code>, <code>--effort</code>, the prompt), so the launcher has to pass its arguments on to the CLI. Without <code>launch</code> the daemon runs the base's <code>binary</code> with the home set and nothing else, which is enough when the home's own <code>settings.json</code> does the rest.</td>
+</tr>
+<tr>
+<td><code>models</code></td>
+<td>not set</td>
+<td>The models offered under <strong>New session</strong>. Without it the app offers the models this agent's sessions have run on.</td>
+</tr>
+<tr>
+<td><code>modes</code></td>
+<td>from the home's settings</td>
+<td>The permission modes offered for this agent, in the CLI's own names (<code>manual</code>, <code>plan</code>, <code>acceptEdits</code>, <code>auto</code>), the one a session starts in first. Without it the daemon reads the home's <code>settings.json</code>; see <a href="../sessions/#permission-mode">Permission mode</a>.</td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td>the base's colour</td>
+<td>The agent's colour in the app, as <code>#RRGGBB</code>.</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td><code>true</code></td>
+<td><code>false</code> stops the daemon from watching the home at all.</td>
+</tr>
+<tr>
+<td><code>price_in</code>, <code>price_out</code></td>
+<td>not set</td>
+<td>Price per million input and output tokens. With either set, <strong>Accounts &amp; usage</strong> shows an estimated cost beside the token counts.</td>
+</tr>
+<tr>
+<td><code>price_cache_read</code>, <code>price_cache_write</code></td>
+<td><code>price_in</code></td>
+<td>Price per million cached tokens read and written.</td>
+</tr>
+</tbody>
+</table>
+<p>The launcher is yours and is trusted like <code>binary</code>: the daemon runs it as
+written. Nothing sent from a phone is put before it or changes it; a phone
+only supplies the values of the flags after it, and those are checked as
+they are for the built-in agents. Keys stay in the launcher: the daemon
+never reads them.</p>
+<p>How a launcher receives the flags depends on what it is:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fish"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude-local $argv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">]</span><span class="w">   </span><span class="c1"># a fish function; the "--" is required</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"bash"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s1">'my-launcher "$@"'</span><span class="p">,</span><span class="w"> </span><span class="s2">"launch"</span><span class="p">]</span><span class="w">  </span><span class="c1"># through bash; "launch" fills $0</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"/home/me/bin/claude-local"</span><span class="p">]</span><span class="w">                 </span><span class="c1"># a script that ends in: exec claude "$@"</span>
+</code></pre></div>
+<p>Two things to check in the launcher itself. If it passes its own <code>--model</code>
+before the arguments it is given, a model picked in the app arrives as a
+second <code>--model</code>; let the launcher's be a default that an argument replaces.
+And it runs in the environment of the terminal the daemon starts, which is
+not always that of your login shell.</p>
+<p>A home whose <code>projects</code> directory is a link into another agent's home
+cannot be an agent of its own: the sessions are kept in one place and
+nothing tells them apart. <code>porthole doctor</code> lists each agent, where it keeps
+its sessions, whether its launcher was found, and any agent that was left
+out with the reason. <a href="../sessions/#hooks-optional">Hooks</a> and the
+<a href="../sessions/#accounts-and-usage">status line</a> are installed into an agent's
+home with <code>--agent &lt;id&gt;</code>.</p>
 <h3 id="tmux"><code>[tmux]</code><a class="headerlink" href="#tmux" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -1694,7 +1825,7 @@ the daemon reads it from there.</p>
 <tr>
 <td><code>enabled</code></td>
 <td><code>true</code></td>
-<td>Read account and quota information from <a href="https://github.com/ZerkerEOD/claude-swap">claude-swap</a>. Off when <code>cswap</code> is not on <code>PATH</code>.</td>
+<td>Read account and quota information from <a href="https://github.com/ZerkerEOD/claude-swap">claude-swap</a>. Off when <code>cswap</code> is not on <code>PATH</code>; the app then shows the one login Claude Code has, see <a href="../sessions/#accounts-and-usage">Accounts and usage</a>.</td>
 </tr>
 <tr>
 <td><code>binary</code></td>
@@ -1728,13 +1859,13 @@ the daemon reads it from there.</p>
 <h2 id="reloading">Reloading<a class="headerlink" href="#reloading" title="Permanent link">&para;</a></h2>
 <p>The daemon reloads <code>repos.toml</code> and the <code>workspaces</code> list when <code>porthole add</code>
 or <code>porthole remove</code> asks it to, or on <code>SIGHUP</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-s<span class="w"> </span>HUP<span class="w"> </span>porthole<span class="w">      </span><span class="c1"># Linux</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">kill</span><span class="w"> </span>-HUP<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>pgrep<span class="w"> </span>-u<span class="w"> </span><span class="s2">"</span><span class="nv">$USER</span><span class="s2">"</span><span class="w"> </span>-f<span class="w"> </span><span class="s1">'porthole serve'</span><span class="k">)</span><span class="s2">"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-s<span class="w"> </span>HUP<span class="w"> </span>porthole<span class="w">      </span><span class="c1"># Linux</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">kill</span><span class="w"> </span>-HUP<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>pgrep<span class="w"> </span>-u<span class="w"> </span><span class="s2">"</span><span class="nv">$USER</span><span class="s2">"</span><span class="w"> </span>-f<span class="w"> </span><span class="s1">'porthole serve'</span><span class="k">)</span><span class="s2">"</span>
 </code></pre></div>
-<p>Every other key (<code>port</code>, <code>listen</code>, <code>profiles</code>, the provider, hook, cswap and
-push sections) needs a restart:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span>restart<span class="w"> </span>porthole<span class="w">                                              </span><span class="c1"># Linux</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>launchctl<span class="w"> </span>kickstart<span class="w"> </span>-k<span class="w"> </span><span class="s2">"gui/</span><span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span><span class="s2">/io.zerkersec.porthole.daemon"</span><span class="w">            </span><span class="c1"># macOS</span>
+<p>Every other key (<code>port</code>, <code>listen</code>, <code>profiles</code>, the provider, <code>[[agent]]</code>,
+hook, cswap and push sections) needs a restart:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span>restart<span class="w"> </span>porthole<span class="w">                                              </span><span class="c1"># Linux</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>launchctl<span class="w"> </span>kickstart<span class="w"> </span>-k<span class="w"> </span><span class="s2">"gui/</span><span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span><span class="s2">/io.zerkersec.porthole.daemon"</span><span class="w">            </span><span class="c1"># macOS</span>
 </code></pre></div>
 <h2 id="paths">Paths<a class="headerlink" href="#paths" title="Permanent link">&para;</a></h2>
 <table>

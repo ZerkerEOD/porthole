@@ -1443,9 +1443,14 @@ is the only place the app talks about addresses; everywhere else a machine is
 just online, reconnecting, offline or unreachable.</p>
 <h3 id="accounts-usage">Accounts &amp; usage<a class="headerlink" href="#accounts-usage" title="Permanent link">&para;</a></h3>
 <p><img alt="Accounts and usage" src="../../assets/screens/accounts.png" width="260" /></p>
-<p>One section per agent. With <a href="https://github.com/ZerkerEOD/claude-swap">claude-swap</a>
-installed on the machine, Claude Code's section shows which account is
-active, how much of each quota window is used and when it resets. Codex,
+<p>One section per agent. Claude Code's section shows who is signed in and the
+plan, and how many tokens its sessions used today, in the last 7 days and in
+the last 30. Its five-hour and weekly allowances appear once the machine
+has the <a href="../../guide/sessions/#accounts-and-usage">status line</a> installed or
+runs <a href="https://github.com/ZerkerEOD/claude-swap">claude-swap</a>, which also
+lists every account it manages. An
+<a href="../../guide/config/#agent-your-own-agents">agent of your own</a> has a section
+with its token counts, and an estimated cost if you gave it prices. Codex,
 Antigravity and Copilot each show their account, plan and limits; opening
 the page has the machine ask each tool for current figures, and each
 section says whether what it shows is live or read from the tool's files.
@@ -1460,6 +1465,10 @@ list.</p>
   Claude's latest reply), or <strong>Last read position</strong> (where you left off,
   with a thin "New since you were here" line above anything that arrived
   since). The position is remembered on the phone for each session.</li>
+<li><strong>Wrap code blocks</strong> (on by default) breaks long lines in a code block at
+  the edge of the screen. Off, each line stays whole and the block scrolls
+  sideways, which keeps columns of aligned output in line. The button beside
+  <strong>Copy</strong> on any code block changes the same setting.</li>
 <li><strong>Notify while connected</strong> shows local notifications for permission prompts
   and input requests while the app is open or kept alive.</li>
 <li><strong>Show session names in notifications</strong> (app 1.2, on by default) decides
