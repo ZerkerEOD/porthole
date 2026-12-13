@@ -97,6 +97,74 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | `binary` | `claude` / `codex` / `agy` / `copilot` | Name or path of the CLI used to start new sessions. |
 | `models` | not set | The models the app offers under **New session** for this agent, each as the CLI's own model flag takes it (`["fable", "opus[1m]"]`). When set it replaces the list Porthole works out for itself; see [Model and effort](sessions.md#model-and-effort). |
 
+### `[[agent]]`: your own agents
+
+An agent of your own is one of the built-in agents' CLIs run from another
+home directory, shown and counted under its own name. The usual case is
+Claude Code pointed at a model server of yours: a launcher sets
+`CLAUDE_CONFIG_DIR` to a second home and the server's address and key, then
+starts `claude`. Without an `[[agent]]` table such a session shows as plain
+Claude; with one it has its own label and colour in the app, its own history,
+its own entry under **New session** and its own token counts under
+**Accounts & usage**.
+
+```toml
+[[agent]]
+id     = "local"                   # in session keys and on the command line
+label  = "Local model"             # what the app shows
+base   = "claude"                  # the built-in agent whose CLI this is
+home   = "~/.claude-local"         # that CLI's home directory for this agent
+launch = ["fish", "-c", "claude-local $argv", "--"]   # how to start one
+models = ["qwen3-coder"]           # offered under New session
+color  = "#7AA2F7"
+price_in  = 0.20                   # per million tokens, for an estimated cost
+price_out = 0.60
+```
+
+Repeat the table for each agent.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `id` | required | 2 to 24 lower-case letters and digits, starting with a letter. Not the name of a built-in agent. |
+| `label` | the id | The name the app shows. |
+| `base` | required | The built-in agent whose CLI this is. Only `claude` can be a base for now. |
+| `home` | required | The CLI's home directory for this agent: what the launcher sets `CLAUDE_CONFIG_DIR` to. A session belongs to the agent when its files are kept under this home. |
+| `launch` | not set | The command that starts a session, as a list. The daemon adds the CLI's own flags after it (`--resume`, `--permission-mode`, `--model`, `--effort`, the prompt), so the launcher has to pass its arguments on to the CLI. Without `launch` the daemon runs the base's `binary` with the home set and nothing else, which is enough when the home's own `settings.json` does the rest. |
+| `models` | not set | The models offered under **New session**. Without it the app offers the models this agent's sessions have run on. |
+| `modes` | from the home's settings | The permission modes offered for this agent, in the CLI's own names (`manual`, `plan`, `acceptEdits`, `auto`), the one a session starts in first. Without it the daemon reads the home's `settings.json`; see [Permission mode](sessions.md#permission-mode). |
+| `color` | the base's colour | The agent's colour in the app, as `#RRGGBB`. |
+| `enabled` | `true` | `false` stops the daemon from watching the home at all. |
+| `price_in`, `price_out` | not set | Price per million input and output tokens. With either set, **Accounts & usage** shows an estimated cost beside the token counts. |
+| `price_cache_read`, `price_cache_write` | `price_in` | Price per million cached tokens read and written. |
+
+The launcher is yours and is trusted like `binary`: the daemon runs it as
+written. Nothing sent from a phone is put before it or changes it; a phone
+only supplies the values of the flags after it, and those are checked as
+they are for the built-in agents. Keys stay in the launcher: the daemon
+never reads them.
+
+How a launcher receives the flags depends on what it is:
+
+```toml
+launch = ["fish", "-c", "claude-local $argv", "--"]   # a fish function; the "--" is required
+launch = ["bash", "-c", 'my-launcher "$@"', "launch"]  # through bash; "launch" fills $0
+launch = ["/home/me/bin/claude-local"]                 # a script that ends in: exec claude "$@"
+```
+
+Two things to check in the launcher itself. If it passes its own `--model`
+before the arguments it is given, a model picked in the app arrives as a
+second `--model`; let the launcher's be a default that an argument replaces.
+And it runs in the environment of the terminal the daemon starts, which is
+not always that of your login shell.
+
+A home whose `projects` directory is a link into another agent's home
+cannot be an agent of its own: the sessions are kept in one place and
+nothing tells them apart. `porthole doctor` lists each agent, where it keeps
+its sessions, whether its launcher was found, and any agent that was left
+out with the reason. [Hooks](sessions.md#hooks-optional) and the
+[status line](sessions.md#accounts-and-usage) are installed into an agent's
+home with `--agent <id>`.
+
 ### `[tmux]`
 
 | Key | Default | Meaning |
@@ -148,7 +216,7 @@ the daemon reads it from there.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Read account and quota information from [claude-swap](https://github.com/ZerkerEOD/claude-swap). Off when `cswap` is not on `PATH`. |
+| `enabled` | `true` | Read account and quota information from [claude-swap](https://github.com/ZerkerEOD/claude-swap). Off when `cswap` is not on `PATH`; the app then shows the one login Claude Code has, see [Accounts and usage](sessions.md#accounts-and-usage). |
 | `binary` | `cswap` | Name or path of the cswap binary. |
 | `poll_interval_s` | `150` | How often the daemon re-reads cswap's cached account list. cswap itself decides when to contact the network. |
 
@@ -168,8 +236,8 @@ systemctl --user kill -s HUP porthole      # Linux
 kill -HUP "$(pgrep -u "$USER" -f 'porthole serve')"
 ```
 
-Every other key (`port`, `listen`, `profiles`, the provider, hook, cswap and
-push sections) needs a restart:
+Every other key (`port`, `listen`, `profiles`, the provider, `[[agent]]`,
+hook, cswap and push sections) needs a restart:
 
 ```sh
 systemctl --user restart porthole                                              # Linux

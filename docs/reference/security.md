@@ -266,9 +266,56 @@ no quota is used.
 
 Each program is asked at most once per `live_ttl_s` (five minutes by
 default; Antigravity fifteen), a failure is not retried for a minute, and
-each run is ended after at most 30 seconds if it has not answered. Nothing is
-run while nobody looks at the page. `[accounts] live = false` turns all of
-this off, and the view goes back to what the tools left in their own files.
+each run is ended after at most 30 seconds if it has not answered. None of
+these three is run while nobody looks at the page. `[accounts] live = false`
+turns all of this off, and the view goes back to what the tools left in
+their own files.
+
+Claude Code is different in two ways.
+
+**Who is signed in.** The daemon runs `claude auth status --json` for each
+Claude Code home it watches, in the background: when it starts, when a
+session starts or changes model, and otherwise at most every ten minutes.
+The command prints the account, the organisation and the plan from Claude
+Code's own files. It prints no token, and it contacts nothing. The daemon
+runs it for one home at a time, with every `ANTHROPIC_*` and `CLAUDE_CODE_*`
+variable of its own environment removed, and never for a home that does not
+exist.
+
+**Allowances.** The daemon does not ask for them at all. With
+`porthole install-statusline`, Claude Code's status line command is
+`porthole statusline`, which Claude Code itself runs and hands the figures
+to. That command posts them to the daemon over the local socket, waits at
+most 150 ms, and prints the status line; if the daemon is not there it
+prints the line all the same. The daemon accepts them only for a session
+kept in a home it watches, as it does for hooks, and stores the two
+percentages and their reset times per account in `ledger/quota.json` under
+its state directory. Installing changes one key, `statusLine`, in the home's
+`settings.json`; what was there is remembered under `statusline/` in the
+state directory and put back by `porthole uninstall-statusline`. With
+claude-swap installed, its figures are used as before and it is claude-swap
+that contacts the service.
+
+**Token counts** are read from the agents' own session files and kept in
+`ledger/ledger.json` under the state directory: totals per day and model,
+and for each reply already counted a hash of its id, so that it is counted
+once. Neither holds any text of a session.
+
+## Your own agents
+
+An `[[agent]]` table in the [configuration](../guide/config.md#agent-your-own-agents)
+names a command that starts a session, `launch`. It is trusted like the
+`binary` of a built-in agent: the daemon runs it as written, in the terminal
+it starts, as you. Only the configuration file can set it. A phone that
+starts a session of the agent supplies the same values it can for a
+built-in one (a session id to resume, a permission mode, a model, an effort
+and the prompt), each checked the same way and placed after the launcher,
+the prompt behind `--`. The launcher is run without a shell unless it names
+one, and a shell it names does not evaluate those values again.
+
+The key your launcher gives the CLI stays with the launcher. The daemon
+reads one variable of a running agent's environment, the one that names its
+home, and nothing else of it.
 
 ## Push relay
 

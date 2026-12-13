@@ -4,6 +4,79 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
+## Unreleased
+
+Daemon:
+
+- **Ready sessions are in the order they finished.** The time a session was
+  last active is now the time of its last turn. Before, a session Claude
+  Code had compacted while idle was dated with the day it started and sank
+  to the bottom of the list, a compaction alone could make a session look
+  freshly active, and hooks moved the time back and forth between scans.
+  Every app version shows the corrected order.
+- **Agents of your own.** An `[[agent]]` table in the configuration turns
+  Claude Code run from another home, for instance against your own model
+  server, into an agent with its own name, colour, history and entry under
+  **New session**, started by your launcher. Such a session was shown as
+  plain Claude, labelled with whichever account the default home was on,
+  and lost from the history when it ended. See
+  [Configuration](../guide/config.md#agent-your-own-agents).
+- **Token counts.** The daemon adds up the tokens each Claude Code session,
+  and each session of an agent built on it, used: by day and by model, kept
+  across restarts and after the session files are gone. With prices set for
+  an agent, an estimated cost.
+- **Claude Code's login without claude-swap.** The daemon asks Claude Code
+  who is signed in, shows the account and plan, and tags each session with
+  the account of the home it runs from.
+- **Allowances without claude-swap.** `porthole install-statusline` has
+  Claude Code report its five-hour and weekly allowance through its status
+  line, around a status line you already have. Optional, like hooks. See
+  [Accounts and usage](../guide/sessions.md#accounts-and-usage).
+- **Modes follow the home.** The permission modes offered for Claude Code
+  and for an agent built on it are the ones the home's `settings.json`
+  allows: Auto is left out where it is switched off, and **New session**
+  starts in the home's default mode. `modes` in an `[[agent]]` table lists
+  them by hand.
+- **Accounts & usage lists what was found.** A Codex section no longer
+  appears on a machine where nobody is signed in to Codex.
+- `install-hooks`, `uninstall-hooks` and the two status line commands take
+  `--agent <id>`; `wrap` takes an agent's id; `doctor` and `status` list
+  your agents.
+- **A session that is still working no longer shows "waiting for you".** With
+  the optional hooks installed, Claude Code reports that its prompt has been
+  quiet for a minute, and it does so while a background agent or command is
+  still running. The daemon read that as a request for an answer. It now
+  reads it as the end of a turn: the session shows ready, or working while
+  background work runs, and no "needs input" notice is sent for it. A session
+  missing from Claude Code's own session list stayed on "waiting for you"
+  until its next turn; that no longer happens.
+- Every change of a session's status is written to the log with what caused
+  it (a hook, the three-second reading, or the terminal screen), so a status
+  that looks wrong can be traced:
+  `journalctl --user -u porthole | grep msg=status`.
+
+App 1.4, on TestFlight:
+
+- **Code blocks wrap.** Long lines in a code block break at the edge of the
+  screen, so a changelog or a message an agent wrote in a block reads
+  without scrolling sideways. A button on each block, and **Wrap code
+  blocks** in Settings, switch every block back to whole lines that scroll.
+- **Working sessions keep their places.** The Working group is in the order
+  the sessions were started and no longer reshuffles as agents write.
+  Sessions with the same time no longer swap places.
+- **Accounts & usage** shows who is signed in to Claude Code without
+  claude-swap, the allowances from the status line, a token card per agent
+  (today, 7 days, 30 days, by model, with an estimated cost where prices
+  are set), and a section for each agent of your own, in its colour. It has
+  a section only for an agent found on the machine, and no longer mentions
+  claude-swap where it is not installed.
+- The mode sheet of a session offers only the modes its home allows.
+- A session that waits on an approval the app has no card for now says so,
+  "An approval is waiting in the terminal", with **Open terminal**. It showed
+  nothing, so the session looked as if it was working. See
+  [troubleshooting](troubleshooting.md#sessions).
+- The demo has an agent of the owner's and token counts.
+
 ## App 1.3
 
 Sent to App Review on 2026-12-13. On the App Store it follows 1.1 and has

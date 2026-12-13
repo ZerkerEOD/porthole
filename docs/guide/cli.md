@@ -50,7 +50,9 @@ porthole doctor
 
 Prints the config file in use, the workspaces, where `tmux`, `crabitty` (or
 why it is not used), the terminal new sessions start in, each agent CLI
-(`claude`, `codex`, `agy`, `copilot`) and `cswap` were found, each agent profile the
+(`claude`, `codex`, `agy`, `copilot`) and `cswap` were found, each
+[agent of your own](config.md#agent-your-own-agents) with its home and
+whether its launcher was found (or why it was left out), each agent profile the
 daemon will watch and whether the optional hooks are installed in it (and, if
 they are, whether the binary they run is still there), and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
@@ -61,7 +63,7 @@ opens the daemon's port in it.
 ### `install-hooks`
 
 ```
-porthole install-hooks [--<agent>-home <dir>] [--no-<agent>]
+porthole install-hooks [--<agent>-home <dir>] [--no-<agent>] [--agent <id>]
 ```
 
 Hooks are optional: Porthole works without them, and
@@ -87,6 +89,10 @@ for new sessions; running sessions keep their old hook set.
 | `--no-codex` | skip Codex |
 | `--no-antigravity` | skip Antigravity CLI |
 | `--no-copilot` | skip Copilot CLI |
+| `--agent <id>` | install into the home of this [agent of your own](config.md#agent-your-own-agents) and nowhere else; repeat it for several |
+
+A run without `--agent` is about the built-in agents only: an agent of your
+own has a home of its own, and gets hooks when you name it.
 
 Each agent is handled on its own: a problem with one is reported and the
 others are still installed. An agent that is not on this machine (its command
@@ -99,8 +105,11 @@ to merge by hand.
 ### `uninstall-hooks`
 
 ```
-porthole uninstall-hooks [--<agent>-home <dir>]
+porthole uninstall-hooks [--<agent>-home <dir>] [--agent <id>]
 ```
+
+With `--agent`, removes the hooks from that agent's home and from nowhere
+else. Without it:
 
 Removes the hooks from Claude Code's settings, the `notify` line Porthole
 added to Codex's `config.toml`, the `porthole` entry from Antigravity's
@@ -112,6 +121,42 @@ Remove the hooks before you delete the `porthole` binary. Copilot's hook line
 falls back to "no answer" when the binary is gone, so its prompts keep
 working, but the hooks then run for nothing on every turn.
 `porthole doctor` reports hooks whose binary is not there.
+
+### `install-statusline`
+
+```
+porthole install-statusline [--claude-home <dir>] [--agent <id>]
+```
+
+Optional. Makes `porthole statusline` Claude Code's status line command, so
+that the five-hour and weekly allowances Claude Code reports to its status
+line reach the daemon and the app's **Accounts & usage** page; see
+[Accounts and usage](sessions.md#accounts-and-usage). It changes one key,
+`statusLine`, in the home's `settings.json`.
+
+A status line you already have is kept: Porthole's command runs it and shows
+what it prints. Without one, the line shows the model, the folder and the two
+figures. The figures appear after the first reply of a session started after
+the install, and only for a login to a plan. With claude-swap installed this
+is not needed.
+
+| Flag | Meaning |
+|---|---|
+| `--claude-home <dir>` | `CLAUDE_CONFIG_DIR` to install into (default `~/.claude`) |
+| `--agent <id>` | install into the home of this [agent of your own](config.md#agent-your-own-agents) and nowhere else; repeat it for several |
+
+Running it again changes nothing, unless the command names a binary at
+another path: it is then pointed at this one. `porthole install` does the
+same for a home that already has it.
+
+### `uninstall-statusline`
+
+```
+porthole uninstall-statusline [--claude-home <dir>] [--agent <id>]
+```
+
+Puts back the status line that was there before, or none when there was
+none. A status line that is not Porthole's is left as it is.
 
 ### `config`
 
@@ -144,7 +189,9 @@ porthole status
 ```
 
 Prints the version, machine name, pid, uptime, session and device counts,
-whether a terminal the daemon can drive and cswap were detected, the bound addresses with the interface
+whether a terminal the daemon can drive and cswap were detected, each
+[agent of your own](config.md#agent-your-own-agents) with its home, whether
+it is in use and how many sessions it has, the bound addresses with the interface
 and kind (loopback, lan, vpn) of each, the last ten connection attempts
 from phones (time, source address, path, result and device), and the last
 ten commands run from a phone with **Run in a window** (id, session, state,
@@ -230,17 +277,21 @@ under workspaces, and recent directories.
 ### `wrap`
 
 ```
-porthole wrap <claude|codex|antigravity|copilot> [args...]
+porthole wrap <claude|codex|antigravity|copilot|agent id> [args...]
 ```
 
 Starts the CLI inside a tmux session in the current directory, so the app can
 control it, and attaches your terminal. Extra arguments are passed to the CLI.
+With the id of an [agent of your own](config.md#agent-your-own-agents) it
+runs that agent's launcher.
 Inside tmux already, it opens a new window instead of nesting. In a Crabitty
 window, where the CLI is controllable as it is, it starts the CLI in place
 and tmux is not needed.
 
 ## Internal commands
 
-The hooks call `porthole hook` and `porthole codex-notify`. Both are hidden
-and exit without an error when the daemon is down, so the CLIs keep working. `porthole client` is a hidden developer tool: a pinned-TLS WebSocket
+The hooks call `porthole hook` and `porthole codex-notify`, and Claude Code
+calls `porthole statusline` when the status line is installed. All three are
+hidden and exit without an error when the daemon is down, so the CLIs keep
+working. `porthole client` is a hidden developer tool: a pinned-TLS WebSocket
 client for exercising the protocol from the command line.

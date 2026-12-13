@@ -160,9 +160,14 @@ just online, reconnecting, offline or unreachable.
 
 ![Accounts and usage](../assets/screens/accounts.png){ width="260" }
 
-One section per agent. With [claude-swap](https://github.com/ZerkerEOD/claude-swap)
-installed on the machine, Claude Code's section shows which account is
-active, how much of each quota window is used and when it resets. Codex,
+One section per agent. Claude Code's section shows who is signed in and the
+plan, and how many tokens its sessions used today, in the last 7 days and in
+the last 30. Its five-hour and weekly allowances appear once the machine
+has the [status line](../guide/sessions.md#accounts-and-usage) installed or
+runs [claude-swap](https://github.com/ZerkerEOD/claude-swap), which also
+lists every account it manages. An
+[agent of your own](../guide/config.md#agent-your-own-agents) has a section
+with its token counts, and an estimated cost if you gave it prices. Codex,
 Antigravity and Copilot each show their account, plan and limits; opening
 the page has the machine ask each tool for current figures, and each
 section says whether what it shows is live or read from the tool's files.
@@ -179,6 +184,10 @@ list.
   Claude's latest reply), or **Last read position** (where you left off,
   with a thin "New since you were here" line above anything that arrived
   since). The position is remembered on the phone for each session.
+- **Wrap code blocks** (on by default) breaks long lines in a code block at
+  the edge of the screen. Off, each line stays whole and the block scrolls
+  sideways, which keeps columns of aligned output in line. The button beside
+  **Copy** on any code block changes the same setting.
 - **Notify while connected** shows local notifications for permission prompts
   and input requests while the app is open or kept alive.
 - **Show session names in notifications** (app 1.2, on by default) decides

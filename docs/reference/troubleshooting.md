@@ -67,6 +67,28 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     add the directory to `profiles` in config.toml to watch it always. Check
     `porthole sessions`.
 
+**A session of my own agent shows as Claude**
+:   Claude Code run from another home against your own server is plain
+    Claude to the daemon until an
+    [`[[agent]]` table](../guide/config.md#agent-your-own-agents) names that
+    home. Restart the daemon after adding it. `porthole doctor` lists each
+    agent and says when one was left out: a home whose `projects` directory
+    is a link into `~/.claude` keeps its sessions there and cannot be told
+    apart from Claude Code.
+
+**My agent does not start from the app**
+:   The session is started by the `launch` command in its `[[agent]]` table,
+    with the CLI's flags after it. Attach to the terminal session to see
+    what it printed. The usual causes: a fish launcher without `"--"` as its
+    last element, so fish reads the flags as its own; a launcher that does
+    not pass its arguments on; or one that needs something from your login
+    shell (a key store, a variable) that the daemon's terminal does not have.
+
+**The ready sessions are not in the order they finished**
+:   They are ordered by each session's last turn. Daemon 0.3.1 and older
+    lost track of that for a session Claude Code had compacted while idle,
+    and showed it with the date it was started. Update the daemon.
+
 **No repositories in New session**
 :   Nothing has been recorded and no session has run anywhere yet. Run
     `porthole add` inside a repository, or `porthole add --workspace ~/code`
@@ -80,6 +102,23 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     `porthole install-hooks` ran; restart the session. A held prompt also
     falls back to the terminal after `permission_timeout_s` (60 s) with no
     answer, so an old prompt may already have been answered at the keyboard.
+
+**A session says "needs approval" but there is no approval to answer**
+:   The app shows "An approval is waiting in the terminal". The prompt is
+    open on the machine, and the daemon could not hand it to the phone: with
+    hooks nobody answered within `permission_timeout_s`, and after that (or
+    without hooks) the prompt is read off the terminal screen. A terminal
+    window too small to show the prompt cannot be read; a panel squeezed to
+    one or two rows is the usual case. Make that window taller on the machine
+    and the approval appears in the app, or tap **Open terminal** and answer
+    it there.
+
+**A session shows the wrong status**
+:   The daemon logs every status change with its cause. On Linux:
+    `journalctl --user -u porthole | grep msg=status`. A line reads
+    `msg=status session=claude:… from=busy to=idle via="hook Stop"`; `via` is
+    a hook event, `scan` (the three-second reading, with what Claude Code
+    itself reported) or `screen`.
 
 **Hooks are installed but nothing arrives faster, or `doctor` says "NOT WORKING"**
 :   The hooks name the path of the `porthole` binary they were installed
@@ -122,11 +161,21 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     A Codex, Antigravity or Copilot session shows "unknown" until its
     transcript records the start or the end of a turn.
 
-**No account or quota information**
-:   [claude-swap](https://github.com/ZerkerEOD/claude-swap) must be on the
-    daemon's `PATH`. The systemd unit and launchd agent set a fixed `PATH`;
-    edit it if cswap lives elsewhere, and `[cswap] enabled` must not be
-    `false`.
+**No allowance figures for Claude Code**
+:   The page shows who is signed in and the token counts without any setup.
+    The five-hour and weekly figures need one of two things. Run
+    `porthole install-statusline` on the machine, then start a new session:
+    the figures appear after its first reply, and only for a login to a
+    plan. Or install [claude-swap](https://github.com/ZerkerEOD/claude-swap),
+    which must be on the daemon's `PATH`; the systemd unit and launchd agent
+    set a fixed `PATH`, so edit it if cswap lives elsewhere, and
+    `[cswap] enabled` must not be `false`.
+
+**The token counts look too low**
+:   On its first run the daemon reads the session files of the last 45 days
+    and says so on the page while it does. Sessions older than that, and
+    sessions whose files were already removed, were never counted. Days are
+    cut at midnight in the machine's time zone, not the phone's.
 
 ## Notifications
 

@@ -20,8 +20,10 @@ From the phone you can:
   the conversation;
 - send a photo for Claude to look at, and see the images Claude looked at or
   produced;
-- start a new session in a repository, and see which account is working and
-  how much quota is left.
+- start a new session in a repository, and see which account is working,
+  how much quota is left and how many tokens each agent used;
+- run Claude Code against a model server of your own as an agent with its
+  own name, history and token counts.
 
 <p align="center">
   <img src="docs/assets/screens/home.png" width="200" alt="Home: sessions from two machines, the ones that need you first">

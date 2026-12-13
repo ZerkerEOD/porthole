@@ -24,7 +24,7 @@ what the CLI reports:
 | Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start |
 | Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
 | Attachments, and opening files an agent names by path | yes | yes | yes | yes |
-| Account and usage | with claude-swap | live rate limits | live limits per model group | live plan quotas, with the GitHub CLI |
+| Account and usage | the login and token counts; allowances with the status line or claude-swap | live rate limits | live limits per model group | live plan quotas, with the GitHub CLI |
 
 The sections below that describe prompts, modes, queued messages, commands,
 images and subagents are about Claude Code unless they say otherwise.
@@ -319,6 +319,15 @@ account has it; Bypass only when the session was started with it. The mode
 cannot be changed while a prompt or question is open, because Tab means
 something else inside a dialog.
 
+Which modes are offered follows the `settings.json` of the home the session
+runs from. A home that switches Auto off (`"disableAutoMode": "disable"`,
+at the top or under `permissions`) is not offered Auto, and the mode named
+by `permissions.defaultMode` is the one **New session** starts in when you
+pick none. The daemon reads that one file; for an
+[agent of your own](config.md#agent-your-own-agents) whose modes are decided
+somewhere else, list them with `modes` in its table. Claude Code has a fixed
+set of modes and no way to define another.
+
 An Antigravity CLI session has four modes: **Manual**, **Accept edits**,
 **Plan** and **Auto**. Choose one under **New session**; a session started
 without one runs in Manual, even where the CLI on its own would start in
@@ -421,6 +430,11 @@ once, open the terminal view and tap **Send now** on the key bar; it
 presses ctrl+x ctrl+s, the CLI's own key for that.
 
 ## Running a suggested command
+
+Every code block in a reply has **Copy**, and a button beside it that
+decides whether long lines wrap at the edge of the screen (the default) or
+stay whole while the block scrolls sideways. The choice applies to every
+block and is kept; it is also in Settings as **Wrap code blocks**.
 
 When Claude's reply contains a shell block, the block carries three actions:
 **Copy**, **Run with !** and **Run in a window**. Both run paths show the
@@ -568,7 +582,7 @@ green is ready, grey is over, and crimson is reserved for errors.
 | filled question mark | needs your answer | A multiple-choice question is open. |
 | shield | needs approval | A permission prompt is waiting. |
 | checklist | plan ready to approve | Plan mode has written a plan and asks how to proceed. |
-| speech bubble | waiting for you | The turn ended; the session waits for your next message. |
+| speech bubble | waiting for you | The agent asks for something the app has no card for. Answer it in the terminal. |
 | check | ready | Idle, nothing pending. |
 | stop | ended | The CLI exited. **Resume in tmux…** or **Resume in Crabitty…** restarts it. |
 | eye (trailing) | read-only | Not in tmux or a Crabitty window, so the app can watch but not type. |
@@ -584,6 +598,14 @@ same table is in the app under the **(i)** button on the home screen.
 Each session carries a status: `idle`, `busy`, `waiting_permission`,
 `waiting_input`, `exited` or `unknown`. Sessions that need you sort to the top
 of the home screen.
+
+A machine with more than three running sessions shows them in three groups.
+**Needs you** comes first. **Working** is in the order the sessions were
+started, the latest first, so a row stays where it is while its agent
+works. **Ready** is in the order the agents finished, the latest on top:
+the session at the top of Ready is the one that most recently stopped, even
+if it was started days ago. The time on each row is when its last turn
+ended.
 
 Notifications follow three rules. They are sent only for sessions you opened
 from the phone in the last seven days (viewed in the app at least once), and
@@ -609,11 +631,59 @@ machine.
 
 ## Accounts and usage
 
-If [claude-swap](https://github.com/ZerkerEOD/claude-swap) is on the
-machine's `PATH`, the daemon reads its cached account list. The app shows the
-active account and quota windows under **Accounts & usage** and tags each
-session with the account doing the work. Turn this off with
-`[cswap] enabled = false` in [config.toml](config.md).
+**Accounts & usage** has a section for each agent found on the machine: who
+is signed in, how much of the account's allowance is used where the agent
+has one, and how many tokens its sessions used. An agent nobody is signed in
+to and that was never used has no section, and a tool that is not installed
+is not mentioned.
+
+### Claude Code
+
+The daemon asks Claude Code who is signed in (`claude auth status`, which
+answers from its own files) and shows the account, the organisation and the
+plan. Each session is tagged with the account of the home it runs from.
+
+The five-hour and weekly allowances come from one of two places:
+
+- **The status line.** Claude Code tells its status line command, and
+  nothing else, how much of a plan's allowance is used. Run
+  `porthole install-statusline` on the machine and Porthole's command
+  becomes the status line and passes the figures to the daemon. A status
+  line you already have keeps working: Porthole's command runs it and shows
+  what it prints. Without one, a short line with the model, the folder and
+  the two figures is shown. The figures arrive with each reply, so the page
+  says how old they are; a session has to be started after the install, and
+  they appear after its first reply. `porthole uninstall-statusline` puts
+  back what was there. Like hooks, this is never installed unasked.
+- **[claude-swap](https://github.com/ZerkerEOD/claude-swap).** If it is on
+  the machine's `PATH`, the daemon reads its cached account list, and the
+  page shows every account it manages with its allowances. Its figures are
+  used for the accounts it lists. Turn this off with
+  `[cswap] enabled = false` in [config.toml](config.md).
+
+A login with a key instead of a plan has no such allowance, and the page
+says so.
+
+### Token counts
+
+The daemon adds up the tokens each agent's sessions used from the agent's
+own session files: input, output, cache read and cache written, the number
+of replies and of sessions, for today, the last 7 days and the last 30, in
+all and by model. The counts are kept in the daemon's state directory, so
+they survive a restart and outlast the session files, which Claude Code
+removes after a month. On its first run the daemon reads the session files
+of the last 45 days; the page says so while that is going on.
+
+This needs no account, so it is what an [agent of your own](config.md#agent-your-own-agents)
+shows: an agent pointed at your own model server has no login and no
+allowance, and its section is its token counts. With `price_in` and
+`price_out` set for it, the page also shows what the tokens come to. That is
+an estimate from the counts, not the server's bill.
+
+Token counts cover Claude Code and the agents built on it. Days are cut at
+midnight in the machine's time zone.
+
+### The other agents
 
 The other agents each get a section when someone is signed in. When you
 open the page, the daemon asks each agent's own CLI for the account's
