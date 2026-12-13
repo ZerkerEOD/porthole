@@ -4,9 +4,12 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
-## Unreleased
+## 0.3.1 (2026-12-13)
 
-Daemon 0.3.1:
+Works with every app version. App 1.2 was sent to App Review on the same
+day; its changes are listed below and arrive with it.
+
+Daemon:
 
 - **A busy minute no longer stops push.** When the relay answered a push with
   "too many" (429), the daemon dropped the phone's grant, and no push arrived

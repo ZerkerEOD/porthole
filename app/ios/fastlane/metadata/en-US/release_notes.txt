@@ -1,4 +1,5 @@
 - A notification now says which session needs you, also while the app is closed. It is opened on your phone; the relay that delivers it cannot read it.
 - New switch in Settings: Show session names in notifications. Turn it off to keep session and machine names off the lock screen.
 - Tapping a notification opens the session it is about.
+- A session opened from a notification loads by itself as soon as your computer is connected.
 - Settings shows the app's version.
