@@ -55,8 +55,8 @@ mkdir -p "$(dirname "$HOME/$DIR")"
 if [ ! -d "$HOME/$DIR/.git" ]; then git clone -q "$REPO_URL" "$HOME/$DIR"; fi
 git -C "$HOME/$DIR" fetch -q origin && git -C "$HOME/$DIR" checkout -q --detach "origin/$REF"
 cd "$HOME/$DIR/app"
-xcodebuild -version | head -1
-flutter --version | head -1
+xcodebuild -version | sed -n 1p
+flutter --version | sed -n 1p
 flutter pub get >/dev/null
 cd ios
 bundle config set --local path vendor/bundle >/dev/null
