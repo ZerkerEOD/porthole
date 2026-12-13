@@ -4,9 +4,10 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
-## Unreleased
+## App 1.3
 
-App 1.3:
+Sent to App Review on 2026-12-13. On the App Store it follows 1.1 and has
+everything listed under App 1.2 below as well; 1.2 was on TestFlight only.
 
 - **A setup guide on the first screen.** Until a machine is paired, the app
   explains that it is one half of Porthole and walks through the three
@@ -18,8 +19,8 @@ App 1.3:
 
 ## 0.3.1 (2026-12-13)
 
-Works with every app version. App 1.2 was sent to App Review on the same
-day; its changes are listed below and arrive with it.
+Works with every app version. App 1.2 went to TestFlight on the same day;
+on the App Store its changes arrive with 1.3, above.
 
 Daemon:
 
