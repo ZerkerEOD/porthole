@@ -15,9 +15,14 @@ archives:
 checksum:
   name_template: checksums.txt
 signs:
+  # One Sigstore bundle (signature, certificate and log entry) beside the
+  # checksums: cosign 3 no longer writes the separate .sig and .pem files.
+  # Verify with: cosign verify-blob --bundle checksums.txt.sigstore.json
+  #   --certificate-identity-regexp '^https://github.com/ZerkerEOD/porthole/'
+  #   --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
   - cmd: cosign
-    certificate: "${artifact}.pem"
-    args: ["sign-blob", "--yes", "--output-signature=${signature}", "--output-certificate=${certificate}", "${artifact}"]
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--yes", "--bundle=${signature}", "${artifact}"]
     artifacts: checksum
 release:
   draft: true
