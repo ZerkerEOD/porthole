@@ -77,7 +77,7 @@ With --workspace the directory itself is recorded and scanned two levels
 deep for git repositories.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}
@@ -139,7 +139,7 @@ func removeCmd() *cobra.Command {
 		Short: "Stop offering a repository or workspace added with `porthole add`",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}
@@ -189,7 +189,7 @@ func reposCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var repos []core.Repo
 			if err := server.NewLocalClient().Call(cmd.Context(), "GET", "/repos", nil, &repos, 10*time.Second); err != nil {
-				cfg, lerr := config.Load(flagConfig)
+				cfg, lerr := loadConfig()
 				if lerr != nil {
 					return lerr
 				}

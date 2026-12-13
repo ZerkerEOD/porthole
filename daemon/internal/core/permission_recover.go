@@ -382,7 +382,7 @@ func (r *Registry) recoverPermission(key string, scr *term.Screen) {
 	}
 	r.perm.addRecovered(req)
 	if s.Status != transcript.StatusWaitingPermission {
-		r.SetStatus(key, transcript.StatusWaitingPermission)
+		r.SetStatusVia(key, transcript.StatusWaitingPermission, "dialog on screen")
 	}
 	// Without a hook the screen is the first to know of this prompt; with
 	// one, the notice has gone out and the gate drops this.
@@ -495,7 +495,7 @@ func (r *Registry) applyScreen(s Session, sc provider.Screen, scr *term.Screen) 
 		return
 	}
 	closed := hadDialog || cur.Status == transcript.StatusWaitingPermission
-	if !closed && (prev != sc.Status || time.Since(cur.UpdatedAt) < screenSettle) {
+	if !closed && (prev != sc.Status || time.Since(r.lastChange(cur)) < screenSettle) {
 		return
 	}
 	if cur.Pending && sc.Status == transcript.StatusIdle {
@@ -505,7 +505,7 @@ func (r *Registry) applyScreen(s Session, sc provider.Screen, scr *term.Screen) 
 			r.upsert(cur)
 		}
 	}
-	r.SetStatus(key, sc.Status)
+	r.SetStatusVia(key, sc.Status, "screen")
 }
 
 // screenSettle is how long after a session last changed a status read off

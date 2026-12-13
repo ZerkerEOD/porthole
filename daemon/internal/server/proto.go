@@ -190,6 +190,11 @@ type (
 		Enabled   bool          `json:"enabled"`
 		Installed bool          `json:"installed"`
 		Caps      provider.Caps `json:"caps"`
+		// Base is set for an agent of the owner's: the id of the built-in
+		// agent whose CLI it is, which is what its sessions behave like.
+		// Color is the colour the owner gave it, as #RRGGBB.
+		Base  string `json:"base,omitempty"`
+		Color string `json:"color,omitempty"`
 		// Models are the models a session can be started with; empty when
 		// the daemon cannot say, and then the app offers no choice.
 		Models []provider.Model `json:"models,omitempty"`

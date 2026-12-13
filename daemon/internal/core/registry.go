@@ -19,6 +19,7 @@ import (
 	"github.com/ZerkerEOD/porthole/daemon/internal/accounts/cswap"
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/crabitty"
+	"github.com/ZerkerEOD/porthole/daemon/internal/ledger"
 	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/term"
@@ -54,6 +55,23 @@ type Registry struct {
 	// live is what each provider's CLI last answered about its account's
 	// usage, by provider name (guarded by acctMu).
 	live map[string]*liveEntry
+	// idents is who each provider's CLI said is signed in under each home
+	// (guarded by acctMu). identKick and identForce wake the account loop
+	// to ask again: for a home nothing is known about, and after a login
+	// may have changed.
+	idents     map[string]identEntry
+	identKick  chan struct{}
+	identForce chan struct{}
+	// quota is what the agents' status line commands reported (quota.go).
+	quota quotaState
+	// stateDir is where what must outlive a restart is kept; empty until
+	// SetStateDir, and then nothing is written.
+	stateDir string
+	// ledger counts the tokens the agents' sessions used (ledger.go); nil
+	// without a state directory. usage is what the account view shows of
+	// it, replaced whole when it changes (guarded by acctMu).
+	ledger *ledger.Store
+	usage  *UsageSnapshot
 
 	// provs are the agent CLIs this registry handles, in matching order.
 	// profiles holds each one's home directories, by provider name.
@@ -63,6 +81,11 @@ type Registry struct {
 	// screenStatus is what each session's pane last said the CLI is doing,
 	// for providers with a screen reader (guarded by mu).
 	screenStatus map[string]string
+	// touched is when the daemon itself last changed each session (a hook,
+	// a dialog, a status read off the screen), guarded by mu. Session.
+	// UpdatedAt is not that: it is when the session last did work, which
+	// is what the list is ordered by.
+	touched map[string]time.Time
 	// watches is what the scan keeps about each running session to raise
 	// notices without hooks (notice.go), guarded by watchMu.
 	watchMu sync.Mutex
@@ -145,7 +168,12 @@ func NewWith(cfg *config.Config, log *slog.Logger, provs []provider.Provider) *R
 		summaries:    map[string]summaryEntry{},
 		models:       map[string][]provider.Model{},
 		live:         map[string]*liveEntry{},
+		idents:       map[string]identEntry{},
+		identKick:    make(chan struct{}, 1),
+		identForce:   make(chan struct{}, 1),
+		quota:        quotaState{entries: map[string]*quotaEntry{}, installed: map[string]instEntry{}},
 		screenStatus: map[string]string{},
+		touched:      map[string]time.Time{},
 		watches:      map[string]*watch{},
 		runs:         map[string]map[string]*runState{},
 		kick:         make(chan struct{}, 1),
@@ -305,6 +333,7 @@ func (r *Registry) Run(ctx context.Context) {
 	r.LoadRuns(ctx)
 	r.indexHistory()
 	go r.accountsLoop(ctx)
+	go r.ledgerLoop(ctx)
 	go r.modelsLoop(ctx)
 	scanT := time.NewTicker(3 * time.Second)
 	tailT := time.NewTicker(300 * time.Millisecond)
@@ -343,12 +372,40 @@ func (r *Registry) Sessions() []Session {
 		out = append(out, *s)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Running != out[j].Running {
-			return out[i].Running
+		a, b := &out[i], &out[j]
+		if a.Running != b.Running {
+			return a.Running
 		}
-		return out[i].UpdatedAt.After(out[j].UpdatedAt)
+		// Equal times fall back on the start and then the key, so that two
+		// calls give the same order.
+		if !a.UpdatedAt.Equal(b.UpdatedAt) {
+			return a.UpdatedAt.After(b.UpdatedAt)
+		}
+		if !a.StartedAt.Equal(b.StartedAt) {
+			return a.StartedAt.After(b.StartedAt)
+		}
+		return a.Key < b.Key
 	})
 	return out
+}
+
+// touch notes that the daemon changed a session just now.
+func (r *Registry) touch(key string) {
+	r.mu.Lock()
+	r.touched[key] = time.Now()
+	r.mu.Unlock()
+}
+
+// lastChange is when a session last moved, by its own work or by the
+// daemon's hand.
+func (r *Registry) lastChange(s Session) time.Time {
+	r.mu.RLock()
+	t := r.touched[s.Key]
+	r.mu.RUnlock()
+	if s.UpdatedAt.After(t) {
+		return s.UpdatedAt
+	}
+	return t
 }
 
 // Get returns one session.
@@ -363,13 +420,25 @@ func (r *Registry) Get(key string) (Session, bool) {
 }
 
 // upsert stores s and notifies listeners when it changed.
-func (r *Registry) upsert(s Session) {
+func (r *Registry) upsert(s Session) { r.upsertVia(s, "") }
+
+// upsertVia is upsert for a caller that knows why the status may differ:
+// via names the source (a hook event, the scan, the screen) in the log line
+// every status change leaves. The journal is the only record of why a
+// session was shown as waiting.
+func (r *Registry) upsertVia(s Session, via string) {
 	r.mu.Lock()
 	old, had := r.sessions[s.Key]
 	changed := !had || !sameSession(*old, s)
 	cp := s
 	r.sessions[s.Key] = &cp
 	r.mu.Unlock()
+	if had && old.Status != s.Status {
+		if via == "" {
+			via = "update"
+		}
+		r.log.Info("status", "session", s.Key, "from", old.Status, "to", s.Status, "via", via)
+	}
 	if had && old.Status != s.Status && s.Status == transcript.StatusBusy {
 		// A CLI without a prompt hook: its transcript turning busy is the
 		// only sign of a new prompt. Sessions with one reset on the hook
@@ -389,6 +458,7 @@ func (r *Registry) remove(key string) {
 	_, had := r.sessions[key]
 	delete(r.sessions, key)
 	delete(r.screenStatus, key)
+	delete(r.touched, key)
 	// Drop the session's subagent followers with it.
 	prefix := key + "#"
 	for k := range r.followers {
@@ -533,7 +603,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
 		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Debug: r.log.Debug}
 		for _, l := range p.Live(ctx, env) {
-			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, StartedAt: l.StartedAt}
+			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt}
 			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
 				s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
 				s.Terminal = lp.pane.Backend
@@ -574,7 +644,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		s.Terminal = ""
 		s.Question, s.Queued = nil, nil
 		s.Agents = stopAgents(s.Agents)
-		r.upsert(s)
+		r.upsertVia(s, "scan: process gone")
 		r.dropWatch(s.Key)
 	}
 	for _, k := range pendings {
@@ -621,15 +691,32 @@ func (r *Registry) finishLive(s *Session, path string) {
 		}
 	}
 	placeholder := ""
-	if spawnedHere && sp.Provider == s.Provider {
+	if spawnedHere && r.family(sp.Provider) == r.family(s.Provider) {
+		// The session in the pane is the one that was started there. It
+		// usually is the provider asked for; when a launcher of the owner's
+		// starts the CLI from another home, it is the agent of that home,
+		// and the placeholder must not wait for one that never comes.
+		if sp.Provider != s.Provider {
+			r.log.Warn("a session started as one agent runs as another", "asked", sp.Provider, "runs", s.Provider, "pane", s.PaneID)
+		}
 		s.Spawned = true
-		placeholder = s.Provider + ":pending:" + s.PaneID
+		placeholder = sp.Provider + ":pending:" + s.PaneID
 		r.mu.Lock()
 		delete(r.spawned, s.PaneID)
 		r.mu.Unlock()
 	}
+	// A session of an agent of the owner's that is seen for the first time
+	// may have been known as its base's until the agent was defined: what a
+	// phone kept under that key (whether it opened the session, which
+	// decides its notifications) moves to the new one.
+	formerKey := ""
+	if prev == nil && placeholder == "" {
+		if base := r.family(s.Provider); base != s.Provider {
+			formerKey = base + ":" + s.ID
+		}
+	}
 	if s.Account == "" {
-		s.Account = r.accountFor(s.Provider, acct)
+		s.Account = r.accountFor(s.Provider, s.Profile, acct)
 	}
 	if path != "" {
 		if sum, ok := r.summarize(s.Provider, path); ok {
@@ -671,6 +758,11 @@ func (r *Registry) finishLive(s *Session, path string) {
 		s.Model = fl.model
 	}
 	holdBusy(s)
+	via := "scan"
+	if s.scanned != "" {
+		via += ": " + s.scanned
+	}
+	s.scanned = ""
 	if s.UpdatedAt.IsZero() {
 		if prev != nil && !prev.UpdatedAt.IsZero() {
 			s.UpdatedAt = prev.UpdatedAt
@@ -681,12 +773,46 @@ func (r *Registry) finishLive(s *Session, path string) {
 			s.UpdatedAt = time.Now()
 		}
 	}
-	r.upsert(*s)
+	r.upsertVia(*s, via)
 	if placeholder != "" {
 		// The real session is in place; tell clients, then drop the placeholder.
 		r.each(func(l Listener) { l.SessionReplaced(placeholder, s.Key) })
 		r.remove(placeholder)
 	}
+	if formerKey != "" {
+		r.each(func(l Listener) { l.SessionReplaced(formerKey, s.Key) })
+	}
+}
+
+// movedKey returns the key a session is known under now. A session of a
+// home the owner has since defined an agent for was "<base>:<id>" and is
+// "<agent>:<id>"; what was saved under the old key belongs to the new one.
+func (r *Registry) movedKey(key string) string {
+	if _, ok := r.Get(key); ok {
+		return key
+	}
+	prov, id, ok := strings.Cut(key, ":")
+	if !ok {
+		return key
+	}
+	for _, p := range r.provs {
+		if provider.BaseOf(p) != prov {
+			continue
+		}
+		if _, ok := r.Get(p.Name() + ":" + id); ok {
+			return p.Name() + ":" + id
+		}
+	}
+	return key
+}
+
+// family is the built-in provider a provider belongs to: itself, or for an
+// agent of the owner's the one whose CLI it runs.
+func (r *Registry) family(name string) string {
+	if p, ok := r.Provider(name); ok {
+		return provider.Family(p)
+	}
+	return name
 }
 
 func firstNonEmpty(ss ...string) string {
@@ -985,8 +1111,8 @@ func (r *Registry) pumpLocked(f *follower, notify, reflect bool) error {
 			}
 		}
 		if changed {
-			s.UpdatedAt = time.Now()
-			r.upsert(s)
+			r.touch(s.Key)
+			r.upsertVia(s, "transcript")
 		}
 		if closed {
 			// Answered in the terminal: the next notice starts a new wait.
@@ -1023,8 +1149,9 @@ func (r *Registry) SetQuestion(key string, items []QuestionItem) *Question {
 		return s.Question
 	}
 	q := &Question{ID: newQuestionID(), Questions: items, SetAt: time.Now()}
-	s.Question, s.Status, s.UpdatedAt = q, transcript.StatusWaitingInput, time.Now()
-	r.upsert(s)
+	s.Question, s.Status = q, transcript.StatusWaitingInput
+	r.touch(key)
+	r.upsertVia(s, "question")
 	r.log.Info("question pending", "session", key, "id", q.ID, "questions", len(items))
 	r.gate.Question(key, questionText(q))
 	return q
@@ -1036,11 +1163,12 @@ func (r *Registry) ClearQuestion(key, id string) {
 	if !ok || s.Question == nil || (id != "" && s.Question.ID != id) {
 		return
 	}
-	s.Question, s.UpdatedAt = nil, time.Now()
+	s.Question = nil
 	if s.Status == transcript.StatusWaitingInput {
 		s.Status = transcript.StatusBusy
 	}
-	r.upsert(s)
+	r.touch(key)
+	r.upsertVia(s, "question closed")
 	// Answered or gone: the next notice starts a new wait.
 	r.gate.Reset(key)
 }
@@ -1293,7 +1421,7 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 		return Session{}, err
 	}
 	r.log.Info("spawned", "provider", req.Provider, "dir", dir, "terminal", tb.Name(), "terminal_session", name, "pane", pane)
-	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, Terminal: tb.Name(), StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + req.Provider + "…", Model: req.Model}
+	ph := Session{Key: req.Provider + ":pending:" + pane, ID: "pending", Provider: req.Provider, Cwd: dir, Repo: filepath.Base(dir), Status: transcript.StatusBusy, Running: true, Controllable: true, PaneID: pane, TmuxSession: name, Terminal: tb.Name(), StartedAt: time.Now(), UpdatedAt: time.Now(), Spawned: true, Pending: true, Title: "Starting " + startName(p) + "…", Model: req.Model}
 	if modes := p.Caps().Modes; len(modes) > 0 {
 		// The first mode is the one the CLI starts in when asked for none.
 		ph.PermissionMode = firstNonEmpty(req.PermissionMode, modes[0])
@@ -1303,6 +1431,16 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	r.mu.Unlock()
 	r.upsert(ph)
 	return ph, nil
+}
+
+// startName is what a session that is starting is called until it has a
+// title: the provider's id, as it always was, or for an agent of the
+// owner's the name the owner gave it.
+func startName(p provider.Provider) string {
+	if provider.BaseOf(p) != "" {
+		return p.Label()
+	}
+	return p.Name()
 }
 
 // insideWorkspace resolves dir and checks the app may start sessions there:
@@ -1474,7 +1612,11 @@ func (r *Registry) Skills(prov, repo string) []provider.Skill {
 
 // SetStatus overrides a session's status (used by hooks). A status other
 // than waiting_input means the dialog, if any, is gone.
-func (r *Registry) SetStatus(key, status string) {
+func (r *Registry) SetStatus(key, status string) { r.SetStatusVia(key, status, "") }
+
+// SetStatusVia is SetStatus with the source of the change, for the status
+// log (see upsertVia).
+func (r *Registry) SetStatusVia(key, status, via string) {
 	s, ok := r.Get(key)
 	if !ok {
 		return
@@ -1484,8 +1626,8 @@ func (r *Registry) SetStatus(key, status string) {
 		s.Question = nil
 	}
 	holdBusy(&s)
-	s.UpdatedAt = time.Now()
-	r.upsert(s)
+	r.touch(key)
+	r.upsertVia(s, via)
 }
 
 // SetDenied records an action auto mode refused.
@@ -1495,7 +1637,7 @@ func (r *Registry) SetDenied(key, tool string) {
 		return
 	}
 	s.LastDenied = &DeniedTool{Tool: tool, At: time.Now()}
-	s.UpdatedAt = time.Now()
+	r.touch(key)
 	r.upsert(s)
 }
 

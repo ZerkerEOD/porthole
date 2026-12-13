@@ -61,7 +61,11 @@ func (Provider) DecodeHook(body []byte) (provider.HookEvent, error) {
 		switch h.NotificationType {
 		case "permission_prompt":
 			ev.Kind = provider.HookWaitingPermission
-		case "idle_prompt", "agent_needs_input", "elicitation_dialog":
+		case "idle_prompt":
+			// Sent once the prompt has been quiet for a minute, also while
+			// background work runs. The turn is over; nothing is asked.
+			ev.Kind = provider.HookIdle
+		case "agent_needs_input", "elicitation_dialog":
 			ev.Kind, ev.Message = provider.HookWaitingInput, h.Message
 		}
 	case "PermissionRequest":

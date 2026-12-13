@@ -23,6 +23,7 @@ import (
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
 	"github.com/ZerkerEOD/porthole/daemon/internal/core"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/push"
 	"github.com/ZerkerEOD/porthole/daemon/internal/version"
 )
@@ -91,7 +92,11 @@ func (s *Server) features(ctx context.Context) map[string]bool {
 	// terminal.close work. Both need a terminal the daemon can drive.
 	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true, "close": tmuxOK, "terminals": tmuxOK}
 	for _, p := range s.reg.Providers() {
-		f[p.Name()] = s.reg.Enabled(p.Name())
+		// The switches are what apps from before hello.providers read, and
+		// those know the built-in agents only.
+		if provider.BaseOf(p) == "" {
+			f[p.Name()] = s.reg.Enabled(p.Name())
+		}
 	}
 	return f
 }
@@ -101,7 +106,17 @@ func (s *Server) providers() []ProviderInfo {
 	out := []ProviderInfo{}
 	for _, p := range s.reg.Providers() {
 		_, err := exec.LookPath(s.reg.Binary(p))
-		out = append(out, ProviderInfo{ID: p.Name(), Label: p.Label(), Enabled: s.reg.Enabled(p.Name()), Installed: err == nil, Caps: p.Caps(), Models: s.reg.Models(p.Name())})
+		info := ProviderInfo{ID: p.Name(), Label: p.Label(), Enabled: s.reg.Enabled(p.Name()), Installed: err == nil, Caps: p.Caps(), Models: s.reg.Models(p.Name()), Base: provider.BaseOf(p)}
+		if a, ok := s.cfg.Agent(p.Name()); ok {
+			info.Color = a.Color
+			// An agent with a launcher is started by it: that is what has
+			// to be there.
+			if len(a.Launch) > 0 {
+				_, err := exec.LookPath(a.Launch[0])
+				info.Installed = err == nil
+			}
+		}
+		out = append(out, info)
 	}
 	return out
 }

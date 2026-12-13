@@ -70,6 +70,9 @@ type Session struct {
 	// launched in the last pendingTaskMaxAge that have not reported
 	// completion. Kept off the wire; it feeds status and notices.
 	PendingTasks int `json:"-"`
+	// scanned is where the live scan read Status from, for the status log.
+	// finishLive clears it before the session is stored.
+	scanned string
 }
 
 // sameSession reports whether a and b hold the same values. Session holds
@@ -161,6 +164,15 @@ type AccountsSnapshot struct {
 	Claude    any                         `json:"claude,omitempty"` // cswap JSON as-is (schemaVersion 1)
 	Codex     *Codex                      `json:"codex,omitempty"`
 	Providers map[string]*ProviderAccount `json:"providers,omitempty"`
+	// Direct is what a built-in provider's own CLI says about the account
+	// its default home is signed in to, by provider name. It is beside the
+	// keys above and not in them: "claude" is claude-swap's document, and an
+	// app from before this key would draw a second section for a "claude"
+	// under Providers.
+	Direct map[string]*ProviderAccount `json:"direct,omitempty"`
+	// Usage is the tokens each agent's sessions used, by day and model,
+	// when the daemon keeps a ledger of them.
+	Usage *UsageSnapshot `json:"usage,omitempty"`
 }
 
 // Codex is the Codex account view assembled from auth.json and rollouts.

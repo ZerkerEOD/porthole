@@ -17,10 +17,19 @@ import (
 // Name is the provider id of Claude Code.
 const Name = "claude"
 
-// Provider is the Claude Code integration.
-type Provider struct{}
+// Provider is the Claude Code integration. The zero value is Claude Code
+// itself; with agent set it is one of the owner's agents built on it, which
+// is the same CLI run from another home under another name.
+type Provider struct {
+	agent *provider.InstanceSpec
+	// fam is set on Claude Code itself while the owner has agents built on
+	// it: the homes it leaves to them.
+	fam *family
+}
 
 var (
+	_ provider.Instancer       = Provider{}
+	_ provider.Based           = Provider{}
 	_ provider.Provider        = Provider{}
 	_ provider.HookInstaller   = Provider{}
 	_ provider.ModelLister     = Provider{}
@@ -30,18 +39,40 @@ var (
 	_ provider.SessionExtras   = Provider{}
 )
 
-func (Provider) Name() string              { return Name }
-func (Provider) Label() string             { return "Claude" }
-func (Provider) DefaultBinary() string     { return "claude" }
-func (Provider) DefaultProfileDir() string { return DefaultProfileDir() }
+func (p Provider) Name() string {
+	if p.agent != nil {
+		return p.agent.ID
+	}
+	return Name
+}
 
-func (Provider) Caps() provider.Caps {
+func (p Provider) Label() string {
+	if p.agent != nil {
+		if p.agent.Label != "" {
+			return p.agent.Label
+		}
+		return p.agent.ID
+	}
+	return "Claude"
+}
+
+func (Provider) DefaultBinary() string { return "claude" }
+
+func (p Provider) DefaultProfileDir() string {
+	if p.agent != nil {
+		return p.agent.Home
+	}
+	return DefaultProfileDir()
+}
+
+func (p Provider) Caps() provider.Caps {
 	return provider.Caps{
 		Hooks:     true,
 		Approvals: true,
 		Questions: true,
-		// The order the app offers them in when starting a session.
-		Modes:      []string{"default", "plan", "acceptEdits", "auto"},
+		// The order the app offers them in when starting a session; the
+		// first is the one a session starts in when asked for none.
+		Modes:      p.modes(),
 		ModeSwitch: true,
 		Queue:      true,
 		Bang:       true,
@@ -59,8 +90,16 @@ func (Provider) Caps() provider.Caps {
 }
 
 // Match recognises the native binary and the npm install, which runs as
-// "node /path/claude ..." (or under bun).
-func (Provider) Match(p proc.Process) bool {
+// "node /path/claude ..." (or under bun). While the owner has agents built
+// on Claude Code, a process is the one's whose home it runs from.
+func (p Provider) Match(pr proc.Process) bool {
+	if !isCLI(pr) {
+		return false
+	}
+	return !p.split() || p.owns(storeOf(homeOf(pr.PID)))
+}
+
+func isCLI(p proc.Process) bool {
 	if p.Name == "claude" {
 		return true
 	}
@@ -68,10 +107,19 @@ func (Provider) Match(p proc.Process) bool {
 	return len(f) >= 2 && (p.Name == "node" || p.Name == "bun") && strings.HasSuffix(f[1], "/claude")
 }
 
-func (Provider) Profiles(extra []string, procs map[int]proc.Process) []provider.Profile {
+// Profiles are the homes this provider watches. An agent has the one it was
+// given, whether or not anything runs there or it exists yet; Claude Code
+// has the rest.
+func (p Provider) Profiles(extra []string, procs map[int]proc.Process) []provider.Profile {
+	if p.agent != nil {
+		return []provider.Profile{{Dir: p.agent.Home, Store: storeOf(p.agent.Home)}}
+	}
 	var out []provider.Profile
-	for _, p := range Profiles(extra, procs) {
-		out = append(out, provider.Profile{Dir: p.Dir, Store: p.Projects})
+	for _, pr := range Profiles(extra, procs) {
+		if p.fam.taken(pr.Projects) {
+			continue
+		}
+		out = append(out, provider.Profile{Dir: pr.Dir, Store: pr.Projects})
 	}
 	return out
 }
@@ -80,7 +128,12 @@ func (Provider) Profiles(extra []string, procs map[int]proc.Process) []provider.
 // Claude process that list does not name (older builds) is matched to the
 // newest transcript in its working directory's project folder that was
 // written since the process started.
-func (Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Live {
+func (p Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Live {
+	if p.agent != nil && len(env.Procs) == 0 {
+		// Nothing of this agent runs: do not start the CLI to be told so,
+		// which would also create a home that is not there yet.
+		return nil
+	}
 	var out []provider.Live
 	seen := map[string]bool{}
 	claimed := map[int]bool{}
@@ -97,6 +150,10 @@ func (Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Live 
 			if a.SessionID == "" {
 				continue
 			}
+			if p.split() && a.PID > 0 && !p.owns(storeOf(homeOf(a.PID))) {
+				// A session of another home, should the CLI list one.
+				continue
+			}
 			l := provider.Live{SessionID: a.SessionID, Cwd: a.Cwd, ProfileDir: prof.Dir, Path: TranscriptPath(prof, a.Cwd, a.SessionID), PID: a.PID, Kind: a.Kind, Title: a.Name}
 			if a.StartedAt > 0 {
 				l.StartedAt = time.UnixMilli(a.StartedAt)
@@ -110,6 +167,10 @@ func (Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Live 
 				l.Status = transcript.StatusWaitingInput
 			default:
 				l.Status = transcript.StatusUnknown
+			}
+			l.Detail = "claude says " + a.Status
+			if a.WaitingFor != "" {
+				l.Detail += " (" + a.WaitingFor + ")"
 			}
 			claimed[a.PID] = true
 			seen[a.SessionID] = true
@@ -147,7 +208,7 @@ func (Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Live 
 				break
 			}
 			seen[id] = true
-			out = append(out, provider.Live{SessionID: id, Cwd: cwd, ProfileDir: pp.Dir, Path: best, PID: pr.PID, Kind: "interactive", Status: transcript.StatusUnknown, StartedAt: started})
+			out = append(out, provider.Live{SessionID: id, Cwd: cwd, ProfileDir: pp.Dir, Path: best, PID: pr.PID, Kind: "interactive", Status: transcript.StatusUnknown, Detail: "not in claude's session list", StartedAt: started})
 			break
 		}
 	}
@@ -187,7 +248,13 @@ var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 // Models lists the aliases the CLI resolves to its latest models, then the
 // full names recent sessions ran on. The CLI has no command that lists
 // what an account can use, and it accepts any full model name.
-func (Provider) Models(_ context.Context, env provider.ModelEnv) []provider.Model {
+func (p Provider) Models(_ context.Context, env provider.ModelEnv) []provider.Model {
+	if p.agent != nil {
+		// An agent talks to a server of the owner's: Anthropic's aliases
+		// mean nothing there. What its sessions ran on is all that is known,
+		// unless the configuration lists the models.
+		return provider.SeenModels(env.Seen, 6, nil)
+	}
 	out := []provider.Model{
 		{ID: "fable", Label: "Fable (latest)"},
 		{ID: "opus", Label: "Opus (latest)"},
@@ -199,8 +266,20 @@ func (Provider) Models(_ context.Context, env provider.ModelEnv) []provider.Mode
 
 // SpawnArgv builds `claude [--resume id] [--permission-mode m] [--model m]
 // [--effort e] [-- prompt]`. The prompt follows "--" so it is never read as a flag.
-func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, error) {
+//
+// An agent is started by its launcher, with the same flags after it; one
+// without a launcher by the binary with the home set. The launcher comes
+// from the owner's configuration alone: nothing in a request is put before
+// it or changes it.
+func (p Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, error) {
 	argv := []string{binary}
+	if p.agent != nil {
+		if len(p.agent.Launch) > 0 {
+			argv = append([]string(nil), p.agent.Launch...)
+		} else {
+			argv = []string{"env", homeEnv + "=" + p.agent.Home, binary}
+		}
+	}
 	if req.Resume != "" {
 		if !provider.SafeArg(req.Resume) {
 			return nil, errors.New("bad resume id")
@@ -231,11 +310,31 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 	return argv, nil
 }
 
-func (Provider) Skills(profileDir, repo string) []provider.Skill { return Skills(profileDir, repo) }
+func (p Provider) Skills(profileDir, repo string) []provider.Skill {
+	out := Skills(profileDir, repo)
+	if p.agent != nil {
+		for i := range out {
+			out[i].Provider = p.agent.ID
+		}
+	}
+	return out
+}
 
 // OwnsTranscript accepts a path inside the projects directory of a given
-// profile, of ~/.claude, or of the daemon's own CLAUDE_CONFIG_DIR.
-func (Provider) OwnsTranscript(profileDirs []string, path string) bool {
+// profile, of ~/.claude, or of the daemon's own CLAUDE_CONFIG_DIR. An agent
+// accepts what is in its own home's and nothing else, and Claude Code
+// leaves those alone whatever profile is named.
+func (p Provider) OwnsTranscript(profileDirs []string, path string) bool {
+	if p.agent != nil {
+		return inside(storeOf(p.agent.Home), path)
+	}
+	if p.fam != nil {
+		for _, h := range p.fam.homes {
+			if inside(storeOf(h), path) {
+				return false
+			}
+		}
+	}
 	dirs := append([]string(nil), profileDirs...)
 	if h, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, filepath.Join(h, ".claude"))

@@ -3,9 +3,11 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/ledger"
 	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
@@ -161,7 +163,9 @@ type Live struct {
 	Kind       string // interactive|background
 	Title      string
 	Status     string // a transcript.Status* value
-	StartedAt  time.Time
+	// Detail is where Status came from, in the CLI's own words, for the log.
+	Detail    string
+	StartedAt time.Time
 }
 
 // SpawnRequest is what the app may ask for when starting a session.
@@ -303,6 +307,7 @@ const (
 	HookStop              = "stop"               // the turn ended
 	HookWaitingPermission = "waiting_permission" // a permission dialog is on screen
 	HookWaitingInput      = "waiting_input"      // the CLI waits for the user
+	HookIdle              = "idle"               // the prompt has sat unused for a while; nothing is asked
 	HookPermissionRequest = "permission_request" // a decision is requested; the reply may carry it
 	HookQuestion          = "question"           // a question dialog is about to open; ToolInput holds it
 	HookQuestionClosed    = "question_closed"    // the question dialog was answered
@@ -407,6 +412,82 @@ type AccountReader interface {
 	AccountEmail(profileDir string) string
 }
 
+// Identity is who a CLI is signed in as under one home.
+type Identity struct {
+	// SignedIn is false when the home holds no login: nobody signed in, or
+	// the CLI is pointed at a server by whatever starts it.
+	SignedIn bool
+	Email    string
+	Org      string
+	// Plan is the account's plan as the CLI names it ("max", "team").
+	Plan string
+	// Auth is how the CLI is signed in: AuthSubscription, or the CLI's own
+	// word for anything else (an API key, a cloud provider).
+	Auth string
+}
+
+// AuthSubscription is Identity.Auth for a login to a plan with allowances
+// that renew, as opposed to a key that is billed by use.
+const AuthSubscription = "subscription"
+
+// IdentityReader is implemented by providers whose CLI can say who is
+// signed in under a home. It runs the CLI, so the registry calls it in the
+// background and keeps the answer; it must not use the network or read a
+// credential itself.
+type IdentityReader interface {
+	Identity(ctx context.Context, binary, profileDir string) (Identity, error)
+}
+
+// StatusFeed is what a CLI hands its status line command that says how
+// much of the account's allowance is used.
+type StatusFeed struct {
+	SessionID      string
+	TranscriptPath string
+	// RateLimits are nil when the CLI gave none: a login without renewing
+	// allowances, or a session that has not had its first reply.
+	RateLimits *transcript.RateLimits
+}
+
+// StatusLine is implemented by providers whose CLI runs a status line
+// command and gives it the account's usage. The command is Porthole's own
+// and forwards what it is given; the daemon holds no credential and asks
+// no service.
+type StatusLine interface {
+	// ParseStatusLine reads what the CLI gave the command.
+	ParseStatusLine(body []byte) (StatusFeed, error)
+	// InstallStatusLine makes binary's command the status line of a home,
+	// around the one the person has. stateDir is where what was there is
+	// remembered. It returns the file it wrote.
+	InstallStatusLine(profileDir, binary, stateDir string) (changed bool, file string, err error)
+	// UninstallStatusLine puts back what was there.
+	UninstallStatusLine(profileDir, stateDir string) (changed bool, err error)
+	StatusLineInstalled(profileDir string) bool
+	// StatusLineBinary is the program the installed command runs, "" when
+	// it is not installed.
+	StatusLineBinary(profileDir string) string
+}
+
+// UsageFile is a session file whose replies' token use can be read.
+type UsageFile struct {
+	Path    string
+	Size    int64
+	ModTime time.Time
+}
+
+// UsageScanner is implemented by providers whose session files record what
+// each reply used, so that the daemon can keep totals by day and model. It
+// reads the agent's own files and nothing else.
+type UsageScanner interface {
+	// UsageFiles lists the session files under a store that changed since
+	// a time, those of subagents included.
+	UsageFiles(store string, since time.Time) []UsageFile
+	// ScanUsage reads the replies recorded in path from offset on. next is
+	// where the next reading starts: after the last whole line read, which
+	// is before the end of the file when its last line is still being
+	// written or when there was more than one call should take in.
+	ScanUsage(path string, offset int64) (replies []ledger.Reply, next int64, err error)
+}
+
 // AccountStat is one figure about an account that has no place in the
 // rate-limit windows: a labelled value with an optional line of detail.
 type AccountStat struct {
@@ -491,6 +572,108 @@ var ErrNoLiveSource = errors.New("no live source")
 // account view, and keeps the answer for a while.
 type LiveUsageReader interface {
 	LiveUsage(ctx context.Context, env LiveUsageEnv) (AccountUsage, error)
+}
+
+// ---- the owner's own agents ----
+
+// InstanceSpec describes one agent of the owner's: a built-in provider's CLI
+// run from a home directory of its own, under a name of its own.
+type InstanceSpec struct {
+	// ID is the agent's provider name, Label what people see.
+	ID, Label string
+	// Base names the built-in provider whose CLI this is.
+	Base string
+	// Home is the CLI's home directory for this agent.
+	Home string
+	// Launch starts a session of the agent; the provider's own flags follow
+	// it. Empty, the base binary is run with the home set.
+	Launch []string
+	// Modes are the permission modes to offer for the agent, when the
+	// owner lists them; empty, the provider works them out.
+	Modes []string
+}
+
+// Instancer is a built-in provider whose CLI can be run from other homes as
+// other agents.
+type Instancer interface {
+	// WithInstances returns this provider told which homes are no longer
+	// its own, and one provider per spec that can be an agent. A spec that
+	// cannot comes back in skipped, by id, with the reason.
+	WithInstances(specs []InstanceSpec) (base Provider, instances []Provider, skipped map[string]string)
+}
+
+// Based is a provider that may be an agent built on another: Base names
+// the built-in provider, and is empty for a built-in one.
+type Based interface {
+	Base() string
+}
+
+// BaseOf returns the built-in provider p is an agent of, or "" when p is
+// built in.
+func BaseOf(p Provider) string {
+	if b, ok := p.(Based); ok {
+		return b.Base()
+	}
+	return ""
+}
+
+// Family is the built-in provider p belongs to: its base, or itself.
+func Family(p Provider) string {
+	if b := BaseOf(p); b != "" {
+		return b
+	}
+	return p.Name()
+}
+
+// Configure registers the owner's agents after their bases, replacing the
+// agents of an earlier call. It returns what the owner should be told about
+// agents that were left out, and an error when a spec names a base that
+// cannot have agents.
+func Configure(specs []InstanceSpec) (warnings []string, err error) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	var builtin []Provider
+	for _, p := range regAll {
+		if BaseOf(p) == "" {
+			builtin = append(builtin, p)
+		}
+	}
+	byBase := map[string][]InstanceSpec{}
+	for _, sp := range specs {
+		var base Provider
+		for _, p := range builtin {
+			if p.Name() == sp.ID {
+				return nil, fmt.Errorf("agent %q: that name is a built-in agent's", sp.ID)
+			}
+			if p.Name() == sp.Base {
+				base = p
+			}
+		}
+		if base == nil {
+			return nil, fmt.Errorf("agent %q: base %q is not an agent this build knows", sp.ID, sp.Base)
+		}
+		if _, ok := base.(Instancer); !ok {
+			return nil, fmt.Errorf("agent %q: %s cannot be run as another agent yet", sp.ID, base.Label())
+		}
+		byBase[sp.Base] = append(byBase[sp.Base], sp)
+	}
+	var out []Provider
+	for _, p := range builtin {
+		in, ok := p.(Instancer)
+		if !ok {
+			out = append(out, p)
+			continue
+		}
+		base, insts, skipped := in.WithInstances(byBase[p.Name()])
+		out = append(append(out, base), insts...)
+		for _, sp := range byBase[p.Name()] {
+			if why := skipped[sp.ID]; why != "" {
+				warnings = append(warnings, fmt.Sprintf("agent %q is not used: %s", sp.ID, why))
+			}
+		}
+	}
+	regAll = out
+	return warnings, nil
 }
 
 // ---- registry ----

@@ -42,7 +42,7 @@ func Profiles(extra []string, procs map[int]proc.Process) []Profile {
 		if p.Name != "claude" && !strings.Contains(p.Args, "/claude ") && !strings.HasSuffix(p.Args, "/claude") {
 			continue
 		}
-		if v := proc.Environ(pid)["CLAUDE_CONFIG_DIR"]; v != "" {
+		if v := proc.EnvValue(pid, homeEnv); v != "" {
 			cands = append(cands, v)
 		}
 	}
@@ -71,7 +71,9 @@ type Agent struct {
 	StartedAt int64  `json:"startedAt"`
 	SessionID string `json:"sessionId"`
 	Name      string `json:"name"`
-	Status    string `json:"status"` // busy|idle|...
+	Status    string `json:"status"` // busy|idle|waiting|...
+	// WaitingFor says what a waiting session waits for ("permission prompt").
+	WaitingFor string `json:"waitingFor"`
 }
 
 // Agents asks Claude Code for its running sessions under a profile.
@@ -145,7 +147,8 @@ func Summarize(path string) (*Info, error) {
 	if err != nil {
 		return nil, err
 	}
-	info := &Info{Path: path, Size: st.Size(), UpdatedAt: st.ModTime()}
+	// UpdatedAt is filled at the end, from the last work the file records.
+	info := &Info{Path: path, Size: st.Size()}
 	info.SessionID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
 
 	scan := func(r io.Reader, fn func(e entry)) {
@@ -184,6 +187,11 @@ func Summarize(path string) (*Info, error) {
 		}
 		applyMeta(info, e)
 	})
+	// applyMeta leaves the time of the last work entry it saw in UpdatedAt;
+	// the head's and the tail's are kept apart, so that a tail without any
+	// does not fall back on a time from the session's first minutes unseen.
+	headWork := info.UpdatedAt
+	info.UpdatedAt = time.Time{}
 	if st.Size() > headBytes {
 		start := st.Size() - tailBytes
 		if start < headBytes {
@@ -194,11 +202,122 @@ func Summarize(path string) (*Info, error) {
 			_, _ = r.ReadBytes('\n') // skip partial
 			scan(r, func(e entry) { applyMeta(info, e) })
 		}
+		if info.UpdatedAt.IsZero() {
+			// Nothing but metadata in the tail: a compaction writes its
+			// summary and then more attachments than the tail holds. Look
+			// further back for the turn that came before it.
+			info.UpdatedAt = workBefore(f, headBytes, start)
+		}
+	}
+	if info.UpdatedAt.IsZero() {
+		info.UpdatedAt = headWork
+	}
+	if info.UpdatedAt.IsZero() {
+		info.UpdatedAt = st.ModTime()
 	}
 	if info.Title == "" {
 		info.Title = info.FirstPrompt
 	}
 	return info, nil
+}
+
+// workWindows are how far back workBefore reads, one step at a time, before
+// it gives up: a compaction leaves a few hundred KB behind the last turn.
+var workWindows = []int64{512 << 10, 2 << 20, 8 << 20}
+
+// workLineMax bounds one line read by workBefore. A longer line (a pasted
+// image) is passed over; the reply next to it carries nearly the same time.
+const workLineMax = 1 << 20
+
+// workBefore returns the time of the last work entry among the lines that
+// start in [floor, end), reading backwards in growing windows and stopping
+// at the first window that has one.
+func workBefore(f *os.File, floor, end int64) time.Time {
+	for _, w := range workWindows {
+		if end <= floor {
+			break
+		}
+		from := end - w
+		if from < floor {
+			from = floor
+		}
+		if t := lastWork(f, from, end); !t.IsZero() {
+			return t
+		}
+		end = from
+	}
+	return time.Time{}
+}
+
+// lastWork returns the time of the last work entry among the lines that
+// start in [from, to). A line that starts before to is read whole, so no
+// line is lost between two windows.
+func lastWork(f *os.File, from, to int64) time.Time {
+	pos := from
+	if from > 0 {
+		// Start one byte early: when from is the start of a line, the
+		// newline before it is all that gets skipped.
+		pos = from - 1
+	}
+	if _, err := f.Seek(pos, io.SeekStart); err != nil {
+		return time.Time{}
+	}
+	r := bufio.NewReaderSize(f, 64<<10)
+	// readLine returns one line without its newline, nil when it is longer
+	// than workLineMax, and how many bytes it took from the file.
+	readLine := func() (line []byte, n int64, err error) {
+		long := false
+		for {
+			chunk, e := r.ReadSlice('\n')
+			n += int64(len(chunk))
+			if !long {
+				if len(line)+len(chunk) > workLineMax {
+					long, line = true, nil
+				} else {
+					line = append(line, chunk...)
+				}
+			}
+			if e == bufio.ErrBufferFull {
+				continue
+			}
+			return line, n, e
+		}
+	}
+	if from > 0 {
+		_, n, err := readLine()
+		pos += n
+		if err != nil {
+			return time.Time{}
+		}
+	}
+	var last time.Time
+	for pos < to {
+		line, n, err := readLine()
+		pos += n
+		if len(line) > 0 {
+			var e struct {
+				Type      string `json:"type"`
+				Timestamp string `json:"timestamp"`
+				IsCompact bool   `json:"isCompactSummary"`
+			}
+			if json.Unmarshal(line, &e) == nil && isWork(e.Type, e.IsCompact) {
+				if t := parseTime(e.Timestamp); !t.IsZero() {
+					last = t
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	return last
+}
+
+// isWork reports whether a transcript entry is the user or the agent doing
+// something. The summary a compaction writes is neither: Claude Code
+// compacts idle sessions by itself, and that must not make one look busy.
+func isWork(typ string, compact bool) bool {
+	return (typ == "user" || typ == "assistant") && !compact
 }
 
 func applyMeta(info *Info, e entry) {
@@ -218,10 +337,8 @@ func applyMeta(info *Info, e entry) {
 		if json.Unmarshal(e.Message, &m) == nil && m.Model != "" {
 			info.Model = m.Model
 		}
-		if t := parseTime(e.Timestamp); !t.IsZero() {
-			info.UpdatedAt = t
-		}
-	case "user":
+	}
+	if isWork(e.Type, e.IsCompact) {
 		if t := parseTime(e.Timestamp); !t.IsZero() {
 			info.UpdatedAt = t
 		}

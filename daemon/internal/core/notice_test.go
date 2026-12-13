@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -270,6 +271,34 @@ func TestScanNoticeBesideHooks(t *testing.T) {
 	n.scan(idle)
 	n.scan(idle)
 	n.want("done", "done")
+}
+
+// Every status change leaves one line saying where it came from; a scan
+// that changes nothing leaves none.
+func TestStatusChangeIsLogged(t *testing.T) {
+	n := newNoticeRig(t, provider.Caps{Hooks: true, PromptHook: true})
+	var buf bytes.Buffer
+	n.r.log = slog.New(slog.NewTextHandler(&buf, nil))
+	n.scan(idle)
+	n.scan(idle)
+	if strings.Contains(buf.String(), "msg=status") {
+		t.Fatalf("a first sight or an unchanged scan was logged:\n%s", buf.String())
+	}
+	n.scan(busy)
+	n.r.SetStatusVia(noticeKey, idle, "hook Stop")
+	n.r.SetStatus(noticeKey, waitIn)
+	for _, want := range []string{
+		"msg=status session=fake:s1 from=idle to=busy via=scan",
+		`msg=status session=fake:s1 from=busy to=idle via="hook Stop"`,
+		"msg=status session=fake:s1 from=idle to=waiting_input via=update",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, buf.String())
+		}
+	}
+	if got := strings.Count(buf.String(), "msg=status"); got != 3 {
+		t.Errorf("%d status lines, want 3:\n%s", got, buf.String())
+	}
 }
 
 // A CLI that records busy and idle only in its transcript (Codex) has its

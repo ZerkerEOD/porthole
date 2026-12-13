@@ -44,7 +44,7 @@ func main() {
 	}
 	root.PersistentFlags().StringVar(&flagConfig, "config", "", "config file (default ~/.config/porthole/config.toml)")
 	root.PersistentFlags().StringVar(&flagLogLevel, "log-level", "info", "debug|info|warn|error")
-	root.AddCommand(serveCmd(), pairCmd(), devicesCmd(), sessionsCmd(), statusCmd(), installHooksCmd(), uninstallHooksCmd(), hookCmd(), codexNotifyCmd(), wrapCmd(), doctorCmd(), configCmd(), clientCmd(), addCmd(), removeCmd(), reposCmd(), installCmd())
+	root.AddCommand(serveCmd(), pairCmd(), devicesCmd(), sessionsCmd(), statusCmd(), installHooksCmd(), uninstallHooksCmd(), hookCmd(), statusLineCmd(), installStatusLineCmd(), uninstallStatusLineCmd(), codexNotifyCmd(), wrapCmd(), doctorCmd(), configCmd(), clientCmd(), addCmd(), removeCmd(), reposCmd(), installCmd())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
@@ -75,7 +75,7 @@ func serveCmd() *cobra.Command {
 			if os.Geteuid() == 0 {
 				return errors.New("refusing to run as root; run porthole as the user who owns the sessions")
 			}
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}
@@ -83,6 +83,9 @@ func serveCmd() *cobra.Command {
 				return err
 			}
 			log := logger()
+			for _, w := range agentWarnings {
+				log.Warn(w)
+			}
 			if allowPublic {
 				log.Warn("PUBLIC BIND ENABLED: the daemon will accept connections from any address. This is not the intended deployment.")
 			}
@@ -93,6 +96,7 @@ func serveCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			reg := core.New(cfg, log)
+			reg.SetStateDir(config.StateDir())
 			srv := server.New(cfg, reg, store, log, allowPublic)
 			local := server.NewLocal(cfg, reg, store, srv, log)
 			errc := make(chan error, 3)
@@ -124,6 +128,7 @@ func serveCmd() *cobra.Command {
 			stop()
 			time.Sleep(200 * time.Millisecond)
 			store.Flush() // write a pending opened-set save
+			reg.Flush()   // and what the usage ledger counted since its last save
 			return nil
 		},
 	}
@@ -277,6 +282,15 @@ func statusCmd() *cobra.Command {
 			}
 			fmt.Printf("porthole %s (%s) pid %d up %s\n", st.Version, st.Name, st.PID, st.Uptime)
 			fmt.Printf("sessions: %d (%d running)  devices: %d  terminal: %v  cswap: %v\n", st.Sessions, st.Running, st.Devices, st.Tmux, st.Cswap)
+			if len(st.Agents) > 0 {
+				fmt.Println("your agents:")
+				tw := tabwriter.NewWriter(os.Stdout, 2, 8, 2, ' ', 0)
+				fmt.Fprintln(tw, "  ID\tNAME\tBASE\tHOME\tSTATE\tSESSIONS")
+				for _, a := range st.Agents {
+					fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%d (%d running)\n", a.ID, a.Label, a.Base, a.Home, a.State, a.Sessions, a.Running)
+				}
+				tw.Flush()
+			}
 			fmt.Println("listening on:")
 			printListeners(st.Listeners)
 			fmt.Println("recent connections (newest first):")
@@ -399,9 +413,40 @@ func doctorCmd() *cobra.Command {
 	}
 }
 
+// doctorAgents prints the owner's agents: which are in use, where each
+// keeps its sessions and whether its launcher is there.
+func doctorAgents(cfg *config.Config, check func(string) string) {
+	for _, a := range cfg.Agents {
+		p, ok := provider.Get(a.ID)
+		switch {
+		case !ok:
+			fmt.Printf("agent %s (%s): NOT USED\n", a.ID, a.Name())
+		case !cfg.Provider(a.ID).On():
+			fmt.Printf("agent %s (%s): switched off in the configuration\n", a.ID, a.Name())
+		default:
+			fmt.Printf("agent %s (%s): %s run from %s\n", a.ID, a.Name(), a.Base, p.DefaultProfileDir())
+		}
+		if _, err := os.Stat(a.Home); err != nil && ok {
+			fmt.Println("  home: not there yet; it is created the first time the agent is started")
+		}
+		switch {
+		case len(a.Launch) == 0:
+			fmt.Println("  launch: none; the app starts it as", cfg.Provider(a.ID).Binary, "with the home set")
+		default:
+			fmt.Println("  launch:", strings.Join(a.Launch, " "), "->", check(a.Launch[0]))
+			if filepath.Base(a.Launch[0]) == "fish" && a.Launch[len(a.Launch)-1] != "--" {
+				fmt.Println(`          fish needs "--" as the last element, or it reads the session's flags as its own`)
+			}
+		}
+	}
+	for _, w := range agentWarnings {
+		fmt.Println("  " + w)
+	}
+}
+
 // doctor prints the environment checks; shared by `doctor` and `install`.
 func doctor(ctx context.Context) error {
-	cfg, err := config.Load(flagConfig)
+	cfg, err := loadConfig()
 	if err != nil {
 		fmt.Println("config: ERROR", err)
 		return fmt.Errorf("fix the configuration file, then run doctor again")
@@ -430,9 +475,14 @@ func doctor(ctx context.Context) error {
 		fmt.Println("terminal for new sessions: Crabitty when it is installed, else tmux")
 	}
 	for _, p := range provider.All() {
-		fmt.Println(p.Name()+":", check(binaryOf(cfg, p)))
+		// An agent of the owner's runs its base's binary and is listed
+		// further down, with its launcher.
+		if provider.BaseOf(p) == "" {
+			fmt.Println(p.Name()+":", check(binaryOf(cfg, p)))
+		}
 	}
 	fmt.Println("cswap:", check("cswap"), "(optional)")
+	doctorAgents(cfg, check)
 	for _, p := range provider.All() {
 		hi, hasHooks := p.(provider.HookInstaller)
 		for _, prof := range p.Profiles(cfg.Profiles, nil) {
@@ -442,7 +492,11 @@ func doctor(ctx context.Context) error {
 			}
 			switch bin := staleHook(hi, prof.Dir); {
 			case !hi.HooksInstalled(prof.Dir):
-				fmt.Println("  hooks: not installed (optional; `porthole install-hooks` adds them)")
+				if provider.BaseOf(p) != "" {
+					fmt.Println("  hooks: not installed (optional; `porthole install-hooks --agent " + p.Name() + "` adds them)")
+				} else {
+					fmt.Println("  hooks: not installed (optional; `porthole install-hooks` adds them)")
+				}
 			case bin != "":
 				fmt.Println("  hooks: NOT WORKING: they run", bin+", which is not there.")
 				fmt.Println("         `porthole install-hooks` points them at this binary; `porthole uninstall-hooks` removes them.")
@@ -477,7 +531,7 @@ func configCmd() *cobra.Command {
 		Use:   "config",
 		Short: "Print the effective configuration and paths",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}

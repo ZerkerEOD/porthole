@@ -195,8 +195,35 @@ func TestPinClaudeHookLifecycle(t *testing.T) {
 	e.wantStatus(transcript.StatusExited)
 }
 
+// Claude Code sends idle_prompt once its prompt has been quiet for a minute,
+// also while a background agent is still working. It asks nothing: the
+// session reads as idle, not as waiting for an answer, and the most it sends
+// is the done notice of a turn end, once.
+func TestPinClaudeHookIdleNotice(t *testing.T) {
+	e := newHookEnv(t, nil)
+	e.hook("SessionStart", nil)
+	e.hook("UserPromptSubmit", map[string]any{"prompt": "go"})
+	e.wantStatus(transcript.StatusBusy)
+	e.hook("Notification", map[string]any{"notification_type": "idle_prompt", "message": "Claude is waiting for your input"})
+	e.wantStatus(transcript.StatusIdle)
+	e.wantNotes() // no input notice; the done notice waits out the debounce
+	deadline := time.Now().Add(6 * time.Second)
+	for len(e.notes()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	e.wantNotes("done:fix-login-bug")
+	e.hook("Notification", map[string]any{"notification_type": "idle_prompt", "message": "again"})
+	e.wantStatus(transcript.StatusIdle)
+	e.wantNotes("done:fix-login-bug")
+
+	// An open permission prompt is not closed by it.
+	e.hook("Notification", map[string]any{"notification_type": "permission_prompt", "message": "Claude needs your permission"})
+	e.hook("Notification", map[string]any{"notification_type": "idle_prompt", "message": "again"})
+	e.wantStatus(transcript.StatusWaitingPermission)
+}
+
 func TestPinClaudeHookInputNotice(t *testing.T) {
-	for _, typ := range []string{"idle_prompt", "agent_needs_input", "elicitation_dialog"} {
+	for _, typ := range []string{"agent_needs_input", "elicitation_dialog"} {
 		e := newHookEnv(t, nil)
 		e.hook("SessionStart", nil)
 		e.hook("Notification", map[string]any{"notification_type": typ, "message": "Claude is waiting for your input"})

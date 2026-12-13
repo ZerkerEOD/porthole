@@ -136,6 +136,11 @@ func TestSpawnConfiguredBinary(t *testing.T) {
 }
 
 func TestSpawnPlaceholderMode(t *testing.T) {
+	// The mode a Claude Code session starts in is the one its home's
+	// settings name: the test must not read those of whoever runs it.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	cases := []struct {
 		req  SpawnRequest
 		want string
@@ -155,6 +160,22 @@ func TestSpawnPlaceholderMode(t *testing.T) {
 		if ph.PermissionMode != c.want {
 			t.Errorf("%+v: placeholder mode = %q, want %q", c.req, ph.PermissionMode, c.want)
 		}
+	}
+
+	// A home whose settings start sessions in another mode: a session
+	// started with none asked for is shown in that one.
+	other := t.TempDir()
+	t.Setenv("HOME", other)
+	if err := os.MkdirAll(filepath.Join(other, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, ".claude", "settings.json"), []byte(`{"permissions":{"defaultMode":"auto"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, repo, _ := spawnRegistry(t)
+	ph, err := r.Spawn(context.Background(), SpawnRequest{Provider: "claude", Dir: repo})
+	if err != nil || ph.PermissionMode != ModeAuto {
+		t.Errorf("with defaultMode auto: placeholder mode = %q (%v)", ph.PermissionMode, err)
 	}
 }
 

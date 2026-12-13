@@ -169,6 +169,35 @@ func TestFakeHookQuestionAndPlan(t *testing.T) {
 	}
 }
 
+// The idle notice asks nothing of the user. It ends a turn the stop hook
+// did not report, sends no input notice, and leaves an open permission
+// prompt or question as it is.
+func TestFakeHookIdle(t *testing.T) {
+	e := newFakeHookEnv(t)
+	e.event(provider.HookSessionStart, nil)
+	e.event(provider.HookPrompt, nil)
+	e.event(provider.HookIdle, nil)
+	e.wantStatus(transcript.StatusIdle)
+
+	e.event(provider.HookPrompt, nil)
+	e.event(provider.HookWaitingPermission, nil)
+	e.event(provider.HookIdle, nil)
+	e.wantStatus(transcript.StatusWaitingPermission)
+
+	e.event(provider.HookPrompt, nil)
+	e.event(provider.HookQuestion, map[string]any{"tool": "ask", "input": map[string]any{"questions": []any{map[string]any{
+		"question": "Which one?", "header": "Pick", "options": []any{map[string]any{"label": "A"}, map[string]any{"label": "B"}},
+	}}}})
+	e.event(provider.HookIdle, nil)
+	e.wantStatus(transcript.StatusWaitingInput)
+	if s, _ := e.reg.Get("fake:s1"); s.Question == nil {
+		t.Fatal("the idle notice closed an open question")
+	}
+	if got, want := e.notes(), []string{"fake/input:Which one?"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("notes = %q, want %q", got, want)
+	}
+}
+
 // A held permission request is answered in the provider's own reply form.
 func TestFakeHookPermissionDecision(t *testing.T) {
 	e := newFakeHookEnv(t)

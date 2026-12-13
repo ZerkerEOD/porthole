@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -47,6 +48,149 @@ type ProviderAccount struct {
 	Refreshing bool `json:"refreshing,omitempty"`
 	// LiveError is why the last attempt to ask failed.
 	LiveError string `json:"live_error,omitempty"`
+	// Org, Auth and Home are what the CLI itself says about the login:
+	// the organisation, how it is signed in (provider.AuthSubscription, or
+	// the CLI's word for a key) and which home directory this is about.
+	// SignedOut is set when the home holds no login.
+	Org       string `json:"org,omitempty"`
+	Auth      string `json:"auth,omitempty"`
+	Home      string `json:"home,omitempty"`
+	SignedOut bool   `json:"signed_out,omitempty"`
+	// QuotaFeed says where the status line feed stands for this login:
+	// FeedOff, FeedWaiting or FeedOn. Empty when it does not apply.
+	QuotaFeed string `json:"quota_feed,omitempty"`
+}
+
+// identEntry is what a provider's CLI last said about who is signed in
+// under one home.
+type identEntry struct {
+	id provider.Identity
+	at time.Time
+}
+
+// How identities are paced: how long an answer is kept, and how long the
+// CLI may take to give one.
+var (
+	identTTL     = 10 * time.Minute
+	identTimeout = 5 * time.Second
+)
+
+func identKey(prov, home string) string { return prov + "\x00" + filepath.Clean(home) }
+
+// identity returns what is known about who is signed in under a home.
+func (r *Registry) identity(prov, home string) (provider.Identity, bool) {
+	if home == "" {
+		return provider.Identity{}, false
+	}
+	r.acctMu.RLock()
+	defer r.acctMu.RUnlock()
+	e, ok := r.idents[identKey(prov, home)]
+	return e.id, ok
+}
+
+// refreshIdentities asks the CLIs that can who is signed in under each home
+// they are watched in, and puts the answers in the account view. An answer
+// younger than identTTL is kept unless force is set. It runs CLIs, so it is
+// for the background; it reports whether the view changed.
+func (r *Registry) refreshIdentities(ctx context.Context, force bool) bool {
+	type ask struct {
+		p    provider.Provider
+		ir   provider.IdentityReader
+		home string
+	}
+	var cands, asks []ask
+	for _, p := range r.provs {
+		ir, ok := p.(provider.IdentityReader)
+		if !ok || !r.Enabled(p.Name()) {
+			continue
+		}
+		homes := []string{p.DefaultProfileDir()}
+		for _, pr := range r.profilesOf(p.Name()) {
+			homes = append(homes, pr.Dir)
+		}
+		seen := map[string]bool{}
+		for _, h := range homes {
+			if k := identKey(p.Name(), h); !seen[k] {
+				seen[k] = true
+				cands = append(cands, ask{p, ir, h})
+			}
+		}
+	}
+	now := time.Now()
+	r.acctMu.RLock()
+	for _, c := range cands {
+		if e, had := r.idents[identKey(c.p.Name(), c.home)]; had && !force && now.Sub(e.at) < identTTL {
+			continue
+		}
+		asks = append(asks, c)
+	}
+	r.acctMu.RUnlock()
+	changed := false
+	for _, a := range asks {
+		// The CLI would create a home that is not there.
+		if _, err := os.Stat(a.home); err != nil {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, identTimeout)
+		id, err := a.ir.Identity(c, r.Binary(a.p), a.home)
+		cancel()
+		if err != nil {
+			r.log.Debug("identity", "provider", a.p.Name(), "home", a.home, "err", err)
+			continue
+		}
+		r.acctMu.Lock()
+		k := identKey(a.p.Name(), a.home)
+		if old, had := r.idents[k]; !had || old.id != id {
+			changed = true
+		}
+		r.idents[k] = identEntry{id: id, at: time.Now()}
+		r.acctMu.Unlock()
+	}
+	if !changed {
+		return false
+	}
+	r.acctMu.Lock()
+	r.applyIdentitiesLocked()
+	r.acctMu.Unlock()
+	return true
+}
+
+// applyIdentitiesLocked writes what the CLIs said about their default homes
+// into the account view: a built-in provider's under Direct, an agent of
+// the owner's under Providers like any other account. acctMu must be held.
+func (r *Registry) applyIdentitiesLocked() {
+	for _, p := range r.provs {
+		if _, ok := p.(provider.IdentityReader); !ok {
+			continue
+		}
+		home := p.DefaultProfileDir()
+		e, ok := r.idents[identKey(p.Name(), home)]
+		if !ok {
+			continue
+		}
+		var a *ProviderAccount
+		if provider.BaseOf(p) == "" {
+			if r.accts.Direct == nil {
+				r.accts.Direct = map[string]*ProviderAccount{}
+			}
+			if a = r.accts.Direct[p.Name()]; a == nil {
+				a = &ProviderAccount{}
+				r.accts.Direct[p.Name()] = a
+			}
+		} else {
+			a = r.account(p.Name())
+		}
+		a.Email, a.Org, a.Plan, a.Auth, a.Home, a.SignedOut = e.id.Email, e.id.Org, e.id.Plan, e.id.Auth, home, !e.id.SignedIn
+	}
+}
+
+// wantIdentity asks for the identities to be read again soon: a session
+// runs under a home nothing is known about yet.
+func (r *Registry) wantIdentity() {
+	select {
+	case r.identKick <- struct{}{}:
+	default:
+	}
 }
 
 // Where an account's usage figures come from.
@@ -246,6 +390,7 @@ func (r *Registry) account(name string) *ProviderAccount {
 // the registry keeps updating. acctMu must be held.
 func (r *Registry) snapshot() AccountsSnapshot {
 	snap := r.accts
+	snap.Usage = r.usage
 	if snap.Codex != nil {
 		cp := *snap.Codex
 		r.overlayLive(legacyAccount, &cp)
@@ -256,9 +401,19 @@ func (r *Registry) snapshot() AccountsSnapshot {
 		for k, v := range snap.Providers {
 			cp := *v
 			r.overlayLive(k, &cp)
+			r.overlayQuota(k, &cp)
 			m[k] = &cp
 		}
 		snap.Providers = m
+	}
+	if snap.Direct != nil {
+		m := make(map[string]*ProviderAccount, len(snap.Direct))
+		for k, v := range snap.Direct {
+			cp := *v
+			r.overlayQuota(k, &cp)
+			m[k] = &cp
+		}
+		snap.Direct = m
 	}
 	return snap
 }
@@ -270,12 +425,31 @@ func (r *Registry) Accounts() AccountsSnapshot {
 	return r.snapshot()
 }
 
-// accountFor names the account a session of prov runs under.
-func (r *Registry) accountFor(prov string, a AccountsSnapshot) string {
-	if prov == cswapProvider {
-		if cs, ok := a.Claude.(*cswap.Snapshot); ok && cs != nil {
+// accountFor names the account a session of prov under the home profile
+// runs under. claude-swap knows which account its provider's default home
+// is on. For any other home the CLI itself is asked, in the background: a
+// session there is not signed in as whoever the default home is, and
+// labelling it so would be wrong. Until the answer is in there is no name.
+func (r *Registry) accountFor(prov, profile string, a AccountsSnapshot) string {
+	defaultHome := true
+	if p, ok := r.Provider(prov); ok && profile != "" {
+		defaultHome = filepath.Clean(profile) == filepath.Clean(p.DefaultProfileDir())
+	}
+	if prov == cswapProvider && defaultHome {
+		if cs, ok := a.Claude.(*cswap.Snapshot); ok && cs != nil && cs.Active != "" {
 			return cs.Active
 		}
+	}
+	if p, ok := r.Provider(prov); ok {
+		if _, reads := p.(provider.IdentityReader); reads {
+			id, known := r.identity(prov, firstNonEmpty(profile, p.DefaultProfileDir()))
+			if !known {
+				r.wantIdentity()
+			}
+			return id.Email
+		}
+	}
+	if prov == cswapProvider {
 		return ""
 	}
 	if prov == legacyAccount {
@@ -349,9 +523,15 @@ func (r *Registry) applyProviderAccountsLocked(reads []providerRead) bool {
 	changed := false
 	for _, rd := range reads {
 		u := rd.usage
-		if rd.email == "" && u.RateLimits == nil && len(u.Stats) == 0 && rd.name != legacyAccount {
-			// Nobody is signed in and nothing was used: no card to show.
-			if _, held := r.accts.Providers[rd.name]; !held {
+		if rd.email == "" && u.RateLimits == nil && len(u.Stats) == 0 {
+			// Nobody is signed in and nothing was used: no card to show,
+			// for any provider. The page lists what was found on the
+			// machine and nothing else.
+			held := r.accts.Providers[rd.name] != nil
+			if rd.name == legacyAccount {
+				held = r.accts.Codex != nil
+			}
+			if !held {
 				continue
 			}
 		}
@@ -399,7 +579,16 @@ func (r *Registry) accountsLoop(ctx context.Context) {
 			r.each(func(l Listener) { l.AccountsUpdated(snap) })
 		}
 	}
+	identities := func(force bool) {
+		if r.refreshIdentities(ctx, force) {
+			r.acctMu.RLock()
+			snap := r.snapshot()
+			r.acctMu.RUnlock()
+			r.each(func(l Listener) { l.AccountsUpdated(snap) })
+		}
+	}
 	refresh()
+	identities(false)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -408,6 +597,17 @@ func (r *Registry) accountsLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			refresh()
+			identities(false)
+		case <-r.identKick:
+			// Let the scan that asked finish finding the homes first.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+			identities(false)
+		case <-r.identForce:
+			identities(true)
 		}
 	}
 }
@@ -438,8 +638,18 @@ func (r *Registry) RefreshAccounts(ctx context.Context) {
 // RefreshAccountsFor refreshes the account view after a session of prov
 // started or switched model, when an account tool serves that provider.
 func (r *Registry) RefreshAccountsFor(ctx context.Context, prov string) {
-	if prov == cswapProvider {
+	if r.family(prov) == cswapProvider {
 		r.RefreshAccounts(ctx)
+	}
+	// A session that starts or changes model may be on another login than
+	// the last one seen: have the CLI asked again.
+	if p, ok := r.Provider(prov); ok {
+		if _, reads := p.(provider.IdentityReader); reads {
+			select {
+			case r.identForce <- struct{}{}:
+			default:
+			}
+		}
 	}
 }
 

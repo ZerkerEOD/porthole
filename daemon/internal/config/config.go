@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -46,6 +47,10 @@ type Config struct {
 	Files       FilesConfig    `toml:"files"`
 	Accounts    AccountsConfig `toml:"accounts"`
 
+	// Agents are the owner's own agents: a built-in agent's CLI run from
+	// another home directory, shown and counted under a name of its own.
+	Agents []AgentConfig `toml:"agent"`
+
 	// Path is the config.toml the values came from (set by Load).
 	Path string `toml:"-"`
 }
@@ -63,7 +68,9 @@ type ProviderConfig struct {
 func (p ProviderConfig) On() bool { return p.Enabled == nil || *p.Enabled }
 
 // Provider returns the configuration section of the provider called name.
-// A provider without a section is enabled and runs its default binary.
+// A provider without a section is enabled and runs its default binary. An
+// agent of the owner's runs its base's binary, offers its own models, and
+// is on while both it and its base are.
 func (c *Config) Provider(name string) ProviderConfig {
 	switch name {
 	case "claude":
@@ -75,7 +82,145 @@ func (c *Config) Provider(name string) ProviderConfig {
 	case "copilot":
 		return c.Copilot
 	}
+	if a, ok := c.Agent(name); ok {
+		base := c.Provider(a.Base)
+		on := base.On() && a.On()
+		return ProviderConfig{Enabled: &on, Binary: base.Binary, Models: a.Models}
+	}
 	return ProviderConfig{}
+}
+
+// AgentConfig is one [[agent]] table: a built-in agent's CLI run from a
+// home directory of its own, for instance Claude Code pointed at a model
+// server of the owner's. Sessions whose files are kept under Home belong to
+// this agent and not to its base.
+type AgentConfig struct {
+	// ID names the agent in session keys and on the wire.
+	ID string `toml:"id"`
+	// Label is the name the app shows; the id when left out.
+	Label string `toml:"label"`
+	// Base is the built-in agent whose CLI this is.
+	Base string `toml:"base"`
+	// Home is the CLI's home directory for this agent (for Claude Code,
+	// what CLAUDE_CONFIG_DIR is set to).
+	Home string `toml:"home"`
+	// Launch is the command that starts a session of this agent; the
+	// daemon adds the base CLI's own flags after it. It is the owner's
+	// launcher, which sets the home, the server address and the key. Left
+	// out, the daemon runs the base binary with the home set and nothing
+	// else, which is enough when the home's own settings do the rest.
+	Launch []string `toml:"launch"`
+	// Models are the models the app offers for this agent.
+	Models []string `toml:"models"`
+	// Modes are the permission modes the app offers for this agent, in
+	// the base CLI's own names, the one a session starts in first. Left
+	// out, the daemon works them out from the home's settings.
+	Modes []string `toml:"modes"`
+	// Color is the agent's chip in the app, as #RRGGBB.
+	Color   string `toml:"color"`
+	Enabled *bool  `toml:"enabled"`
+	// Prices per million tokens, for an estimated cost beside the token
+	// counts. The cache prices default to PriceIn.
+	PriceIn         *float64 `toml:"price_in"`
+	PriceOut        *float64 `toml:"price_out"`
+	PriceCacheRead  *float64 `toml:"price_cache_read"`
+	PriceCacheWrite *float64 `toml:"price_cache_write"`
+}
+
+// On reports whether the agent is enabled (default true).
+func (a AgentConfig) On() bool { return a.Enabled == nil || *a.Enabled }
+
+// Name is what the app calls the agent.
+func (a AgentConfig) Name() string {
+	if a.Label != "" {
+		return a.Label
+	}
+	return a.ID
+}
+
+// Priced reports whether any price is set, so a cost can be estimated.
+func (a AgentConfig) Priced() bool { return a.PriceIn != nil || a.PriceOut != nil }
+
+// Agent returns the [[agent]] table with the given id.
+func (c *Config) Agent(id string) (AgentConfig, bool) {
+	for _, a := range c.Agents {
+		if a.ID == id {
+			return a, true
+		}
+	}
+	return AgentConfig{}, false
+}
+
+// agentID is what an agent id looks like: it is part of session keys, of
+// routes and of terminal session names.
+var agentID = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}$`)
+
+// reservedAgentIDs cannot name an agent: the built-in agents, and the
+// names the app reads beside them in the daemon's list of features.
+var reservedAgentIDs = map[string]bool{
+	"claude": true, "codex": true, "antigravity": true, "copilot": true,
+	"push": true, "tmux": true, "crabitty": true, "close": true, "terminals": true,
+	"run_detached": true, "files_http": true, "pending": true, "all": true,
+}
+
+var agentColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// agentMode is what a permission mode name looks like: it becomes the value
+// of a flag.
+var agentMode = regexp.MustCompile(`^[A-Za-z]{2,32}$`)
+
+// checkAgents validates the [[agent]] tables and expands their homes.
+// Whether a base can have agents at all is checked where the agents are
+// built, by the code that knows the built-in ones.
+func (c *Config) checkAgents() error {
+	ids, homes := map[string]bool{}, map[string]string{}
+	for i := range c.Agents {
+		a := &c.Agents[i]
+		where := fmt.Sprintf("agent %q", a.ID)
+		switch {
+		case a.ID == "":
+			return fmt.Errorf("[[agent]] number %d has no id", i+1)
+		case !agentID.MatchString(a.ID):
+			return fmt.Errorf("%s: an id is 2 to 24 lower-case letters and digits, starting with a letter", where)
+		case reservedAgentIDs[a.ID]:
+			return fmt.Errorf("%s: that name is taken; choose another id", where)
+		case ids[a.ID]:
+			return fmt.Errorf("%s is defined twice", where)
+		case a.Base == "":
+			return fmt.Errorf("%s: base is missing (the built-in agent whose CLI this is, for instance \"claude\")", where)
+		case strings.TrimSpace(a.Home) == "":
+			return fmt.Errorf("%s: home is missing (the CLI's home directory for this agent)", where)
+		case a.Color != "" && !agentColor.MatchString(a.Color):
+			return fmt.Errorf("%s: color %q is not #RRGGBB", where, a.Color)
+		}
+		ids[a.ID] = true
+		a.Home = filepath.Clean(Expand(strings.TrimSpace(a.Home)))
+		if other, dup := homes[a.Home]; dup {
+			return fmt.Errorf("%s: home %s already belongs to agent %q", where, a.Home, other)
+		}
+		homes[a.Home] = a.ID
+		for _, arg := range a.Launch {
+			if arg == "" {
+				return fmt.Errorf("%s: launch has an empty element", where)
+			}
+		}
+		for _, m := range a.Models {
+			if strings.TrimSpace(m) == "" {
+				return fmt.Errorf("%s: models has an empty element", where)
+			}
+		}
+		for _, m := range a.Modes {
+			if !agentMode.MatchString(m) {
+				return fmt.Errorf("%s: mode %q is not a mode name (letters only, as the CLI's --permission-mode takes it)", where, m)
+			}
+		}
+		for name, v := range map[string]*float64{"price_in": a.PriceIn, "price_out": a.PriceOut, "price_cache_read": a.PriceCacheRead, "price_cache_write": a.PriceCacheWrite} {
+			if v != nil && *v < 0 {
+				return fmt.Errorf("%s: %s is negative", where, name)
+			}
+		}
+	}
+	return nil
 }
 
 // TmuxConfig names the tmux command and how spawned sessions are named.
@@ -225,9 +370,20 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	if err == nil {
-		if _, err := toml.Decode(string(b), cfg); err != nil {
+		md, err := toml.Decode(string(b), cfg)
+		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
+		// A misspelled key in an agent's table would otherwise be dropped
+		// without a word, and the agent would run without what it set.
+		for _, k := range md.Undecoded() {
+			if len(k) > 0 && k[0] == "agent" {
+				return nil, fmt.Errorf("%s: [[agent]] has no key %q", path, k[len(k)-1])
+			}
+		}
+	}
+	if err := cfg.checkAgents(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return nil, fmt.Errorf("port %d out of range", cfg.Port)

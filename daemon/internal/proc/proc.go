@@ -108,6 +108,32 @@ func Environ(pid int) map[string]string {
 	return env
 }
 
+// EnvValue returns one variable of a process's environment, "" when it is
+// unset or the process cannot be read. Unlike Environ it keeps nothing else
+// of the environment, which may hold keys.
+func EnvValue(pid int, key string) string {
+	if runtime.GOOS == "linux" {
+		b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+		if err != nil {
+			return ""
+		}
+		prefix := []byte(key + "=")
+		for len(b) > 0 {
+			kv := b
+			if i := bytes.IndexByte(b, 0); i >= 0 {
+				kv, b = b[:i], b[i+1:]
+			} else {
+				b = nil
+			}
+			if bytes.HasPrefix(kv, prefix) {
+				return string(kv[len(prefix):])
+			}
+		}
+		return ""
+	}
+	return Environ(pid)[key]
+}
+
 // OpenFiles returns paths of regular files a process has open.
 func OpenFiles(pid int) []string {
 	var out []string

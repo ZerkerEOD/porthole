@@ -134,8 +134,11 @@ func (r *Registry) loadRun(ctx context.Context, id string) {
 	// The log always lives beside the state file; a path from the file
 	// that points elsewhere is not trusted.
 	logPath := filepath.Join(r.runsDir(), id+".log")
-	key := rf.Run.Key
+	// The session may have a new key since the run was saved: the owner
+	// defined an agent for the home it runs from.
+	key := r.movedKey(rf.Run.Key)
 	run := rf.Run
+	run.Key = key
 	run.Recovered = true
 	if run.Device == "" {
 		run.Device = rf.Device

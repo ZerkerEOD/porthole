@@ -59,6 +59,7 @@ installed are refreshed so they keep pointing at the installed binary;
 				if err := runInstallHooks(cmd.Context()); err != nil {
 					fmt.Fprintln(os.Stderr, "hooks:", err)
 				}
+				refreshStatusLines(bin)
 			case noHooks:
 				// The agents' configuration is left exactly as it is.
 			default:
@@ -66,7 +67,7 @@ installed are refreshed so they keep pointing at the installed binary;
 					fmt.Println("hooks: not installed. Porthole works without them; `porthole install-hooks` adds them later.")
 				}
 			}
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}

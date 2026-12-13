@@ -161,7 +161,7 @@ func (b *permissionBroker) Ask(ctx context.Context, sessionKey, tool string, inp
 	if hold <= 0 {
 		// Don't stall the terminal. Still flag the status; the dialog the CLI
 		// draws is recovered from the screen on the next scan.
-		b.r.SetStatus(sessionKey, transcript.StatusWaitingPermission)
+		b.r.SetStatusVia(sessionKey, transcript.StatusWaitingPermission, "permission request")
 		return ""
 	}
 	var rnd [8]byte
@@ -171,7 +171,7 @@ func (b *permissionBroker) Ask(ctx context.Context, sessionKey, tool string, inp
 	b.mu.Lock()
 	b.pending[req.ID] = p
 	b.mu.Unlock()
-	b.r.SetStatus(sessionKey, transcript.StatusWaitingPermission)
+	b.r.SetStatusVia(sessionKey, transcript.StatusWaitingPermission, "permission request")
 	b.r.each(func(l Listener) { l.PermissionPending(req) })
 	defer func() {
 		b.mu.Lock()
@@ -182,7 +182,7 @@ func (b *permissionBroker) Ask(ctx context.Context, sessionKey, tool string, inp
 	case ans := <-p.done:
 		b.r.each(func(l Listener) { l.PermissionResolved(req.ID, ans) })
 		b.r.gate.Reset(sessionKey)
-		b.r.SetStatus(sessionKey, transcript.StatusBusy)
+		b.r.SetStatusVia(sessionKey, transcript.StatusBusy, "permission answered")
 		return ans
 	case <-time.After(hold):
 		b.r.each(func(l Listener) { l.PermissionResolved(req.ID, "timeout") })
@@ -301,7 +301,7 @@ func (b *permissionBroker) AnswerRecovered(ctx context.Context, id string, optio
 	}
 	b.dropRecovered(id, why)
 	b.r.gate.Reset(s.Key)
-	b.r.SetStatus(s.Key, transcript.StatusBusy)
+	b.r.SetStatusVia(s.Key, transcript.StatusBusy, "permission answered on screen")
 	return nil
 }
 

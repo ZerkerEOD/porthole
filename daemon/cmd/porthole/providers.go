@@ -26,6 +26,29 @@ func binaryOf(cfg *config.Config, p provider.Provider) string {
 	return firstNonEmpty(cfg.Provider(p.Name()).Binary, p.DefaultBinary())
 }
 
+// agentWarnings is what loadConfig has to say about agents of the owner's
+// that it left out: doctor and the daemon's log repeat it.
+var agentWarnings []string
+
+// loadConfig reads the configuration and registers the owner's agents, so
+// that everything after it sees them as providers like the built-in ones.
+func loadConfig() (*config.Config, error) {
+	cfg, err := config.Load(flagConfig)
+	if err != nil {
+		return nil, err
+	}
+	specs := make([]provider.InstanceSpec, 0, len(cfg.Agents))
+	for _, a := range cfg.Agents {
+		specs = append(specs, provider.InstanceSpec{ID: a.ID, Label: a.Label, Base: a.Base, Home: a.Home, Launch: a.Launch, Modes: a.Modes})
+	}
+	warn, err := provider.Configure(specs)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", cfg.Path, err)
+	}
+	agentWarnings = warn
+	return cfg, nil
+}
+
 // providerNames lists the registered providers, for usage and error text.
 func providerNames() string {
 	var names []string
@@ -38,13 +61,19 @@ func providerNames() string {
 // hookTargets holds the per-provider flags of install-hooks and
 // uninstall-hooks: --no-<name> skips a provider and --<name>-home names the
 // CLI home to work on in place of the default.
+//
+// --agent names agents of the owner's from the configuration, and limits
+// the run to them. Without it they are left out: each has a home of its
+// own, and writing into every one of them is not what a plain run asks for.
 type hookTargets struct {
-	skip map[string]*bool
-	home map[string]*string
+	skip   map[string]*bool
+	home   map[string]*string
+	agents *[]string
 }
 
 func addHookFlags(c *cobra.Command, withSkip bool) *hookTargets {
 	t := &hookTargets{skip: map[string]*bool{}, home: map[string]*string{}}
+	t.agents = c.Flags().StringArray("agent", nil, "work on this agent from the configuration and nothing else (repeatable)")
 	for _, p := range provider.All() {
 		if _, ok := p.(provider.HookInstaller); !ok {
 			continue
@@ -77,12 +106,38 @@ func (t *hookTargets) named(name string) bool {
 	return h != nil && *h != ""
 }
 
+// check refuses an --agent that the configuration does not define or that
+// has no hooks.
+func (t *hookTargets) check() error {
+	for _, id := range *t.agents {
+		p, ok := provider.Get(id)
+		if !ok || provider.BaseOf(p) == "" {
+			return fmt.Errorf("--agent %s: the configuration has no agent with that id", id)
+		}
+		if _, ok := p.(provider.HookInstaller); !ok {
+			return fmt.Errorf("--agent %s: %s has no hooks", id, p.Label())
+		}
+	}
+	return nil
+}
+
 // each calls fn for every provider with hooks that is not skipped, with the
-// home directory to work on.
+// home directory to work on: the built-in agents, or with --agent the named
+// ones.
 func (t *hookTargets) each(fn func(p provider.Provider, hi provider.HookInstaller, dir string)) {
+	if len(*t.agents) > 0 {
+		for _, id := range *t.agents {
+			if p, ok := provider.Get(id); ok {
+				if hi, ok := p.(provider.HookInstaller); ok {
+					fn(p, hi, p.DefaultProfileDir())
+				}
+			}
+		}
+		return
+	}
 	for _, p := range provider.All() {
 		hi, ok := p.(provider.HookInstaller)
-		if !ok {
+		if !ok || provider.BaseOf(p) != "" {
 			continue
 		}
 		if s := t.skip[p.Name()]; s != nil && *s {
@@ -115,7 +170,7 @@ func hookBinary() string {
 // set of events. An agent without them is left alone: hooks are something
 // the user asks for. It reports whether any agent had hooks.
 func refreshHooks(binary string) (found bool) {
-	cfg, err := config.Load(flagConfig)
+	cfg, err := loadConfig()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hooks:", err)
 		return true
@@ -140,6 +195,7 @@ func refreshHooks(binary string) (found bool) {
 			fmt.Printf("%s: hooks installed\n", p.Name())
 		}
 	}
+	refreshStatusLines(binary)
 	return found
 }
 
@@ -181,16 +237,20 @@ input. They are written into each agent's own configuration and run the
 porthole binary on every agent event, so remove them with
 "porthole uninstall-hooks" before deleting that binary.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
+				return err
+			}
+			if err := t.check(); err != nil {
 				return err
 			}
 			bin := hookBinary()
 			var failed []string
 			t.each(func(p provider.Provider, hi provider.HookInstaller, dir string) {
 				// Do not create configuration for a CLI that is not here,
-				// unless its home was named or it already has our hooks.
-				if !t.named(p.Name()) && !present(cfg, p) && !hi.HooksInstalled(dir) {
+				// unless its home was named or it already has our hooks. An
+				// agent named with --agent was asked for.
+				if provider.BaseOf(p) == "" && !t.named(p.Name()) && !present(cfg, p) && !hi.HooksInstalled(dir) {
 					fmt.Printf("%s: %s is not installed here, skipped (--%s-home installs anyway)\n", p.Name(), p.Label(), p.Name())
 					return
 				}
@@ -226,6 +286,18 @@ func uninstallHooksCmd() *cobra.Command {
 		Use:   "uninstall-hooks",
 		Short: "Remove what install-hooks added to the agent CLIs' configuration",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// The configuration is only needed to know the owner's agents:
+			// a file that does not load must not keep hooks from being
+			// removed from the built-in ones.
+			if _, err := loadConfig(); err != nil {
+				if len(*t.agents) > 0 {
+					return err
+				}
+				fmt.Fprintln(os.Stderr, "config:", err)
+			}
+			if err := t.check(); err != nil {
+				return err
+			}
 			var failed []string
 			t.each(func(p provider.Provider, hi provider.HookInstaller, dir string) {
 				changed, err := hi.UninstallHooks(dir)
@@ -332,7 +404,7 @@ func wrapCmd() *cobra.Command {
 		Short: "Start an agent CLI here so the app can control it (inside tmux, or in place in a Crabitty session)",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(flagConfig)
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}
@@ -340,7 +412,16 @@ func wrapCmd() *cobra.Command {
 			if !ok {
 				return errors.New("first argument must be one of " + providerNames())
 			}
-			bin := binaryOf(cfg, p)
+			// The command that starts the CLI: its binary, or for an agent
+			// of the owner's its launcher.
+			start := []string{binaryOf(cfg, p)}
+			if provider.BaseOf(p) != "" {
+				if start, err = p.SpawnArgv(start[0], provider.SpawnRequest{}); err != nil {
+					return err
+				}
+			}
+			bin := start[0]
+			args = append(append([]string{args[0]}, start[1:]...), args[1:]...)
 			cwd, _ := os.Getwd()
 			if inCrabittySession(os.Getenv) {
 				path, err := exec.LookPath(bin)

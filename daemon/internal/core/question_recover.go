@@ -296,8 +296,9 @@ func (r *Registry) recoverFromScreen(key, replace string, scr *term.Screen) *Que
 		return nil
 	}
 	q := &Question{ID: newQuestionID(), Questions: []QuestionItem{item}, SetAt: time.Now(), Recovered: true, Remaining: remaining}
-	s.Question, s.Status, s.UpdatedAt = q, transcript.StatusWaitingInput, time.Now()
-	r.upsert(s)
+	s.Question, s.Status = q, transcript.StatusWaitingInput
+	r.touch(key)
+	r.upsertVia(s, "question on screen")
 	r.log.Info("question recovered", "session", key, "id", q.ID, "remaining", remaining)
 	r.gate.Question(key, questionText(q))
 	return q

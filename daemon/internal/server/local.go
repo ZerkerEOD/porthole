@@ -90,6 +90,45 @@ type Status struct {
 	StartedAt time.Time  `json:"started_at"`
 	// RecentConnections holds the latest attempts at the TLS edge, newest first.
 	RecentConnections []ConnAttempt `json:"recent_connections"`
+	// Agents are the owner's own agents from the configuration.
+	Agents []AgentStatus `json:"agents,omitempty"`
+}
+
+// AgentStatus is one [[agent]] table as the running daemon has it.
+type AgentStatus struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Base  string `json:"base"`
+	Home  string `json:"home"`
+	// State is "in use", "switched off", or "not used" for an agent the
+	// daemon left out (doctor says why).
+	State string `json:"state"`
+	// Sessions and Running count its sessions as the daemon knows them.
+	Sessions int `json:"sessions"`
+	Running  int `json:"running"`
+}
+
+// agentStatus lists the configured agents and how many sessions each has.
+func (l *Local) agentStatus(ss []core.Session) []AgentStatus {
+	var out []AgentStatus
+	for _, a := range l.cfg.Agents {
+		st := AgentStatus{ID: a.ID, Label: a.Name(), Base: a.Base, Home: a.Home, State: "in use"}
+		if _, ok := l.reg.Provider(a.ID); !ok {
+			st.State = "not used"
+		} else if !l.reg.Enabled(a.ID) {
+			st.State = "switched off"
+		}
+		for _, s := range ss {
+			if s.Provider == a.ID {
+				st.Sessions++
+				if s.Running {
+					st.Running++
+				}
+			}
+		}
+		out = append(out, st)
+	}
+	return out
 }
 
 func (l *Local) routes() http.Handler {
@@ -107,7 +146,7 @@ func (l *Local) routes() http.Handler {
 				running++
 			}
 		}
-		writeJSON(w, Status{Version: version.Version, Name: l.cfg.Name, PID: os.Getpid(), Uptime: time.Since(l.start).Round(time.Second).String(), Bound: bound, Listeners: DescribeAddrs(addrs, l.cfg.Port), Sessions: len(ss), Running: running, Devices: len(l.store.Devices()), Tmux: l.reg.Terms().Available(r.Context()), Cswap: l.reg.Accounts().Claude != nil, StartedAt: l.start, RecentConnections: l.srv.RecentConnections()})
+		writeJSON(w, Status{Version: version.Version, Name: l.cfg.Name, PID: os.Getpid(), Uptime: time.Since(l.start).Round(time.Second).String(), Bound: bound, Listeners: DescribeAddrs(addrs, l.cfg.Port), Sessions: len(ss), Running: running, Devices: len(l.store.Devices()), Tmux: l.reg.Terms().Available(r.Context()), Cswap: l.reg.Accounts().Claude != nil, StartedAt: l.start, RecentConnections: l.srv.RecentConnections(), Agents: l.agentStatus(ss)})
 	})
 	mux.HandleFunc("POST /pair/new", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -136,6 +175,9 @@ func (l *Local) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /sessions", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, l.reg.Sessions()) })
 	mux.HandleFunc("GET /repos", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, l.reg.Repos()) })
+	// What the app's Accounts & usage page is given, for checking it on
+	// the machine itself.
+	mux.HandleFunc("GET /accounts", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, l.reg.Accounts()) })
 	mux.HandleFunc("GET /runs", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, l.reg.AllRuns()) })
 	mux.HandleFunc("POST /config/reload", func(w http.ResponseWriter, r *http.Request) {
 		ws, rs, err := l.reg.Reload()
@@ -161,11 +203,81 @@ func (l *Local) routes() http.Handler {
 		}
 		h := l.handleHook(p, dec)
 		mux.HandleFunc("POST /hook/"+p.Name(), h)
-		if lr, ok := p.(provider.LegacyHookRoute); ok {
+		// An agent built on a provider shares its CLI and so its installed
+		// hook command, which posts to the provider's route; the handler
+		// there finds out whose session it is.
+		if lr, ok := p.(provider.LegacyHookRoute); ok && provider.BaseOf(p) == "" {
 			mux.HandleFunc("POST "+lr.LegacyHookRoute(), h)
 		}
 	}
+	// A provider whose CLI hands its status line command the account's
+	// usage has a route that command posts it to. The agents built on the
+	// provider run the same command, so the one route serves them all.
+	for _, p := range l.reg.Providers() {
+		if sl, ok := p.(provider.StatusLine); ok && provider.BaseOf(p) == "" {
+			mux.HandleFunc("POST /statusline/"+p.Name(), l.handleStatusLine(p, sl))
+		}
+	}
 	return mux
+}
+
+// handleStatusLine takes what a CLI gave Porthole's status line command.
+// Like a hook it is accepted only for a session kept in a home the daemon
+// watches.
+func (l *Local) handleStatusLine(route provider.Provider, sl provider.StatusLine) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, "bad status line input", 400)
+			return
+		}
+		feed, err := sl.ParseStatusLine(body)
+		if err != nil {
+			http.Error(w, "bad status line input", 400)
+			return
+		}
+		owner, known := l.hookOwner(route, provider.HookEvent{SessionID: feed.SessionID, TranscriptPath: feed.TranscriptPath})
+		if feed.TranscriptPath == "" || !known {
+			l.log.Debug("status line input for a session outside watched profiles", "provider", route.Name(), "path", feed.TranscriptPath)
+			writeJSON(w, map[string]any{})
+			return
+		}
+		if real, err := resolveExisting(feed.TranscriptPath); err == nil {
+			feed.TranscriptPath = real
+		}
+		l.reg.StatusFeed(owner, feed)
+		writeJSON(w, map[string]any{})
+	}
+}
+
+// hookOwner picks whose session a hook event is about: the provider the
+// route belongs to, or one of the agents built on the same CLI. Their hooks
+// run the same command and arrive on the same route, and only where the
+// session is kept tells them apart. It reports false when the event names a
+// transcript that none of them keeps.
+func (l *Local) hookOwner(p provider.Provider, ev provider.HookEvent) (provider.Provider, bool) {
+	family := []provider.Provider{p}
+	for _, o := range l.reg.Providers() {
+		if o.Name() != p.Name() && provider.Family(o) == provider.Family(p) {
+			family = append(family, o)
+		}
+	}
+	if ev.TranscriptPath == "" {
+		// No transcript: the event can only be about a session that is
+		// already known, under whichever of them has it.
+		for _, m := range family {
+			if _, ok := l.reg.Get(m.Name() + ":" + ev.SessionID); ok {
+				return m, true
+			}
+		}
+		return p, true
+	}
+	for _, m := range family {
+		if l.transcriptAllowed(m, ev.TranscriptPath) {
+			return m, true
+		}
+	}
+	return p, false
 }
 
 func (l *Local) note(n Note) {
@@ -189,9 +301,9 @@ func (l *Local) note(n Note) {
 // handleHook serves one provider's hook endpoint. The provider reduces its
 // payload to a provider.HookEvent; what the event does to the session, the
 // notices and the permission broker is the same for every provider.
-func (l *Local) handleHook(p provider.Provider, dec provider.HookDecoder) http.HandlerFunc {
-	name := p.Name()
+func (l *Local) handleHook(route provider.Provider, dec provider.HookDecoder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		name := route.Name()
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		if err != nil {
 			http.Error(w, provider.ErrHookPayload.Error(), 400)
@@ -212,10 +324,12 @@ func (l *Local) handleHook(p provider.Provider, dec provider.HookDecoder) http.H
 			writeJSON(w, map[string]any{})
 			return
 		}
+		p, known := l.hookOwner(route, ev)
+		name = p.Name()
 		key := name + ":" + ev.SessionID
 		var sess core.Session
 		if ev.TranscriptPath != "" {
-			if !l.transcriptAllowed(p, ev.TranscriptPath) {
+			if !known {
 				l.log.Warn("hook for transcript outside watched profiles", "provider", name, "path", ev.TranscriptPath)
 				writeJSON(w, map[string]any{})
 				return
@@ -231,19 +345,23 @@ func (l *Local) handleHook(p provider.Provider, dec provider.HookDecoder) http.H
 		if ev.Mode != "" {
 			l.reg.SetPermissionMode(key, ev.Mode)
 		}
+		via := "hook " + ev.Name
+		if ev.Detail != "" {
+			via += " " + ev.Detail
+		}
 		switch ev.Kind {
 		case provider.HookSessionStart:
-			l.reg.SetStatus(key, transcript.StatusIdle)
+			l.reg.SetStatusVia(key, transcript.StatusIdle, via)
 			go l.reg.RefreshAccountsFor(context.Background(), name)
 		case provider.HookSessionEnd:
-			l.reg.SetStatus(key, transcript.StatusExited)
+			l.reg.SetStatusVia(key, transcript.StatusExited, via)
 		case provider.HookPrompt:
-			l.reg.SetStatus(key, transcript.StatusBusy)
+			l.reg.SetStatusVia(key, transcript.StatusBusy, via)
 			l.reg.Attention().Reset(key)
 		case provider.HookStop:
 			// The turn is over now, whatever the last scan read, so the
 			// delayed done notice sees an idle session.
-			l.reg.SetStatus(key, transcript.StatusIdle)
+			l.reg.SetStatusVia(key, transcript.StatusIdle, via)
 			text := ev.Message
 			if text == "" {
 				text = sess.Title
@@ -261,10 +379,21 @@ func (l *Local) handleHook(p provider.Provider, dec provider.HookDecoder) http.H
 				break
 			}
 			// The permission request already raised the notice.
-			l.reg.SetStatus(key, transcript.StatusWaitingPermission)
+			l.reg.SetStatusVia(key, transcript.StatusWaitingPermission, via)
 		case provider.HookWaitingInput:
-			l.reg.SetStatus(key, transcript.StatusWaitingInput)
+			l.reg.SetStatusVia(key, transcript.StatusWaitingInput, via)
 			l.reg.Attention().Input(key, ev.Message)
+		case provider.HookIdle:
+			// The prompt has been quiet for a while. That asks nothing of the
+			// user: the turn ended earlier, and the CLI says the same while
+			// background work is still running. It counts as a turn end the
+			// stop hook may have missed, so a session the scan cannot read
+			// does not stay busy, and it leaves an open dialog alone.
+			if cur, ok := l.reg.Get(key); ok && (cur.Question != nil || cur.Status == transcript.StatusWaitingPermission) {
+				break
+			}
+			l.reg.SetStatusVia(key, transcript.StatusIdle, via)
+			l.reg.Attention().Stop(key, sess.Title)
 		case provider.HookQuestion:
 			// No decision: let the dialog open.
 			l.reg.SetQuestion(key, questionItems(ev.ToolInput))
@@ -272,7 +401,7 @@ func (l *Local) handleHook(p provider.Provider, dec provider.HookDecoder) http.H
 			// Let the terminal draw the plan dialog and read it back for the
 			// phone.
 			l.reg.Attention().Permission(key, ev.Tool)
-			l.reg.SetStatus(key, transcript.StatusWaitingPermission)
+			l.reg.SetStatusVia(key, transcript.StatusWaitingPermission, via)
 			l.reg.RecoverPermissionSoon(key)
 		case provider.HookPermissionRequest:
 			l.reg.Attention().Permission(key, ev.Tool)
