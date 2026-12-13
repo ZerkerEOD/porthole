@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../client.dart';
-import '../config.dart';
 import '../main.dart';
 import '../models.dart';
 import '../store.dart';
@@ -16,6 +14,7 @@ import 'pairing.dart';
 import 'session.dart';
 import 'sessions.dart';
 import 'settings.dart';
+import 'setup_guide.dart';
 import 'terminals.dart';
 
 /// Unified home: every machine's sessions in one list, grouped by machine.
@@ -41,15 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void _setFilter(String f) {
     setState(() => _filter = f);
     SharedPreferences.getInstance().then((p) => p.setString('home.filter', f));
-  }
-
-  Future<void> _pair(BuildContext context) async {
-    final store = context.read<AppStore>();
-    final info = await Navigator.of(context).push<DaemonInfo>(MaterialPageRoute(builder: (_) => const PairingScreen()));
-    if (info != null && context.mounted) {
-      await store.add(info);
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Paired with ${info.name}')));
-    }
   }
 
   void _open(DaemonClient client, Session s) {
@@ -87,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: store.daemons.isEmpty
-          ? _Empty(onPair: () => _pair(context), onDemo: () => store.addDemo())
+          ? SetupGuide(onPair: () => pairMachine(context), onDemo: () => store.addDemo())
           : Column(children: [
               _chipBar(clients),
               for (final c in visible)
@@ -225,40 +215,5 @@ extension on _HomeScreenState {
       }
     }
     return out;
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.onPair, required this.onDemo});
-  final VoidCallback onPair;
-  final VoidCallback onDemo;
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.terminal, size: 64),
-          const SizedBox(height: 16),
-          Text('No machines paired', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text(
-            'Porthole needs its daemon on the computer your agents run on. Install it there, run `porthole pair` and scan the code. The phone has to reach the computer over a private network: the same Wi-Fi, or one you have set up yourself.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
-          FilledButton.icon(onPressed: onPair, icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan pairing code')),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: const ValueKey('setup-guide'),
-            onPressed: () => launchUrl(Uri.parse(BuildConfig.setupUrl), mode: LaunchMode.externalApplication),
-            icon: const Icon(Icons.open_in_new, size: 18),
-            label: const Text('How to set up your computer'),
-          ),
-          const SizedBox(height: 8),
-          TextButton(onPressed: onDemo, child: const Text('Try the demo')),
-        ]),
-      ),
-    );
   }
 }

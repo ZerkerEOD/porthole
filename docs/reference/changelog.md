@@ -4,6 +4,18 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
+## Unreleased
+
+App 1.3:
+
+- **A setup guide on the first screen.** Until a machine is paired, the app
+  explains that it is one half of Porthole and walks through the three
+  steps: install the daemon on your computer, put the two on one private
+  network, pair. The address to open on the computer can be sent there
+  through the share sheet or copied. Pairing and the demo stay in reach at
+  the bottom of the screen, and the guide is in Settings as **Set up a
+  computer**. See [First launch](../getting-started/app.md#first-launch).
+
 ## 0.3.1 (2026-12-13)
 
 Works with every app version. App 1.2 was sent to App Review on the same

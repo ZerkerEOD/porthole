@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'machines.dart';
+import 'pairing.dart';
+import 'setup_guide.dart';
 
 import '../attention.dart';
 import '../config.dart';
@@ -49,6 +51,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: const Text('What the icons mean'),
           subtitle: const Text('Session and machine states, one line each'),
           onTap: () => showLegendSheet(context),
+        ),
+        ListTile(
+          key: const ValueKey('settings-setup'),
+          leading: const Icon(Icons.computer),
+          title: const Text('Set up a computer'),
+          subtitle: const Text('Install the daemon, connect and pair, step by step'),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => SetupGuideScreen(onPair: () => pairMachine(ctx)))),
         ),
         const Divider(),
         const _Header('Chat'),

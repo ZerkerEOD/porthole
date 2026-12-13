@@ -11,6 +11,16 @@ import '../config.dart';
 import '../models.dart';
 import '../store.dart';
 
+/// Opens the pairing screen and adds the machine it paired with.
+Future<void> pairMachine(BuildContext context) async {
+  final store = context.read<AppStore>();
+  final messenger = ScaffoldMessenger.of(context);
+  final info = await Navigator.of(context).push<DaemonInfo>(MaterialPageRoute(builder: (_) => const PairingScreen()));
+  if (info == null) return;
+  await store.add(info);
+  messenger.showSnackBar(SnackBar(content: Text('Paired with ${info.name}')));
+}
+
 class PairingScreen extends StatefulWidget {
   const PairingScreen({super.key});
   @override

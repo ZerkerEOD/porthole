@@ -21,6 +21,10 @@ class BuildConfig {
   static const docsUrl = 'https://zerkersec.io/porthole/docs/latest/';
   static const setupUrl = 'https://zerkersec.io/porthole/docs/latest/getting-started/install/';
 
+  /// The page to open on the computer, short enough to type there: it has
+  /// the install command. Shown without the scheme.
+  static const setupShortUrl = 'zerkersec.io/porthole';
+
   /// Where the self-hosting guide lives (linked from Settings).
   static const relayDocsUrl = 'https://zerkersec.io/porthole/docs/latest/self-host/relay/';
 

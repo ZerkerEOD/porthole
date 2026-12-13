@@ -23,16 +23,29 @@ and relay, follow [Build the app yourself](../self-host/app.md).
 
 ## First launch
 
-The empty home screen offers two things:
+The app is one half of Porthole: it needs the daemon on the computer your
+agents run on, and without it there is nothing to pair with. Until a machine
+is paired, the home screen is a setup guide that says so and walks through
+the three steps:
+
+1. **Install the daemon on your computer.** The guide shows a short address
+   to open there, `zerkersec.io/porthole`, which has the install command.
+   **Send to my computer** hands the link to the share sheet (AirDrop, mail,
+   a message to yourself), and the copy button puts it on the clipboard.
+2. **Put the phone and the computer on one private network**: the same
+   Wi-Fi, or one you have set up between the two.
+3. **Pair this phone**: run `porthole pair` on the computer and scan the code.
+
+Two buttons stay at the bottom of the screen:
 
 - **Scan pairing code** starts [pairing](pairing.md).
 - **Try the demo** loads two sample machines with canned sessions so you can
   look around before pairing.
 
-The app needs the daemon on the computer your agents run on; without it there
-is nothing to pair with. [Install the daemon](install.md) first. App versions
-after 1.0 link to that page from this screen, from the pairing screen and
-from **Settings → Documentation**.
+The guide can be opened again at any time from **Settings → Set up a
+computer**, for instance to add a second machine. It came with app 1.3;
+versions 1.1 and 1.2 show a short text and a link to
+[Install the daemon](install.md) in its place.
 
 ## Around the app
 

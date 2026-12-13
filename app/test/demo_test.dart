@@ -143,8 +143,8 @@ void main() {
     await store.load();
     await tester.pumpWidget(ChangeNotifierProvider.value(value: store, child: const MaterialApp(home: HomeScreen())));
     await tester.pump();
-    expect(find.byKey(const ValueKey('setup-guide')), findsOneWidget);
-    expect(find.text('How to set up your computer'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-pair')), findsOneWidget);
+    expect(find.text('Porthole is a remote for your own computer'), findsOneWidget);
     await tester.tap(find.text('Try the demo'));
     await tester.pump(const Duration(milliseconds: 600));
 
