@@ -88,6 +88,10 @@ func TestIdentitiesInTheAccountView(t *testing.T) {
 	if q == nil || q.Email != "" || !q.SignedOut || q.Home != agentHome {
 		t.Fatalf("agent = %+v", q)
 	}
+	// With no figures there is nothing to call live or from files.
+	if q.Source != "" {
+		t.Errorf("a home without a login says its figures are %q", q.Source)
+	}
 	if _, ok := a.Direct["toolq"]; ok {
 		t.Error("an agent is under Direct")
 	}

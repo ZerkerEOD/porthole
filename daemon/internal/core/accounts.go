@@ -223,6 +223,10 @@ type liveEntry struct {
 // from its files, in a copy that is about to be handed out. acctMu must be
 // held.
 func (r *Registry) overlayLive(name string, a *ProviderAccount) {
+	if a.SignedOut && a.RateLimits == nil && len(a.Stats) == 0 {
+		// A home that holds no login has no figures to be current or old.
+		return
+	}
 	a.Source = SourceFiles
 	if a.RateLimits != nil {
 		a.AsOf = a.SeenAt
