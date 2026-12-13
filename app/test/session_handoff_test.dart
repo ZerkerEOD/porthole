@@ -311,6 +311,40 @@ void main() {
       await finish(tester, c);
     });
 
+    testWidgets('a session opened before the machine is connected waits and then shows the transcript', (tester) async {
+      // A tap on a notification from the lock screen opens the session while
+      // the app is still reconnecting.
+      const key = 'claude:s1';
+      final c = FakeClient()
+        ..failSubscribe = 'disconnected'
+        ..state = ConnState.disconnected
+        ..transcripts[key] = [
+          {'seq': 1, 'type': 'user', 'text': 'Fix the flaky test'},
+        ];
+      await pumpSession(tester, key, sessions: [session(key, status: 'waiting_input')], client: c);
+      expect(find.textContaining('Bad state'), findsNothing, reason: 'no link yet is not an error to show');
+      expect(find.widgetWithText(FilledButton, 'Retry'), findsNothing);
+      expect(loadingSpinner, findsOneWidget);
+      expect(find.text('Connection to desk lost. Reconnecting…'), findsOneWidget);
+
+      c.failSubscribe = null;
+      c.setState(ConnState.connected);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Fix the flaky test'), findsOneWidget);
+      expect(c.sent('session.subscribe'), hasLength(2), reason: 'asked once more, when the machine was back');
+      await finish(tester, c);
+    });
+
+    testWidgets('a transcript that cannot be read while connected still shows the error with Retry', (tester) async {
+      const key = 'claude:s1';
+      final c = FakeClient()..failSubscribe = 'transcript unreadable';
+      await pumpSession(tester, key, sessions: [session(key, status: 'idle')], client: c);
+      expect(find.text('Bad state: transcript unreadable'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
+      await finish(tester, c);
+    });
+
     testWidgets('a fresh session opens in chat with a starting notice, then shows the transcript', (tester) async {
       const old = 'claude:pending:%5';
       final c = FakeClient()..failSubscribe = 'no transcript yet';

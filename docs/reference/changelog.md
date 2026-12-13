@@ -23,6 +23,9 @@ App 1.2:
 - **Show session names in notifications**, a new switch in Settings, on by
   default. Off, a notification says only that a session needs you. See
   [What a notification says](../guide/push.md#what-a-notification-says).
+- A session opened from a notification while the app was still reconnecting
+  showed "Bad state: disconnected" with a Retry button. It now waits and
+  loads the transcript once the machine is connected.
 - Settings shows the app's version.
 
 ## 0.3.0 (2026-12-05)

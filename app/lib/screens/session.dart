@@ -85,6 +85,9 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   /// True while a fresh session has no transcript yet; the chat view shows
   /// a starting notice until the first events land.
   bool _starting = false;
+  /// The transcript could not be asked for because the machine was not
+  /// connected; [_loadWhenLinked] asks again once it is.
+  bool _awaitLink = false;
   Timer? _retry;
   bool _showThinking = false;
   ScreenSnapshot? _screen;
@@ -215,7 +218,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       _paneError = null;
     }
     if (c.online && _terminal && _session?.controllable == true && _screen == null && _paneError == null && !c.hasPaneSubscription(_key)) _subscribePane();
+    _loadWhenLinked();
     if (mounted) setState(() {});
+  }
+
+  /// Asks for the transcript that could not be loaded while the machine was
+  /// not connected, now that it is.
+  void _loadWhenLinked() {
+    if (!_awaitLink || _loading || !mounted || !widget.client.online) return;
+    _awaitLink = false;
+    _subscribe();
   }
 
   Session? _realSession() {
@@ -257,6 +269,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       _loading = true;
       _opening = true;
       _error = null;
+      _awaitLink = false;
     });
     final during = _duringLoad = <Event>[];
     try {
@@ -305,12 +318,19 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
         _retry = Timer(const Duration(seconds: 3), () {
           if (mounted && _events.isEmpty) _subscribe();
         });
+      } else if (!widget.client.online) {
+        // Opened while the app was still reconnecting (a tap on a
+        // notification from the lock screen): not an error. The banner says
+        // the machine is reconnecting, and the transcript loads when it is.
+        _error = null;
+        _awaitLink = true;
       } else {
         _error = '$e';
       }
     } finally {
       if (identical(_duringLoad, during)) _duringLoad = null;
       if (mounted) setState(() => _loading = false);
+      _loadWhenLinked();
     }
   }
 
@@ -1334,7 +1354,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final s = _session;
     final pending = _pendingBubbles();
     if (_events.isEmpty && pending.isEmpty && (_starting || (s?.pending ?? false))) return _startingBody(s);
-    if (_loading && (_opening || _events.isEmpty) && pending.isEmpty) return const Center(child: CircularProgressIndicator());
+    if ((_loading || _awaitLink) && (_opening || _events.isEmpty) && pending.isEmpty) return const Center(child: CircularProgressIndicator());
     if (_error != null && _events.isEmpty) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_error!), const SizedBox(height: 12), FilledButton(onPressed: _subscribe, child: const Text('Retry'))])));
     }
