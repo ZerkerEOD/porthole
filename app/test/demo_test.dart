@@ -35,12 +35,16 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     expect(c.online, isTrue);
     expect(c.daemonName, 'demo-box');
-    expect(c.sessions.keys, containsAll([fx.claude1, fx.claude2, fx.codex1, fx.claude0, fx.codex0, fx.antigravity0, fx.copilot0]));
+    expect(c.sessions.keys, containsAll([fx.claude1, fx.claude2, fx.codex1, fx.claude0, fx.codex0, fx.antigravity0, fx.copilot0, fx.local0]));
+    // The owner's own agent is listed after its base, in its own colour.
+    expect(c.providers.keys.toList(), ['claude', 'local', 'codex', 'antigravity', 'copilot']);
+    expect(c.provider('local').base, 'claude');
+    expect(c.provider('local').label, 'Local model');
     expect(c.sessions[fx.claude2]?.status, 'waiting_input');
-    expect(c.sessions.values.where((s) => !s.running).length, 4, reason: 'four history entries');
+    expect(c.sessions.values.where((s) => !s.running).length, 5, reason: 'five history entries');
     expect(c.provider('antigravity').caps.modes, ['default', 'accept-edits', 'plan', 'auto']);
     expect(c.provider('copilot').caps.modes, ['interactive', 'plan', 'autopilot']);
-    expect(c.startableProviders.map((p) => p.id), ['claude', 'codex', 'antigravity', 'copilot']);
+    expect(c.startableProviders.map((p) => p.id), ['claude', 'local', 'codex', 'antigravity', 'copilot']);
     final (evs, more) = await c.subscribe(fx.claude1);
     expect(more, isFalse);
     expect(evs.map((e) => e.type), containsAll(['assistant.thinking', 'tool.use', 'tool.result']));
@@ -178,6 +182,10 @@ void main() {
     await tester.tap(find.text('Accounts & usage'), warnIfMissed: false);
     await frames(6);
     expect(find.textContaining('Accounts & usage ·'), findsOneWidget);
+    // Token counts for Claude Code, and the owner's own agent with its cost.
+    expect(find.byKey(const ValueKey('usage-claude')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('usage-local')), 300, scrollable: find.byType(Scrollable).last);
+    expect(find.descendant(of: find.byKey(const ValueKey('usage-local')), matching: find.text('Cost (estimate)')), findsOneWidget);
 
     await store.remove(fx.demoDaemonInfo());
     await store.remove(fx.demoBuildBoxInfo());

@@ -67,6 +67,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => showOpenAtSheet(context, chat),
         ),
+        SwitchListTile(
+          key: const ValueKey('settings-wrap-code'),
+          title: const Text('Wrap code blocks'),
+          subtitle: Text(chat.wrapCode
+              ? 'Long lines break at the edge of the screen. The button on a code block changes this too.'
+              : 'Each line stays whole and the block scrolls sideways. The button on a code block changes this too.'),
+          value: chat.wrapCode,
+          onChanged: chat.setWrapCode,
+        ),
         const Divider(),
         const _Header('Notifications'),
         SwitchListTile(

@@ -131,12 +131,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Widget> _machineGroup(DaemonClient c, String? prov, AppStore store) {
     final all = c.sessions.values.where((s) => prov == null || s.provider == prov).toList();
-    final running = all.where((s) => s.running).toList()
-      ..sort((a, b) {
-        if (a.needsAttention != b.needsAttention) return a.needsAttention ? -1 : 1;
-        return (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0));
-      });
-    final history = all.where((s) => !s.running).toList()..sort((a, b) => (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)));
+    final running = all.where((s) => s.running).toList()..sort(runningOrder);
+    final history = all.where((s) => !s.running).toList()..sort(recentOrder);
     final open = _historyOpen.contains(c.info.id);
     final cs = Theme.of(context).colorScheme;
     return [
@@ -198,14 +194,8 @@ extension on _HomeScreenState {
   /// without reading every line.
   List<Widget> _runningRows(DaemonClient c, List<Session> running) {
     if (running.length <= 3) return [for (final s in running) SessionTile(s: s, provider: c.provider(s.provider), onTap: () => _open(c, s))];
-    final groups = <(String, List<Session>)>[
-      ('Needs you', running.where((s) => s.needsAttention && !s.stale).toList()),
-      ('Working', running.where((s) => s.status == 'busy' && !s.stale).toList()),
-      ('Ready', running.where((s) => !(s.needsAttention || s.status == 'busy') || s.stale).toList()),
-    ];
     final out = <Widget>[];
-    for (final (label, items) in groups) {
-      if (items.isEmpty) continue;
+    for (final (label, items) in runningGroups(running)) {
       out.add(Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
         child: Text('$label (${items.length})', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),

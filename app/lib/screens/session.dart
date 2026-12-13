@@ -1050,7 +1050,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   /// agent the modes its daemon lists.
   List<PermissionMode> _modesFor(Session s) {
     final modes = widget.client.provider(s.provider).caps.modes;
-    if (s.provider == 'claude' || modes.isEmpty) return PermissionMode.switchable(s.permissionMode);
+    // An agent the owner built on Claude Code is Claude Code's CLI and has
+    // its cycle, less what the machine says that home does not allow: a
+    // home with Auto switched off is not offered Auto. The mode a session
+    // is in stays listed whatever the machine offers.
+    if (widget.client.provider(s.provider).family == 'claude' || modes.isEmpty) {
+      return [
+        for (final m in PermissionMode.switchable(s.permissionMode))
+          if (modes.isEmpty || m.value == s.permissionMode || modes.contains(m.value)) m,
+      ];
+    }
     return PermissionMode.named(modes);
   }
 
@@ -1122,6 +1131,19 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final question = _pendingQuestion();
     final machine = client.info.displayName;
     final runs = client.runs.values.where((r) => r.key == _key).toList()..sort((a, b) => (b.startedAt ?? DateTime(0)).compareTo(a.startedAt ?? DateTime(0)));
+    // One line for a wait that can only be answered in the terminal.
+    Widget terminalStrip(String text) => Material(
+          color: cs.tertiaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+            child: Row(children: [
+              Icon(Icons.keyboard_outlined, size: 18, color: cs.onTertiaryContainer),
+              const SizedBox(width: 8),
+              Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onTertiaryContainer, fontWeight: FontWeight.w500))),
+              if (!_terminal && controllable) TextButton(onPressed: _toggleTerminal, child: const Text('Open terminal')),
+            ]),
+          ),
+        );
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -1215,18 +1237,13 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               onAnswer: () => _openQuestion(question),
             ),
           if (question == null && s != null && s.running && s.status == 'waiting_input')
-            Material(
-              color: cs.tertiaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-                child: Row(children: [
-                  Icon(Icons.keyboard_outlined, size: 18, color: cs.onTertiaryContainer),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_terminal ? 'Waiting for your answer in the terminal' : 'Waiting for your answer', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onTertiaryContainer, fontWeight: FontWeight.w500))),
-                  if (!_terminal && controllable) TextButton(onPressed: _toggleTerminal, child: const Text('Open terminal')),
-                ]),
-              ),
-            ),
+            terminalStrip(_terminal ? 'Waiting for your answer in the terminal' : 'Waiting for your answer'),
+          // The session waits on an approval the machine could not hand over:
+          // nobody answered in time and the dialog could not be read off the
+          // screen (a terminal window too small to show it, for one). Without
+          // this line the session reads as working with nothing to do.
+          if (perms.isEmpty && question == null && s != null && s.running && s.status == 'waiting_permission')
+            terminalStrip('An approval is waiting in the terminal'),
           if (s != null && s.running && !controllable)
             MaterialBanner(
               leading: const Icon(Icons.visibility_outlined),
@@ -1504,7 +1521,11 @@ class _PermissionCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(10),
-                    child: GptMarkdown(detail, style: Theme.of(context).textTheme.bodySmall),
+                    child: GptMarkdown(
+                      detail,
+                      style: Theme.of(context).textTheme.bodySmall,
+                      codeBuilder: (context, name, code, closed) => CodeBlockView(lang: name, code: code),
+                    ),
                   ),
                 ),
               ),

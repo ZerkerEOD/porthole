@@ -87,6 +87,7 @@ class ProviderInfo {
     this.caps = const ProviderCaps(),
     this.models = const [],
     this.known = true,
+    this.base,
   }) : product = product ?? label;
 
   /// The value of `Session.provider` and the prefix of session keys.
@@ -112,6 +113,15 @@ class ProviderInfo {
   /// False for a provider this build has no entry for.
   final bool known;
 
+  /// For an agent the owner defined on the machine, the id of the built-in
+  /// agent whose CLI it runs: Claude Code started from another home, against
+  /// a model server of the owner's, has `claude` here.
+  final String? base;
+
+  /// The built-in agent whose sessions these behave like: [base], or the
+  /// agent itself.
+  String get family => base ?? id;
+
   /// Whether a session of this provider can be started on the daemon.
   bool get canStart => enabled && installed;
 
@@ -126,7 +136,14 @@ class ProviderInfo {
         caps: caps ?? this.caps,
         models: models ?? this.models,
         known: known,
+        base: base,
       );
+}
+
+/// A colour as a daemon writes it, `#RRGGBB`; null for anything else.
+Color? parseHexColor(Object? v) {
+  if (v is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(v)) return null;
+  return Color(0xFF000000 | int.parse(v.substring(1), radix: 16));
 }
 
 /// The agents this build knows by name, in the order they are offered. The
@@ -185,6 +202,23 @@ Map<String, ProviderInfo> providersFromHello(Map<String, dynamic> hello) {
       final id = e['id'] as String? ?? '';
       if (id.isEmpty) continue;
       final label = e['label'] as String?;
+      final base = e['base'] as String?;
+      if (base != null && base.isNotEmpty && _builtin(id) == null) {
+        // An agent of the owner's: its name and colour are the owner's, and
+        // without a colour it has its base's, since that is the CLI it is.
+        final name = label != null && label.isNotEmpty ? label : providerFallback(id).label;
+        out[id] = ProviderInfo(
+          id: id,
+          label: name,
+          color: parseHexColor(e['color']) ?? providerFallback(base).color,
+          base: base,
+          enabled: e['enabled'] != false,
+          installed: e['installed'] != false,
+          caps: ProviderCaps.fromJson(e['caps'] as Map<String, dynamic>? ?? const {}),
+          models: [for (final m in (e['models'] as List? ?? const [])) ?ModelInfo.fromJson(m)],
+        );
+        continue;
+      }
       out[id] = providerFallback(id).copyWith(
         label: label != null && label.isNotEmpty ? label : null,
         enabled: e['enabled'] != false,

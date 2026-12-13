@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../client.dart';
 import '../files.dart';
 import '../models.dart';
+import 'event_tile.dart';
 
 /// Hands a downloaded file to the system: Quick Look on iOS, the app the
 /// person picks on Android. Returns null when it opened, otherwise why not.
@@ -304,7 +305,12 @@ class TextFileViewer extends StatelessWidget {
             return SingleChildScrollView(
               padding: const EdgeInsets.all(14),
               child: md
-                  ? GptMarkdown(text, style: Theme.of(context).textTheme.bodyMedium, onLinkTap: (url, _) => openLink(context, url))
+                  ? GptMarkdown(
+                      text,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      onLinkTap: (url, _) => openLink(context, url),
+                      codeBuilder: (context, name, code, closed) => CodeBlockView(lang: name, code: code),
+                    )
                   : SelectableText(text, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.35)),
             );
           },

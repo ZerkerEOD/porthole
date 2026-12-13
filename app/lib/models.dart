@@ -489,8 +489,9 @@ String compactDuration(Duration d) {
   return '${d.inSeconds}s';
 }
 
-/// "412k", "1.2M", "830".
+/// "412k", "1.2M", "66.5B", "830".
 String compactTokens(int n) {
+  if (n >= 1000000000) return '${(n / 1000000000).toStringAsFixed(1)}B';
   if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(1)}M';
   if (n >= 1000) return '${(n / 1000).round()}k';
   return '$n';

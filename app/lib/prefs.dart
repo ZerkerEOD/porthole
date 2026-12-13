@@ -17,14 +17,31 @@ enum OpenAt {
 /// screen once [load] has run.
 class ChatPrefs extends ChangeNotifier {
   static const openAtKey = 'chat.open_at';
+  static const wrapCodeKey = 'chat.wrap_code';
 
   OpenAt openAt = OpenAt.bottom;
+
+  /// Whether code blocks break long lines at the edge of the screen. Off
+  /// keeps each line whole and scrolls the block sideways, which is what
+  /// aligned output (a table drawn in text, a diff) needs.
+  bool wrapCode = true;
 
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       openAt = OpenAt.byValue(prefs.getString(openAtKey));
+      wrapCode = prefs.getBool(wrapCodeKey) ?? true;
       notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> setWrapCode(bool v) async {
+    if (v == wrapCode) return;
+    wrapCode = v;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(wrapCodeKey, v);
     } catch (_) {}
   }
 

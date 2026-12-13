@@ -26,6 +26,50 @@ void main() {
     await finish(tester, c);
   });
 
+  testWidgets('an agent built on Claude Code is offered the modes its home allows', (tester) async {
+    Map<String, dynamic> prov(String id, String label, List<String> modes, {String? base}) => {
+          'id': id,
+          'label': label,
+          'enabled': true,
+          'installed': true,
+          'caps': {'modes': modes, 'mode_switch': true},
+          'base': ?base,
+        };
+    final c = FakeClient();
+    // Auto is switched off in the agent's home, and it starts in manual.
+    c.inject('hello', {
+      'name': 'desk',
+      'version': '1',
+      'providers': [
+        prov('claude', 'Claude', ['auto', 'default', 'plan', 'acceptEdits']),
+        prov('chamber', 'Qwen (Chamber)', ['default', 'plan', 'acceptEdits'], base: 'claude'),
+      ],
+      'sessions': [
+        {...session('chamber:q1', status: 'idle'), 'provider': 'chamber', 'permission_mode': 'default'},
+      ],
+    });
+    await tester.pumpWidget(MaterialApp(home: buildSession(c, 'chamber:q1')));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mode-button')));
+    await tester.pumpAndSettle();
+    // Claude Code's own names and cycle, less what the home does not allow.
+    expect(find.text('⏸ Plan'), findsOneWidget);
+    expect(find.text('⏵⏵ Accept edits'), findsOneWidget);
+    expect(find.text('⏵⏵ Auto'), findsNothing);
+    await tester.tap(find.text('⏸ Plan'));
+    await tester.pumpAndSettle();
+    expect(c.sent('session.mode').single, {'key': 'chamber:q1', 'mode': 'plan'});
+
+    // A session that is in a mode the home does not offer still shows it.
+    c.inject('session.upsert', {...session('chamber:q1', status: 'idle'), 'provider': 'chamber', 'permission_mode': 'auto'});
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mode-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('⏵⏵ Auto'), findsWidgets);
+    await finish(tester, c);
+  });
+
   testWidgets('with a prompt open the chip explains instead of switching', (tester) async {
     final c = await pumpSession(tester, 'claude:m2', sessions: [
       {...session('claude:m2', status: 'waiting_permission'), 'permission_mode': 'default'},

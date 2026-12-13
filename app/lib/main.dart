@@ -330,7 +330,7 @@ Future<void> showLegendSheet(BuildContext context) {
         row(const Icon(Icons.help, color: attentionAmber, size: 16), 'Needs your answer', 'A multiple-choice question is open. Tap Answer in the session.'),
         row(const Icon(Icons.security, color: attentionAmber, size: 16), 'Needs approval', 'A permission prompt is waiting. Answer it from the session.'),
         row(const Icon(Icons.checklist, color: attentionAmber, size: 16), 'Plan ready to approve', 'Plan mode finished a plan and asks how to proceed.'),
-        row(const Icon(Icons.chat_bubble, color: attentionAmber, size: 16), 'Waiting for you', 'The turn ended and the session waits for your next message.'),
+        row(const Icon(Icons.chat_bubble, color: attentionAmber, size: 16), 'Waiting for you', 'The agent asks for something the app has no card for. Open the terminal to answer it.'),
         row(const Icon(Icons.check_circle, color: readyGreen, size: 16), 'Ready', 'Idle: nothing running, nothing pending.'),
         row(Icon(Icons.stop_circle_outlined, color: cs.outline, size: 16), 'Ended', 'The CLI exited. Resume restarts it in a terminal on the machine.'),
         row(Icon(Icons.visibility_outlined, color: cs.outline, size: 16), 'Read-only', 'Not running in a terminal Porthole can type into (tmux, or a Crabitty window), so the app can watch but not type.'),

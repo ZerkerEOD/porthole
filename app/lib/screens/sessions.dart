@@ -30,8 +30,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
       listenable: client,
       builder: (context, _) {
         final all = client.sessions.values.where((s) => _filter == 'all' || s.provider == _filter).toList();
-        final running = all.where((s) => s.running).toList()..sort(_byAttentionThenTime);
-        final history = all.where((s) => !s.running).toList()..sort((a, b) => (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)));
+        final running = all.where((s) => s.running).toList()..sort(runningOrder);
+        final history = all.where((s) => !s.running).toList()..sort(recentOrder);
         return Scaffold(
           appBar: AppBar(
             title: Row(children: [
@@ -99,11 +99,6 @@ class _SessionsScreenState extends State<SessionsScreen> {
         );
       },
     );
-  }
-
-  int _byAttentionThenTime(Session a, Session b) {
-    if (a.needsAttention != b.needsAttention) return a.needsAttention ? -1 : 1;
-    return (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0));
   }
 
   Widget _header(BuildContext context, String t) => Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text(t, style: Theme.of(context).textTheme.labelLarge));

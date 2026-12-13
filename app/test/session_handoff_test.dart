@@ -538,6 +538,23 @@ void main() {
       await finish(tester, c);
     });
 
+    testWidgets('waiting_permission without an approval card says the approval is in the terminal', (tester) async {
+      final c = await pumpSession(tester, 'claude:a', sessions: [session('claude:a', status: 'waiting_permission')]);
+      expect(find.text('An approval is waiting in the terminal'), findsOneWidget);
+      expect(find.text('Open terminal'), findsOneWidget);
+      // An approval the phone can answer takes the line's place.
+      c.inject('permission.pending', {'id': 'p1', 'session_key': 'claude:a', 'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'created_at': '2026-01-01T00:00:00Z', 'expires_at': '2026-01-01T00:01:00Z'});
+      await tester.pump();
+      expect(find.text('An approval is waiting in the terminal'), findsNothing);
+      c.inject('permission.resolved', {'id': 'p1', 'behavior': 'timeout'});
+      await tester.pump();
+      expect(find.text('An approval is waiting in the terminal'), findsOneWidget);
+      c.inject('session.upsert', session('claude:a', status: 'busy'));
+      await tester.pump();
+      expect(find.text('An approval is waiting in the terminal'), findsNothing);
+      await finish(tester, c);
+    });
+
     testWidgets('losing the connection clears the pane until the next hello brings it back', (tester) async {
       final c = await pumpSession(tester, 'claude:a');
       await tester.tap(find.byTooltip('Terminal view'));

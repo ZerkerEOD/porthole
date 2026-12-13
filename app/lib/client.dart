@@ -465,6 +465,16 @@ class DaemonClient extends ChangeNotifier {
   bool hasPaneSubscription(String key) => _paneKeys.contains(key);
   bool isOpened(String key) => openedSessions.contains(key);
 
+  /// A session goes on under another key: drop what was loaded for the old
+  /// one and tell whoever keeps something by key.
+  void _replaced(String old, String fresh) {
+    _eventKeys.remove(old);
+    _cursors.remove(old);
+    _paneKeys.remove(old);
+    if (openedSessions.remove(old)) _markOpened(fresh);
+    _replacedCtl.add((old, fresh));
+  }
+
   void _markOpened(String key) {
     if (openedSessions.contains(key)) return;
     openedSessions.add(key);
@@ -720,6 +730,16 @@ class DaemonClient extends ChangeNotifier {
           final ss = Session.fromJson(s as Map<String, dynamic>);
           sessions[ss.key] = ss;
         }
+        // A session of an agent the owner has since defined on the machine
+        // was known here as its base's: what was kept under that key (that
+        // it was opened, its place, its draft) follows it to the new one.
+        for (final s in sessions.values.toList()) {
+          final base = providers[s.provider]?.base;
+          if (base == null) continue;
+          final old = '$base:${s.id}';
+          if (sessions.containsKey(old)) continue;
+          if (before.containsKey(old) || openedSessions.contains(old)) _replaced(old, s.key);
+        }
         for (final old in before.values) {
           _reconcileDraft(old, sessions[old.key]);
         }
@@ -777,13 +797,7 @@ class DaemonClient extends ChangeNotifier {
         final p = payload as Map<String, dynamic>;
         final old = p['old'] as String?;
         final fresh = p['new'] as String?;
-        if (old != null && fresh != null) {
-          _eventKeys.remove(old);
-          _cursors.remove(old);
-          _paneKeys.remove(old);
-          if (openedSessions.remove(old)) _markOpened(fresh);
-          _replacedCtl.add((old, fresh));
-        }
+        if (old != null && fresh != null) _replaced(old, fresh);
       case 'event':
         final p = payload as Map<String, dynamic>;
         final key = p['key'] as String;

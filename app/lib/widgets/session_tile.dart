@@ -125,6 +125,48 @@ class MachineStateChip extends StatelessWidget {
   }
 }
 
+/// Newest first by [at], with a fixed order between sessions whose times are
+/// equal: a sort that leaves ties to chance makes rows swap on every rebuild.
+int _newestFirst(Session a, Session b, DateTime? Function(Session) at) {
+  final zero = DateTime.fromMillisecondsSinceEpoch(0);
+  final byTime = (at(b) ?? zero).compareTo(at(a) ?? zero);
+  return byTime != 0 ? byTime : a.key.compareTo(b.key);
+}
+
+/// Sessions by when they last did work, newest first. The daemon's
+/// `updated_at` is the time of the last turn, so for a session that waits
+/// this is when it finished.
+int recentOrder(Session a, Session b) {
+  final byWork = _newestFirst(a, b, (s) => s.updatedAt);
+  if (a.updatedAt != b.updatedAt) return byWork;
+  return _newestFirst(a, b, (s) => s.startedAt);
+}
+
+/// Running sessions: the ones that need an answer first, then [recentOrder].
+int runningOrder(Session a, Session b) {
+  if (a.needsAttention != b.needsAttention) return a.needsAttention ? -1 : 1;
+  return recentOrder(a, b);
+}
+
+/// Sessions by when they were started, newest first. Rows in this order stay
+/// where they are while their agents work.
+int startOrder(Session a, Session b) => _newestFirst(a, b, (s) => s.startedAt);
+
+/// The running sessions of one machine under the labels the home screen
+/// shows, empty groups left out. [running] is in [runningOrder].
+///
+/// Ready is in the order the agents finished, the latest on top. Working is
+/// in the order the sessions were started: an agent at work writes all the
+/// time, and rows ordered by that would keep changing places.
+List<(String, List<Session>)> runningGroups(List<Session> running) {
+  final groups = <(String, List<Session>)>[
+    ('Needs you', running.where((s) => s.needsAttention && !s.stale).toList()),
+    ('Working', running.where((s) => s.status == 'busy' && !s.stale).toList()..sort(startOrder)),
+    ('Ready', running.where((s) => !(s.needsAttention || s.status == 'busy') || s.stale).toList()),
+  ];
+  return [for (final g in groups) if (g.$2.isNotEmpty) g];
+}
+
 /// Sort order for machine groups: needs attention, online, transient, offline, then name.
 int machineOrder(DaemonClient a, DaemonClient b) {
   int rank(DaemonClient c) {

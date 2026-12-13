@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:provider/provider.dart';
 
 import '../client.dart';
 import '../files.dart';
 import '../models.dart';
+import '../prefs.dart';
 import 'files.dart';
 import 'images.dart';
 
@@ -637,8 +639,13 @@ String? bangCommand(String command) {
   return lines.join(' && ');
 }
 
-/// A fenced code block in an assistant message: monospace, scrolls
-/// sideways, with Copy and, for shell, the two ways to run it.
+/// A fenced code block in an assistant message: monospace, with Copy and,
+/// for shell, the two ways to run it.
+///
+/// Long lines wrap, because much of what agents put in a block is prose (a
+/// changelog, a message to send) and reading that sideways on a phone is
+/// slow. The wrap button turns it off for every block, for output whose
+/// columns must line up; the choice is [ChatPrefs.wrapCode].
 class CodeBlockView extends StatelessWidget {
   const CodeBlockView({super.key, required this.lang, required this.code, this.onRun, this.canBang = false, this.bangBlockedReason});
   final String lang;
@@ -670,6 +677,11 @@ class CodeBlockView extends StatelessWidget {
       ),
     );
     final blocked = bangBlockedReason;
+    // Without the preferences above it (a sheet, a test) blocks wrap and the
+    // button has nothing to change, so it is left out.
+    final prefs = Provider.of<ChatPrefs?>(context);
+    final wrap = prefs?.wrapCode ?? true;
+    final body = SelectableText(text, style: const TextStyle(fontFamily: 'monospace', fontSize: 12));
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -707,17 +719,28 @@ class CodeBlockView extends StatelessWidget {
                   bang != null ? 'Run in a window' : 'multi-line: run in a window',
                   () => run!(command, RunMode.window),
                 ),
+              if (prefs != null)
+                tool(
+                  const ValueKey('wrap-code'),
+                  wrap ? Icons.wrap_text : Icons.swap_horiz,
+                  wrap ? 'Lines wrap. Tap to scroll sideways instead' : 'Lines scroll sideways. Tap to wrap them',
+                  () => prefs.setWrapCode(!wrap),
+                ),
               tool(const ValueKey('copy-code'), Icons.copy, 'Copy', () {
                 Clipboard.setData(ClipboardData(text: text));
                 ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Copied')));
               }),
             ],
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-            child: SelectableText(text, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-          ),
+          if (wrap)
+            Padding(key: const ValueKey('code-wrapped'), padding: const EdgeInsets.fromLTRB(10, 0, 10, 10), child: body)
+          else
+            SingleChildScrollView(
+              key: const ValueKey('code-sideways'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: body,
+            ),
         ],
       ),
     );

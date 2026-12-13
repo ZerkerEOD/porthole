@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porthole/prefs.dart';
 import 'package:porthole/widgets/event_tile.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
 
@@ -89,6 +91,71 @@ void main() {
     test('a continuation refuses', () => expect(bangCommand('docker run \\\n  -it alpine'), isNull));
     test('a heredoc refuses', () => expect(bangCommand('cat <<EOF > x\nhi\nEOF'), isNull));
     test('a comment line refuses', () => expect(bangCommand('# build it\nmake'), isNull));
+  });
+
+  group('wrapping', () {
+    // One line a few times the width of the screen: wrapped, it still fits
+    // on screen together with the block's buttons.
+    final long = List.filled(12, 'cracked hashes are removed').join(' ');
+    final block = '```markdown\n## 3.3.0\n\n$long\n```';
+
+    Future<FakeClient> pumpWith(WidgetTester tester, ChatPrefs? prefs) {
+      final c = FakeClient();
+      c.transcripts[key] = [said(block)];
+      return pumpSession(tester, key, sessions: [session(key, status: 'idle')], client: c, prefs: prefs);
+    }
+
+    testWidgets('a block wraps its lines, whatever its language', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = ChatPrefs();
+      await prefs.load();
+      final c = await pumpWith(tester, prefs);
+      expect(find.byKey(const ValueKey('code-wrapped')), findsOneWidget);
+      expect(find.byKey(const ValueKey('code-sideways')), findsNothing);
+      // The long line took several rows and none of it is off screen.
+      final text = tester.getRect(find.descendant(of: find.byType(CodeBlockView), matching: find.byType(SelectableText)));
+      expect(text.right, lessThanOrEqualTo(tester.getRect(find.byType(Scaffold)).right));
+      final wrapped = text.height;
+
+      // Sideways, the same text is one row for the long line and wider than
+      // the screen.
+      await prefs.setWrapCode(false);
+      await tester.pump();
+      final wide = tester.getRect(find.descendant(of: find.byType(CodeBlockView), matching: find.byType(SelectableText)));
+      expect(wide.height, lessThan(wrapped));
+      expect(wide.width, greaterThan(tester.getRect(find.byType(Scaffold)).width));
+      await finish(tester, c);
+    });
+
+    testWidgets('the wrap button switches every block to sideways scrolling, and the choice is kept', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = ChatPrefs();
+      await prefs.load();
+      final c = await pumpWith(tester, prefs);
+      await tester.tap(find.byKey(const ValueKey('wrap-code')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('code-sideways')), findsOneWidget);
+      expect(find.byKey(const ValueKey('code-wrapped')), findsNothing);
+      expect((await SharedPreferences.getInstance()).getBool(ChatPrefs.wrapCodeKey), isFalse);
+
+      // A later start of the app reads the choice back.
+      final again = ChatPrefs();
+      await again.load();
+      expect(again.wrapCode, isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('wrap-code')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('code-wrapped')), findsOneWidget);
+      expect((await SharedPreferences.getInstance()).getBool(ChatPrefs.wrapCodeKey), isTrue);
+      await finish(tester, c);
+    });
+
+    testWidgets('without the preferences a block wraps and has no wrap button', (tester) async {
+      final c = await pumpWith(tester, null);
+      expect(find.byKey(const ValueKey('code-wrapped')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wrap-code')), findsNothing);
+      await finish(tester, c);
+    });
   });
 
   testWidgets('a non-shell block only has Copy', (tester) async {

@@ -104,10 +104,12 @@ void main() {
     // Opening the page asks the machine, without forcing it.
     expect(c.sent('accounts.get').single, isEmpty);
 
-    // One heading per agent, in the machine's order, Claude's own included.
-    expect(headings(tester), ['Claude Code', 'Codex', 'Antigravity', 'Copilot']);
+    // One heading per agent that was found, in the machine's order. Nothing
+    // is known about Claude Code here, so it has none, and claude-swap, which
+    // is not on the machine, is not mentioned.
+    expect(headings(tester), ['Codex', 'Antigravity', 'Copilot']);
     expect(find.text('Claude accounts (via cswap)'), findsNothing);
-    expect(find.textContaining('claude-swap was not found'), findsOneWidget);
+    expect(find.textContaining('claude-swap'), findsNothing);
 
     // Codex: the account and plan on the card, the agent's name above it.
     expect(find.text('me@example.com'), findsOneWidget);
@@ -214,7 +216,7 @@ void main() {
     });
     await tester.pump();
     expect(find.byKey(const ValueKey('acct-refreshing')), findsNothing);
-    expect(headings(tester), ['Claude Code', 'Antigravity']);
+    expect(headings(tester), ['Antigravity']);
     expect(detail('antigravity'), 'live · just now');
     expect(find.text('Gemini weekly'), findsOneWidget);
     expect(find.text('Resets in 3h'), findsOneWidget);

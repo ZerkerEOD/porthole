@@ -77,6 +77,9 @@ const claude0 = 'claude:demo-claude-0';
 const codex0 = 'codex:demo-codex-0';
 const antigravity0 = 'antigravity:demo-antigravity-0';
 const copilot0 = 'copilot:demo-copilot-0';
+// An agent the owner of demo-box defined: Claude Code run from a second
+// home against a model server of their own.
+const local0 = 'local:demo-local-0';
 // build-box
 const bbClaude1 = 'claude:demo-bb-claude-1';
 const bbCodex1 = 'codex:demo-bb-codex-1';
@@ -111,6 +114,21 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
             {'id': 'haiku', 'label': 'Haiku (latest)'},
           ],
         },
+        // As a daemon lists an agent of the owner's: after its base, with
+        // the base's capabilities and the modes its own home allows.
+        if (machine != demoBuildBoxId)
+          {
+            'id': 'local',
+            'label': 'Local model',
+            'base': 'claude',
+            'color': '#7AA2F7',
+            'enabled': true,
+            'installed': true,
+            'caps': {'hooks': true, 'approvals': true, 'questions': true, 'modes': ['default', 'plan', 'acceptEdits'], 'mode_switch': true, 'queue': true, 'bang': true, 'subagents': true, 'images': true, 'model_switch': true},
+            'models': [
+              {'id': 'coder-32b'},
+            ],
+          },
         {
           'id': 'codex',
           'label': 'Codex',
@@ -456,6 +474,22 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'started_at': _iso(const Duration(days: 7, hours: 1)),
       'updated_at': _iso(const Duration(days: 7)),
     },
+    {
+      'key': local0,
+      'id': 'demo-local-0',
+      'provider': 'local',
+      'title': 'Sort the imports in the relay',
+      'cwd': '/home/dev/src/porthole/relay',
+      'repo': 'porthole/relay',
+      'branch': 'main',
+      'status': 'exited',
+      'running': false,
+      'controllable': false,
+      'model': 'coder-32b',
+      'last_prompt': 'Sort the imports in the relay',
+      'started_at': _iso(const Duration(days: 3, hours: 1)),
+      'updated_at': _iso(const Duration(days: 3)),
+    },
   ];
 }
 
@@ -582,6 +616,13 @@ List<Map<String, dynamic>> transcript(String key) {
         _ev(4, 'tool.use', const Duration(days: 6, minutes: 56), tool: {'id': 'step-3.0', 'name': 'edit_file', 'input': {'Path': '/home/dev/src/porthole/relay/CHANGELOG.md', 'Target': '## 0.3.1', 'Replacement': '## 0.3.2\n- Close the socket when the device unpairs.\n\n## 0.3.1'}}),
         _ev(5, 'tool.result', const Duration(days: 6, minutes: 55), result: {'tool_use_id': 'step-3.0', 'is_error': false}, text: 'Made 1 replacement in /home/dev/src/porthole/relay/CHANGELOG.md starting at line 3 (+3/-0 lines).'),
         _ev(6, 'assistant.text', const Duration(days: 6), text: 'Added a 0.3.2 section with the unpair fix above 0.3.1.'),
+      ];
+    case local0:
+      return [
+        _ev(1, 'user', const Duration(days: 3, hours: 1), text: 'Sort the imports in the relay.'),
+        _ev(2, 'tool.use', const Duration(days: 3, minutes: 58), tool: {'id': 'tu_l1', 'name': 'Bash', 'input': {'command': 'npx eslint --fix src', 'description': 'Sort imports'}}),
+        _ev(3, 'tool.result', const Duration(days: 3, minutes: 57), result: {'tool_use_id': 'tu_l1', 'is_error': false}, text: '4 files changed'),
+        _ev(4, 'assistant.text', const Duration(days: 3), text: 'Imports sorted in four files; nothing else changed.'),
       ];
     case copilot0:
       return [
@@ -825,9 +866,42 @@ Map<String, dynamic> accounts([String machine = demoDaemonId]) {
         ],
         'note': "The plan's figures are GitHub's own, for the whole account: every Copilot client counts.",
       },
+      // The owner's own agent has no account: its home holds no login.
+      if (!bb) 'local': {'signed_out': true, 'home': '/home/dev/.claude-local'},
+    },
+    // Token counts, added up on the machine from the agents' session files.
+    'usage': {
+      'tz': 'UTC+00:00',
+      'today': DateTime.now().toUtc().toIso8601String().substring(0, 10),
+      'agents': {
+        'claude': {
+          'today': _tokens(bb ? 3100000 : 9400000, 62, 3),
+          'd7': _tokens(bb ? 21000000 : 71000000, 540, 11),
+          'd30': _tokens(bb ? 96000000 : 412000000, 2900, 38),
+          'models': [
+            {'model': 'claude-fable-5-2', 'today': _tokens(bb ? 2600000 : 8100000, 50, 2), 'd7': _tokens(bb ? 18000000 : 60000000, 430, 9), 'd30': _tokens(bb ? 80000000 : 350000000, 2300, 30)},
+            {'model': 'claude-haiku-5-5', 'today': _tokens(bb ? 500000 : 1300000, 12, 1), 'd7': _tokens(bb ? 3000000 : 11000000, 110, 4), 'd30': _tokens(bb ? 16000000 : 62000000, 600, 12)},
+          ],
+        },
+        if (!bb)
+          'local': {
+            'today': _tokens(0, 0, 0),
+            'd7': _tokens(1800000, 41, 2),
+            'd30': _tokens(6400000, 150, 6),
+            'models': [
+              {'model': 'coder-32b', 'today': _tokens(0, 0, 0), 'd7': _tokens(1800000, 41, 2), 'd30': _tokens(6400000, 150, 6)},
+            ],
+            'cost': {'today': 0.0, 'd7': 0.41, 'd30': 1.46},
+          },
+      },
     },
   };
 }
+
+/// One window of token counts: mostly cache reads, as real sessions are.
+Map<String, dynamic> _tokens(int total, int messages, int sessions) => total == 0
+    ? const <String, dynamic>{}
+    : {'input': total ~/ 200, 'output': total ~/ 50, 'cache_read': total - total ~/ 200 - total ~/ 50 - total ~/ 25, 'cache_write': total ~/ 25, 'messages': messages, 'sessions': sessions};
 
 final _replies = [
   'On it. I\'ll start with "{q}" and report back with a diff.',
