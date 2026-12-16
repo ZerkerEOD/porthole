@@ -49,7 +49,7 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
 
 **A session is read-only**
 :   Only sessions running inside tmux or a Crabitty window can be controlled.
-    Start them with `porthole wrap claude` (or `codex`, `antigravity`, `copilot`), in a Crabitty window,
+    Start them with `porthole wrap claude` (or `codex`, `antigravity`, `copilot`, `opencode`), in a Crabitty window,
     or from the app's **New session**. A finished session can be restarted in
     a terminal with **Resume in tmux…** or **Resume in Crabitty…**. An agent in
     a Crabitty window that still shows read-only: run `porthole doctor`,
@@ -66,6 +66,31 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     while it runs;
     add the directory to `profiles` in config.toml to watch it always. Check
     `porthole sessions`.
+
+**An OpenCode session is missing**
+:   OpenCode's sessions are read from `~/.local/share/opencode/opencode.db`.
+    OpenCode started from a wrapper (a sandbox, for one) keeps its database
+    elsewhere, and unlike the other agents the running process does not say
+    where: list the folder under
+    [`[opencode] profiles`](../guide/config.md#opencode). `porthole doctor`
+    lists the folders it reads and says **NOT READ** for a database from a
+    version of OpenCode it does not know; Porthole reads OpenCode 2. A
+    terminal interface that has not been given a prompt yet has no session,
+    and shows as starting until it has. With two OpenCode windows in one
+    folder, started outside the app, the daemon can only work out which
+    shows which session: after a daemon restart the two may be swapped
+    until each is used again.
+
+**An OpenCode request or question does not appear, or a switch is refused**
+:   Those go through OpenCode's own server on `127.0.0.1`. The daemon finds
+    it from the running process, so it has to run as the same user, and a
+    server in a network namespace of its own cannot be reached: a sandbox
+    has to share the host's network for this. "cannot be reached through
+    its own service" in the app means exactly that; the session is still
+    shown and typing still works. A model or variant is refused when the
+    session's server does not list it: a server lists the services it has a
+    key for, so one started without a key does not offer that service's
+    models. See [OpenCode](../guide/sessions.md#opencode).
 
 **A session of my own agent shows as Claude**
 :   Claude Code run from another home against your own server is plain

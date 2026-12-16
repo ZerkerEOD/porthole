@@ -24,6 +24,15 @@ binary = "agy"
 enabled = true
 binary = "copilot"
 
+[opencode]
+enabled = true
+binary = "opencode"
+# OpenCode run from a wrapper of your own (a sandbox, a script that sets
+# keys): the command that starts a session from the app, and the folder the
+# wrapper keeps OpenCode's database in.
+# launch = ["/home/me/bin/opencode-sandboxed"]
+# profiles = ["~/.local/share/opencode-sandbox/share"]
+
 [tmux]
 binary = "tmux"
 session_prefix = "ph"       # spawned sessions are named ph-<provider>-<id>

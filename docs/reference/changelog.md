@@ -57,12 +57,42 @@ Daemon:
   it (a hook, the three-second reading, or the terminal screen), so a status
   that looks wrong can be traced:
   `journalctl --user -u porthole | grep msg=status`.
+- **OpenCode.** OpenCode 2 is a built-in agent: its sessions appear in the
+  app from history and live, are started and resumed from the app, and are
+  driven like the others. Its sessions are read from its database, which
+  the daemon opens read-only. Permission requests (with OpenCode's own
+  three choices: allow once, always allow, reject), questions, prompts,
+  **Interrupt** and changes of agent, model and variant go through
+  OpenCode's own local server, so a request or a question can be answered
+  for a session that is read-only otherwise. Models are listed under the
+  service that runs them, and usage shows the tokens and the cost OpenCode
+  recorded, by service and model. `[opencode]` takes `launch` and
+  `profiles` for OpenCode run from a wrapper such as a sandbox. See
+  [OpenCode](../guide/sessions.md#opencode) and
+  [Security](security.md#opencodes-local-server).
+- The daemon binary is about 4 MB larger: it now reads SQLite, with a
+  library in Go, so it is still one static file.
+- `session.interrupt` stops a turn the way the session's agent wants it
+  stopped; `doctor` reports OpenCode's launcher and whether each of its
+  data folders is read; `porthole wrap opencode` starts it in tmux.
 - **A question that cannot be answered says so.** With hooks installed, a
   question from a Claude Code session outside tmux or a Crabitty window is
   sent to the app marked read-only, and the mark follows the session if it
   later runs in a terminal.
 
 App, next build:
+
+- **OpenCode** sessions: Build and Plan as modes, the three-way permission
+  card, and models under the service that runs them, in **New session**
+  and in a running session's model sheet. A model's variants are offered as
+  its efforts.
+- **Usage** lists models under their service for an agent that fronts
+  several, and says when a cost is the agent's own record and not an
+  estimate.
+- **Interrupt** stops the turn through the machine where it can, instead of
+  pressing Escape.
+- Models an agent could only list once one of its sessions ran now appear
+  without reconnecting.
 
 - **A question from a read-only session opens to read, not to answer.** The
   app used to offer **Answer** for it, let you work through every question,

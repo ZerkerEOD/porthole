@@ -1,12 +1,13 @@
 # Sessions
 
 A session is one conversation with an agent CLI: Claude Code, Codex,
-Antigravity CLI or GitHub Copilot CLI. The daemon finds sessions by reading
-the transcript files the CLIs write (`~/.claude/projects`,
+Antigravity CLI, GitHub Copilot CLI or OpenCode. The daemon finds sessions by
+reading what the CLIs write: transcript files (`~/.claude/projects`,
 `~/.codex/sessions`, `~/.gemini/antigravity-cli/brain` and
-`~/.copilot/session-state`, plus any `profiles` you configure). Every
-session the CLIs record appears in the app, whether or not Porthole started
-it.
+`~/.copilot/session-state`, plus any `profiles` you configure), and for
+OpenCode its database (`~/.local/share/opencode/opencode.db`, plus the
+folders under [`[opencode] profiles`](config.md#opencode)). Every session the
+CLIs record appears in the app, whether or not Porthole started it.
 
 ## What each agent supports
 
@@ -15,19 +16,72 @@ the app, typing into a [controllable](#controllable-or-read-only) session, the t
 slash commands, and a notification when a turn ends. The rest depends on
 what the CLI reports:
 
-| | Claude Code | Codex | Antigravity CLI | Copilot CLI |
-|---|---|---|---|---|
-| Working and ready status | Claude Code's own list of sessions | the transcript | the transcript and the terminal screen | the transcript and the terminal screen |
-| Permission prompts on the phone | for controllable sessions; with [hooks](#hooks-optional), for any session | in the terminal view | for controllable sessions | for controllable sessions; with [hooks](#hooks-optional), for any session |
-| Multiple-choice questions | answered on the phone for controllable sessions; shown to read for a read-only one | in the terminal view | yes, for controllable sessions | in the terminal view |
-| Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
-| Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start |
-| Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
-| Attachments, and opening files an agent names by path | yes | yes | yes | yes |
-| Account and usage | the login and token counts; allowances with the status line or claude-swap | live rate limits | live limits per model group | live plan quotas, with the GitHub CLI |
+| | Claude Code | Codex | Antigravity CLI | Copilot CLI | OpenCode |
+|---|---|---|---|---|---|
+| Working and ready status | Claude Code's own list of sessions | the transcript | the transcript and the terminal screen | the transcript and the terminal screen | its database |
+| Permission prompts on the phone | for controllable sessions; with [hooks](#hooks-optional), for any session | in the terminal view | for controllable sessions | for controllable sessions; with [hooks](#hooks-optional), for any session | for any session, through [its own server](#opencode) |
+| Multiple-choice questions | answered on the phone for controllable sessions; shown to read for a read-only one | in the terminal view | yes, for controllable sessions | in the terminal view | for any session |
+| Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running | its agents, Build and Plan: chosen at start, changed while running |
+| Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start | chosen at start, changed while running; the effort is the model's variant |
+| Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no | no |
+| Attachments, and opening files an agent names by path | yes | yes | yes | yes | yes |
+| Account and usage | the login and token counts; allowances with the status line or claude-swap | live rate limits | live limits per model group | live plan quotas, with the GitHub CLI | token counts and the cost OpenCode recorded, by service and model |
 
 The sections below that describe prompts, modes, queued messages, commands,
 images and subagents are about Claude Code unless they say otherwise.
+
+### OpenCode
+
+Porthole supports OpenCode 2. It differs from the other agents in three
+ways.
+
+**Sessions are rows in a database.** The daemon opens
+`opencode.db` read-only and never writes to it. It copies nothing out of
+it: a transcript is read from the database each time. A database from a
+version of OpenCode whose tables it does not know is left alone;
+`porthole doctor` says so.
+
+**What a session waits on is asked of OpenCode itself.** Every OpenCode
+terminal interface is a client of a local server: one it starts for itself
+(`opencode --standalone`), or OpenCode's background service. A permission
+request and a question exist only there, so the daemon asks that server,
+on `127.0.0.1`, every three seconds. Answers go the same way, and so do a
+prompt, **Interrupt**, and a change of agent, model or variant. None of
+that needs the terminal:
+
+- A permission request shows OpenCode's own three choices: **Allow once**,
+  **Always allow** (with the pattern OpenCode would save, for this project)
+  and **Reject**.
+- A request or a question can be answered for a session that is read-only.
+  Its input bar, its terminal view and its mode and model stay read-only,
+  as for every agent.
+- When the server cannot be reached, the session is still shown and a
+  prompt is typed into the terminal as for any other agent. Requests and
+  questions are then answered at the machine.
+
+How the server is found and what is sent to it is in
+[Security](../reference/security.md#opencodes-local-server).
+
+**It fronts other services.** A model is named `service/model`
+(`venice/…`, `openrouter/…`, or a provider of your own from
+`opencode.jsonc`), and the app lists models under the service that runs
+them. The list is what a running session's server offers, so it is complete
+once one OpenCode session runs; before that the app offers the models of
+your recent sessions. A model's variants are its efforts. Usage is counted
+from what OpenCode recorded for each reply, tokens and cost, and shown by
+service and model. Porthole holds no key for any of those services and asks
+none of them anything.
+
+OpenCode started from a wrapper of your own (a sandbox, a script that sets
+keys) keeps its data where the wrapper puts it. Name that folder under
+[`[opencode] profiles`](config.md#opencode) to see its sessions, and the
+wrapper under `launch` to start sessions with it from the app.
+
+Starting a session with a model, a variant or the Plan agent takes a few
+seconds longer than without: OpenCode's terminal interface has no flag for
+them, so the daemon creates the session at the server with what you chose,
+opens it in the interface, and then sends your prompt. A session started
+without any of them gets its prompt on the command line.
 
 ## Controllable or read-only
 

@@ -415,6 +415,11 @@ func wrapCmd() *cobra.Command {
 			// The command that starts the CLI: its binary, or for an agent
 			// of the owner's its launcher.
 			start := []string{binaryOf(cfg, p)}
+			if l := cfg.Provider(p.Name()).Launch; len(l) > 0 {
+				// The owner's launcher for this agent, as the app would
+				// start it.
+				start = append([]string(nil), l...)
+			}
 			if provider.BaseOf(p) != "" {
 				if start, err = p.SpawnArgv(start[0], provider.SpawnRequest{}); err != nil {
 					return err

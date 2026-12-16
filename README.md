@@ -1,8 +1,9 @@
 # Porthole
 
-Follow and control Claude Code, Codex, Antigravity CLI and GitHub Copilot CLI
-sessions from a phone. A daemon on the machine where the agents run reads
-their transcript files and drives their terminal sessions (tmux, or Crabitty);
+Follow and control Claude Code, Codex, Antigravity CLI, GitHub Copilot CLI
+and OpenCode sessions from a phone. A daemon on the machine where the agents
+run reads their session files and drives their terminal sessions (tmux, or
+Crabitty);
 the app connects to it
 over your LAN or VPN.
 

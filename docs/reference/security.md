@@ -315,7 +315,73 @@ one, and a shell it names does not evaluate those values again.
 
 The key your launcher gives the CLI stays with the launcher. The daemon
 reads one variable of a running agent's environment, the one that names its
-home, and nothing else of it.
+home, and nothing else of it. OpenCode is the one exception, described next.
+
+## OpenCode's local server
+
+OpenCode is not driven by keys typed into its terminal where that can be
+avoided: its terminal interface is a client of a local server, and the
+daemon asks that server. This is what the daemon reads and what it sends.
+
+**The database.** Sessions are read from `opencode.db` in OpenCode's data
+folder, and in the folders you list under `[opencode] profiles`. The
+connection is read-only and refuses writes; the daemon never checkpoints
+the database, changes its journal or opens it as immutable. Like any reader
+of a SQLite database in write-ahead mode it maps the database's `-shm`
+file, and may create that file when OpenCode is not running. Nothing read
+is copied to another file.
+
+**Which servers.** Only the server of a session whose data folder the
+daemon watches is ever contacted. The folder is established by identity:
+the server process holds `opencode.db` open, and that open file is compared
+with the watched database, so a process in a sandbox that sees the file
+under another path is matched correctly and one that merely has the same
+path is not. An OpenCode process in a folder you have not listed is not
+shown and its server is asked nothing.
+
+**The address.** The port is a listening socket that the server process
+itself owns, on `127.0.0.1`. The daemon connects to that address and port
+whatever a URL would resolve to, uses no proxy and follows no redirect. A
+server in a network namespace of its own cannot be reached and is not.
+
+**The password.** OpenCode protects its server with a password it makes
+itself: one per terminal interface started with `--standalone`, passed to
+the server process in its environment, and one for the background service,
+kept in `~/.local/state/opencode/service.json`. The daemon reads it from
+there (the one variable `OPENCODE_PASSWORD`, or the one field of that
+file), as the same user that runs OpenCode. It is kept in memory for as
+long as that server process lives, is never written to disk or to the log,
+and is never sent to the phone, the relay or anywhere but that server.
+
+**The requests.** OpenCode's server does far more than the daemon uses: it
+can write files, run commands and hand out stored credentials. The daemon
+sends only the requests in a fixed table, and refuses any other before a
+connection is made:
+
+| Request | For |
+|---|---|
+| list the session's permission requests and questions | what the app shows as waiting |
+| reply to one of them | **Allow once**, **Always allow**, **Reject**, and the answer to a question |
+| send a prompt, interrupt | the input bar and **Interrupt** |
+| set the session's agent, or its model and variant | the mode and model sheets |
+| create a session | starting one from the app with a model, a variant or an agent |
+| list agents, models and services | checking a name before it is sent, and the model list |
+
+Session and request ids are checked for their form before they become part
+of a path. The server accepts any agent or model name it is given and would
+set one that does not exist, so the daemon checks a name against the
+server's own lists first.
+
+**What this adds to what a phone can do.** A paired phone could already
+type into an OpenCode session in a terminal. Through the server it can also
+answer a permission request or a question of a session that is in no
+terminal the daemon types into, and choose **Always allow**, which OpenCode
+saves as a rule for the project.
+
+**The launcher.** `[opencode] launch` comes from `config.toml` only. What
+the app sends follows it as OpenCode's own arguments: a session id of
+OpenCode's form, and the prompt attached to its flag. A model, a variant
+and an agent are never put on a command line.
 
 ## Push relay
 

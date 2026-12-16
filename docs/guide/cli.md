@@ -50,11 +50,13 @@ porthole doctor
 
 Prints the config file in use, the workspaces, where `tmux`, `crabitty` (or
 why it is not used), the terminal new sessions start in, each agent CLI
-(`claude`, `codex`, `agy`, `copilot`) and `cswap` were found, each
+(`claude`, `codex`, `agy`, `copilot`, `opencode`, and for OpenCode the
+launcher when one is configured) and `cswap` were found, each
 [agent of your own](config.md#agent-your-own-agents) with its home and
 whether its launcher was found (or why it was left out), each agent profile the
 daemon will watch and whether the optional hooks are installed in it (and, if
-they are, whether the binary they run is still there), and whether the daemon is
+they are, whether the binary they run is still there), for an OpenCode data
+folder whether its database is one this version reads, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
 vpn) of each. Checks for an active host firewall (ufw, firewalld, nftables,
 iptables, or the macOS application firewall) and prints the command that
@@ -278,13 +280,14 @@ under workspaces, and recent directories.
 ### `wrap`
 
 ```
-porthole wrap <claude|codex|antigravity|copilot|agent id> [args...]
+porthole wrap <claude|codex|antigravity|copilot|opencode|agent id> [args...]
 ```
 
 Starts the CLI inside a tmux session in the current directory, so the app can
 control it, and attaches your terminal. Extra arguments are passed to the CLI.
 With the id of an [agent of your own](config.md#agent-your-own-agents) it
-runs that agent's launcher.
+runs that agent's launcher, and for `opencode` the one under
+[`[opencode] launch`](config.md#opencode) when there is one.
 Inside tmux already, it opens a new window instead of nesting. In a Crabitty
 window, where the CLI is controllable as it is, it starts the CLI in place
 and tmux is not needed.

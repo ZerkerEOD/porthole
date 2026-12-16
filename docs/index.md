@@ -1,6 +1,6 @@
 # Porthole
 
-Porthole lets you follow and control Claude Code, Codex, Antigravity CLI and GitHub Copilot CLI sessions from a phone.
+Porthole lets you follow and control Claude Code, Codex, Antigravity CLI, GitHub Copilot CLI and OpenCode sessions from a phone.
 A daemon runs on the machine where the agents run. The app connects to it over
 your LAN or VPN on TCP port 7433, reads the agents' own transcript files, and
 sends input into the session's terminal (tmux, or a Crabitty window). From the phone you can read a

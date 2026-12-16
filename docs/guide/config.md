@@ -87,7 +87,7 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | `port` | `7433` | TCP port for the app. Open it in the host firewall on the interface the phone uses. |
 | `workspaces` | none | Parent directories scanned two levels deep for git repositories, offered in **New session**. `~` and environment variables are expanded. `porthole add --workspace` records the same thing in `repos.toml`. |
 | `repos` | none | Individual repositories offered in **New session** without scanning. `porthole add` records them in `repos.toml`; this key is for listing them by hand. A folder listed here is offered whether or not it is a git repository, so this is also where a working folder that is not one goes (`porthole add --folder` records one the same way). |
-| `profiles` | none | Extra agent home directories to watch for transcripts (a `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, Antigravity home or `COPILOT_HOME`), on top of `~/.claude`, `~/.codex`, `~/.gemini`, `~/.copilot` and anything a running process is using. |
+| `profiles` | none | Extra agent home directories to watch for transcripts (a `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, Antigravity home or `COPILOT_HOME`), on top of `~/.claude`, `~/.codex`, `~/.gemini`, `~/.copilot` and anything a running process is using. OpenCode's data folders go under [`[opencode] profiles`](#opencode). |
 
 ### `[claude]`, `[codex]`, `[antigravity]` and `[copilot]`
 
@@ -96,6 +96,26 @@ relay_url = ""              # empty = push off. The relay the app uses, without 
 | `enabled` | `true` | Turn the integration off. |
 | `binary` | `claude` / `codex` / `agy` / `copilot` | Name or path of the CLI used to start new sessions. |
 | `models` | not set | The models the app offers under **New session** for this agent, each as the CLI's own model flag takes it (`["fable", "opus[1m]"]`). When set it replaces the list Porthole works out for itself; see [Model and effort](sessions.md#model-and-effort). |
+
+### `[opencode]`
+
+`enabled`, `binary` (default `opencode`) and `models` as above; a model is
+named `service/model`. Two more keys are for OpenCode run from a wrapper of
+your own, a sandbox for instance:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `launch` | not set | The command that starts a session from the app, as a list, in place of `binary`. The daemon adds OpenCode's own arguments after it (`-s <session>`, `--prompt=…`), so the wrapper has to pass its arguments on. It has to be a program: a shell function needs a small script around it. Nothing the app sends is placed before it. |
+| `profiles` | not set | More data folders to read sessions from, beside `~/.local/share/opencode`: where a wrapper keeps OpenCode's `opencode.db`. The first one is the folder `launch` uses, and a session can only be resumed from the app when it is kept there (or, without `launch`, in the default folder). |
+
+```toml
+[opencode]
+launch = ["/home/me/bin/opencode-sandboxed"]
+profiles = ["~/.local/share/opencode-sandbox/share"]
+```
+
+A running session whose data folder is not listed is not shown, and nothing
+is asked of its server. See [OpenCode](sessions.md#opencode).
 
 ### `[[agent]]`: your own agents
 
