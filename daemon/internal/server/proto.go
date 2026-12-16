@@ -180,6 +180,10 @@ type (
 		Available bool `json:"available"`
 		Default   bool `json:"default,omitempty"`
 	}
+	// ProvidersMsg is the payload of providers.update: hello.providers again.
+	ProvidersMsg struct {
+		Providers []ProviderInfo `json:"providers"`
+	}
 	// ProviderInfo tells the app how to present one agent CLI and what its
 	// sessions support.
 	ProviderInfo struct {

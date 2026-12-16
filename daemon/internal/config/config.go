@@ -172,7 +172,7 @@ var agentID = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}$`)
 var reservedAgentIDs = map[string]bool{
 	"claude": true, "codex": true, "antigravity": true, "copilot": true, "opencode": true,
 	"push": true, "tmux": true, "crabitty": true, "close": true, "terminals": true,
-	"run_detached": true, "files_http": true, "pending": true, "all": true,
+	"run_detached": true, "files_http": true, "interrupt": true, "pending": true, "all": true,
 }
 
 var agentColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)

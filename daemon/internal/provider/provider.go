@@ -170,6 +170,9 @@ type Live struct {
 	// Detail is where Status came from, in the CLI's own words, for the log.
 	Detail    string
 	StartedAt time.Time
+	// Mode is the permission mode the session is in, when the provider
+	// knows it without a hook or the screen.
+	Mode string
 }
 
 // SpawnRequest is what the app may ask for when starting a session.
@@ -636,6 +639,128 @@ var ErrNoLiveSource = errors.New("no live source")
 // account view, and keeps the answer for a while.
 type LiveUsageReader interface {
 	LiveUsage(ctx context.Context, env LiveUsageEnv) (AccountUsage, error)
+}
+
+// ---- a CLI driven through a service of its own ----
+
+// Target names a running session for Remote.
+type Target struct {
+	SessionID string
+	// Ref is the session's transcript (what Live gave as Path), ProfileDir
+	// its home.
+	Ref, ProfileDir string
+	// PID is the CLI process the session runs in.
+	PID int
+}
+
+// The kinds of Ask.
+const (
+	AskKindPermission = "permission"
+	AskKindQuestion   = "question"
+)
+
+// Ask is something a session waits on the person for.
+type Ask struct {
+	// ID names the request for Answer. It is the provider's own.
+	ID   string
+	Kind string
+	// A permission request: what a permission card shows, and the choices
+	// in the CLI's own order and words. Allow and Deny index the choices a
+	// plain "allow" and a plain "deny" stand for.
+	Tool, Description, Detail string
+	Options                   []string
+	Allow, Deny               int
+	// A question: its parts.
+	Questions []AskQuestion
+}
+
+// AskQuestion is one part of a question.
+type AskQuestion struct {
+	Header, Question string
+	Multi            bool
+	Options          []AskChoice
+}
+
+// AskChoice is one option of a question part.
+type AskChoice struct {
+	Label, Description string
+}
+
+// AskAnswer answers an Ask: Option for a permission request, one
+// PartAnswer per part for a question.
+type AskAnswer struct {
+	Option int
+	Parts  []PartAnswer
+}
+
+// PartAnswer is the answer to one part of a question: the options chosen,
+// by index, and what was typed.
+type PartAnswer struct {
+	Choices []int
+	Text    string
+}
+
+// ErrUnreachable is wrapped by Remote when the CLI's service is not there
+// to ask: the process is gone, or it is one the daemon cannot find the
+// address or the password of. What can be done through the terminal still
+// can.
+var ErrUnreachable = errors.New("the agent's own service cannot be reached")
+
+// Remote is implemented by a provider whose CLI is a client of a local
+// service that takes requests from others as well. Where it can, the
+// daemon asks that service instead of typing into the terminal: for the
+// requests a session waits on, to answer them, to send a prompt, to
+// interrupt, and to change the mode, the model or the effort. A provider
+// that reaches a service this way reaches it on this machine only, with
+// what the CLI itself left to find it by, and keeps no credential.
+type Remote interface {
+	// Asks returns what the session waits on now. It is called on every
+	// scan, so it must be cheap.
+	Asks(ctx context.Context, t Target) ([]Ask, error)
+	Answer(ctx context.Context, t Target, askID string, a AskAnswer) error
+	Prompt(ctx context.Context, t Target, text string) error
+	// Interrupt stops the turn in progress; it reports whether one was.
+	Interrupt(ctx context.Context, t Target) (bool, error)
+	// SetMode and SetModel return what the session is set to afterwards.
+	// SetModel takes "" for the one of model and effort that stays. Both
+	// refuse a name the agent does not offer for the session: the service
+	// itself may take whatever it is given.
+	SetMode(ctx context.Context, t Target, mode string) (string, error)
+	SetModel(ctx context.Context, t Target, model, effort string) (reachedModel, reachedEffort string, err error)
+}
+
+// ProfileChecker is implemented by a provider that can say whether it is
+// able to read the sessions of a home: a store in a format that changes
+// with the CLI's version may be one this build does not know.
+type ProfileChecker interface {
+	CheckProfile(p Profile) error
+}
+
+// Starter is implemented by a provider whose CLI has no flag for some of
+// what a session can be started with (the model, the mode), and takes it
+// once it runs. SpawnArgv leaves those out, and the prompt with them when
+// they have to be in place before it.
+type Starter interface {
+	// NeedsStart reports whether Start has anything to do for req.
+	NeedsStart(req SpawnRequest) bool
+	// Start is called once, when the CLI the daemon started runs as
+	// env.PID. It may take a while: it waits for the CLI to be ready.
+	Start(ctx context.Context, env StartEnv, req SpawnRequest) error
+}
+
+// StartEnv is what Start works with: the CLI's process, the homes of the
+// provider, and the terminal the CLI runs in.
+type StartEnv struct {
+	PID      int
+	Dir      string
+	Profiles []Profile
+	// Keys presses keys in the CLI's terminal (tmux names), Type types
+	// text there without Enter, and Screen reads what it shows.
+	Keys   func(keys ...string) error
+	Type   func(text string) error
+	Screen func() ([]string, error)
+	// Debug logs a message that is only useful when investigating.
+	Debug func(msg string, args ...any)
 }
 
 // ---- the owner's own agents ----

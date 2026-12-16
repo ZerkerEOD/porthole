@@ -256,7 +256,7 @@ func TestFakeHookCannotRegisterArbitraryPaths(t *testing.T) {
 
 func TestFakeProviderInHello(t *testing.T) {
 	e := newFakeHookEnv(t)
-	if got, want := e.l.srv.features(t.Context()), map[string]bool{"fake": true, "push": false, "tmux": false, "run_detached": false, "files_http": true, "close": false, "terminals": false}; !reflect.DeepEqual(got, want) {
+	if got, want := e.l.srv.features(t.Context()), map[string]bool{"fake": true, "push": false, "tmux": false, "run_detached": false, "files_http": true, "close": false, "terminals": false, "interrupt": true}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
 	got := e.l.srv.providers()

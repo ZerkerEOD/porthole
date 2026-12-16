@@ -69,7 +69,7 @@ func parseModeLine(raw []string) (mode string, ok bool) {
 func (r *Registry) modeKnown(prov, mode string) bool {
 	// A provider that reads its own screen names its own modes; the Claude
 	// Code names are for the screen drivers in this package.
-	if _, own := r.screenReader(prov); !own && ValidMode(mode) {
+	if _, own := r.screenReader(prov); !own && !r.isRemote(prov) && ValidMode(mode) {
 		return true
 	}
 	for _, m := range r.caps(prov).Modes {
@@ -135,6 +135,9 @@ func (r *Registry) SetMode(ctx context.Context, key, target string) (string, err
 			return "", errors.New("unknown permission mode")
 		}
 		return "", errors.New("session is not controllable")
+	}
+	if reached, handled, err := r.setModeRemote(ctx, s, target); handled {
+		return reached, err
 	}
 	if !r.modeKnown(s.Provider, target) {
 		return "", errors.New("unknown permission mode")

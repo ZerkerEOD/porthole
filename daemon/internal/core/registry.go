@@ -109,6 +109,8 @@ type Registry struct {
 	// modelMu guards models: what each provider last said its CLI offers.
 	modelMu sync.RWMutex
 	models  map[string][]provider.Model
+	// modelsKicked is when kickModels last started a reading.
+	modelsKicked time.Time
 
 	// kick asks Run for a scan ahead of its tick. deadSince is when each
 	// pane of a session the daemon started was first seen with its program
@@ -136,6 +138,9 @@ type spawnInfo struct {
 	TmuxSession string
 	Dir         string
 	At          time.Time
+	// start is what the provider still has to give the CLI once it runs
+	// (provider.Starter); nil when there is nothing, or once it was begun.
+	start *provider.SpawnRequest
 }
 
 type summaryEntry struct {
@@ -606,6 +611,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 
 	seen := map[string]bool{}
 	r.discoverProfiles(procs)
+	r.beginStarts(byPID)
 	for _, p := range enabled {
 		name := p.Name()
 		var own []provider.Proc
@@ -617,10 +623,15 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
 		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Table: procs, Debug: r.log.Debug}
 		for _, l := range p.Live(ctx, env) {
-			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt}
+			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt, PermissionMode: l.Mode}
 			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
 				s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
 				s.Terminal = lp.pane.Backend
+			}
+			if _, known := r.Get(s.Key); !known && r.isRemote(name) {
+				// The first chance to ask this agent's service what it
+				// offers.
+				defer r.kickModels()
 			}
 			r.finishLive(&s, l.Path)
 			seen[s.Key] = true
@@ -665,6 +676,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		r.remove(k)
 	}
 	r.scanScreens(ctx)
+	r.scanRemotes(ctx)
 	r.scanNotices()
 }
 
@@ -692,7 +704,11 @@ func (r *Registry) finishLive(s *Session, path string) {
 				s.Status = prev.Status
 			}
 		}
-		s.Spawned, s.PermissionMode, s.LastDenied = prev.Spawned, prev.PermissionMode, prev.LastDenied
+		s.Spawned, s.LastDenied = prev.Spawned, prev.LastDenied
+		// The mode the provider itself reads wins over the one remembered.
+		if s.PermissionMode == "" || !r.modeKnown(s.Provider, s.PermissionMode) {
+			s.PermissionMode = prev.PermissionMode
+		}
 		// The queue is read off the screen between scans; keep it while the
 		// session can still hold one.
 		if r.caps(s.Provider).Queue && s.Running && s.Controllable {
@@ -818,6 +834,68 @@ func (r *Registry) movedKey(key string) string {
 		}
 	}
 	return key
+}
+
+// sameDir reports whether two paths name the same directory.
+func sameDir(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, err1 := filepath.EvalSymlinks(a)
+	rb, err2 := filepath.EvalSymlinks(b)
+	return err1 == nil && err2 == nil && ra == rb
+}
+
+// startTimeout bounds what a provider does to a CLI it was started for.
+const startTimeout = 45 * time.Second
+
+// beginStarts hands each CLI the daemon started, and that now runs, what
+// its provider could not put on the command line.
+func (r *Registry) beginStarts(byPID map[int]liveProc) {
+	for pid, lp := range byPID {
+		pane := lp.pane.PaneID
+		if pane == "" {
+			continue
+		}
+		r.mu.Lock()
+		si, ok := r.spawned[pane]
+		if !ok || si.start == nil || r.family(si.Provider) != r.family(lp.provider) {
+			r.mu.Unlock()
+			continue
+		}
+		req := *si.start
+		si.start = nil
+		r.spawned[pane] = si
+		r.mu.Unlock()
+		p, ok := r.Provider(si.Provider)
+		if !ok {
+			continue
+		}
+		st, ok := p.(provider.Starter)
+		if !ok {
+			continue
+		}
+		env := provider.StartEnv{PID: pid, Dir: si.Dir, Profiles: r.profilesOf(si.Provider), Debug: r.log.Debug}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+			defer cancel()
+			env.Keys = func(keys ...string) error { return r.tm.SendKeys(ctx, pane, keys) }
+			env.Type = func(text string) error { return r.tm.SendText(ctx, pane, text, false) }
+			env.Screen = func() ([]string, error) {
+				scr, err := r.tm.Capture(ctx, pane, 0)
+				if err != nil {
+					return nil, err
+				}
+				return plainLines(scr.Lines), nil
+			}
+			if err := st.Start(ctx, env, req); err != nil {
+				r.log.Warn("a started session was not set up as asked", "provider", si.Provider, "pane", pane, "err", err)
+				return
+			}
+			r.log.Info("started session set up", "provider", si.Provider, "pane", pane, "model", req.Model, "mode", req.PermissionMode)
+			r.Kick()
+		}()
+	}
 }
 
 // family is the built-in provider a provider belongs to: itself, or for an
@@ -1178,22 +1256,32 @@ func questionClosedBy(evs []transcript.Event, setAt time.Time) bool {
 // canAnswer reports whether an answer to a question of s can be delivered:
 // the dialog is answered by keys, so the agent has to run in a terminal the
 // daemon types into.
-func (r *Registry) canAnswer(s Session) bool { return s.Controllable }
+func (r *Registry) canAnswer(s Session) bool {
+	// A question the agent's own service reported is answered there.
+	return s.Controllable || (s.Question != nil && s.Question.Remote != "")
+}
 
 // SetQuestion records a pending AskUserQuestion dialog for a session and
 // raises an input notice. A repeat of the same dialog keeps its id. A
 // session the daemon cannot type into still gets its question, marked
 // read-only: the person sees what is asked and answers at the machine.
 func (r *Registry) SetQuestion(key string, items []QuestionItem) *Question {
+	return r.setQuestion(key, items, "")
+}
+
+// setQuestion is SetQuestion; remote names the question at the agent's own
+// service when that is where it came from and where it is answered.
+func (r *Registry) setQuestion(key string, items []QuestionItem, remote string) *Question {
 	s, ok := r.Get(key)
 	if !ok || len(items) == 0 {
 		return nil
 	}
-	if s.Question != nil && sameQuestions(s.Question.Questions, items) {
+	if s.Question != nil && s.Question.Remote == remote && sameQuestions(s.Question.Questions, items) {
 		return s.Question
 	}
-	q := &Question{ID: newQuestionID(), Questions: items, SetAt: time.Now(), ReadOnly: !r.canAnswer(s)}
+	q := &Question{ID: newQuestionID(), Questions: items, SetAt: time.Now(), Remote: remote}
 	s.Question, s.Status = q, transcript.StatusWaitingInput
+	q.ReadOnly = !r.canAnswer(s)
 	r.touch(key)
 	r.upsertVia(s, "question")
 	r.log.Info("question pending", "session", key, "id", q.ID, "questions", len(items), "read_only", q.ReadOnly)
@@ -1399,6 +1487,17 @@ func (r *Registry) SendText(ctx context.Context, key, text string, enter bool) e
 		return errors.New("session is not controllable")
 	}
 	r.log.Info("input", "session", key, "bytes", len(text), "enter", enter)
+	// A prompt goes to the agent's own service when it has one: it arrives
+	// whole whatever the terminal is showing. A command for the terminal
+	// interface itself ("/models") is typed, as is everything when the
+	// service is not there.
+	if enter && text != "" && !strings.HasPrefix(text, "/") && !strings.HasPrefix(text, "!") {
+		if sent, err := r.promptRemote(ctx, s, text); err != nil {
+			return err
+		} else if sent {
+			return nil
+		}
+	}
 	if enter && r.caps(s.Provider).Bang && strings.HasPrefix(text, "!") && len(text) > 1 && !strings.ContainsAny(text, "\n\r") {
 		return r.sendBang(ctx, key, s.PaneID, text[1:])
 	}
@@ -1449,9 +1548,31 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	if req.Effort != "" && !r.effortKnown(p, req.Model, req.Effort) {
 		return Session{}, errors.New("bad effort")
 	}
-	argv, err := p.SpawnArgv(r.Binary(p), provider.SpawnRequest{Resume: req.Resume, Prompt: req.Prompt, PermissionMode: req.PermissionMode, Model: req.Model, Effort: req.Effort})
+	if req.Model != "" && !provider.ValidModel(p, req.Model) {
+		return Session{}, errors.New("bad model")
+	}
+	preq := provider.SpawnRequest{Resume: req.Resume, Prompt: req.Prompt, PermissionMode: req.PermissionMode, Model: req.Model, Effort: req.Effort}
+	argv, err := p.SpawnArgv(r.Binary(p), preq)
 	if err != nil {
 		return Session{}, err
+	}
+	pc := r.cfg.Provider(req.Provider)
+	if len(pc.Launch) > 0 {
+		// The owner's launcher stands where the binary would: it comes
+		// from the configuration, and what the app sent follows it as the
+		// CLI's own arguments.
+		argv = append(append([]string(nil), pc.Launch...), argv[1:]...)
+	}
+	if req.Resume != "" && len(pc.Profiles) > 0 {
+		// What is started opens the data folder its launcher gives it, or
+		// the default one: a session kept in another cannot be resumed.
+		want := p.DefaultProfileDir()
+		if len(pc.Launch) > 0 {
+			want = pc.Profiles[0]
+		}
+		if s, ok := r.Get(req.Provider + ":" + req.Resume); ok && s.Profile != "" && !sameDir(s.Profile, want) {
+			return Session{}, fmt.Errorf("that session is kept in %s, which is not where %s is started from here", s.Profile, p.Label())
+		}
 	}
 	var rnd [4]byte
 	_, _ = rand.Read(rnd[:])
@@ -1471,7 +1592,11 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 		ph.PermissionMode = firstNonEmpty(req.PermissionMode, modes[0])
 	}
 	r.mu.Lock()
-	r.spawned[pane] = spawnInfo{Provider: req.Provider, TmuxSession: name, Dir: dir, At: time.Now()}
+	si := spawnInfo{Provider: req.Provider, TmuxSession: name, Dir: dir, At: time.Now()}
+	if st, ok := p.(provider.Starter); ok && st.NeedsStart(preq) {
+		si.start = &preq
+	}
+	r.spawned[pane] = si
 	r.mu.Unlock()
 	r.upsert(ph)
 	return ph, nil

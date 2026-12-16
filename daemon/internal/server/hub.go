@@ -38,6 +38,8 @@ type hub struct {
 	name  string
 	// lastPush dedupes pushes per device+session+kind.
 	lastPush map[string]time.Time
+	// providers is hello.providers, for providers.update.
+	providers func() []ProviderInfo
 	// uploads overrides the file.put directory (tests).
 	uploads string
 	// fileRoots are the configured directories files can be read from.
@@ -265,6 +267,17 @@ func (h *hub) AccountsUpdated(a core.AccountsSnapshot) {
 }
 func (h *hub) RunUpdated(r core.Run) {
 	h.each(func(c *conn) { c.push("run.update", r) })
+}
+
+// ModelsUpdated sends the agents again, with the lists as they are now: an
+// agent whose models come from its running sessions has none to give when
+// the app connects before the first one runs.
+func (h *hub) ModelsUpdated() {
+	if h.providers == nil {
+		return
+	}
+	list := h.providers()
+	h.each(func(c *conn) { c.push("providers.update", ProvidersMsg{Providers: list}) })
 }
 
 // ---- conn ----
@@ -530,6 +543,17 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			return
 		}
 		if err := reg.SendKeys(ctx, r.Key, r.Keys); err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		c.reply(m.ID, true, "", nil)
+	case "session.interrupt":
+		var r KeysReq
+		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" {
+			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		if err := reg.Interrupt(ctx, r.Key); err != nil {
 			c.reply(m.ID, false, err.Error(), nil)
 			return
 		}

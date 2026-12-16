@@ -43,6 +43,9 @@ func (r *Registry) setSetting(ctx context.Context, key, setting, value string) (
 	if !ok {
 		return "", errors.New("unknown session")
 	}
+	if reached, handled, err := r.setSettingRemote(ctx, s, setting, value); handled {
+		return reached, err
+	}
 	if !s.Controllable {
 		return "", errors.New("session is not controllable")
 	}

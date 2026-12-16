@@ -1,0 +1,520 @@
+package opencode
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+)
+
+var _ provider.Remote = Provider{}
+
+// The choices of a permission request, in the order the CLI's own dialog
+// has them, and what each is called when it is answered.
+var decisions = []string{"once", "always", "reject"}
+
+const (
+	optionOnce   = 0
+	optionAlways = 1
+	optionReject = 2
+)
+
+type permissionRequest struct {
+	ID        string   `json:"id"`
+	SessionID string   `json:"sessionID"`
+	Action    string   `json:"action"`
+	Resources []string `json:"resources"`
+	Save      []string `json:"save"`
+	Message   string   `json:"message"`
+}
+
+type formOption struct {
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+type formField struct {
+	Key         string       `json:"key"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	Type        string       `json:"type"`
+	Options     []formOption `json:"options"`
+	Custom      bool         `json:"custom"`
+}
+
+type form struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Metadata struct {
+		Kind string `json:"kind"`
+	} `json:"metadata"`
+	Fields []formField `json:"fields"`
+}
+
+// askable reports whether a form is a question the app can show: every
+// field a choice among options, one or several.
+func (f form) askable() bool {
+	if len(f.Fields) == 0 {
+		return false
+	}
+	for _, fl := range f.Fields {
+		if (fl.Type != "string" && fl.Type != "multiselect") || len(fl.Options) == 0 || fl.Key == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func sessionPath(id, rest string) (string, error) {
+	if !sessionID.MatchString(id) {
+		return "", errors.New("bad session id")
+	}
+	return "/api/session/" + id + rest, nil
+}
+
+// Asks implements provider.Remote: the permission requests and the question
+// the session waits on, as its server lists them. Neither is in the
+// database while it is open.
+func (Provider) Asks(ctx context.Context, t provider.Target) ([]provider.Ask, error) {
+	ep, err := endpointOf(t.PID)
+	if err != nil {
+		return nil, err
+	}
+	path, err := sessionPath(t.SessionID, "/permission")
+	if err != nil {
+		return nil, err
+	}
+	var perms struct {
+		Data []permissionRequest `json:"data"`
+	}
+	if err := ep.call(ctx, http.MethodGet, path, nil, &perms); err != nil {
+		return nil, notFoundIsNone(err)
+	}
+	var out []provider.Ask
+	for _, p := range perms.Data {
+		if !permissionID.MatchString(p.ID) {
+			continue
+		}
+		always := "Always allow"
+		if len(p.Save) > 0 {
+			always += " " + strings.Join(p.Save, ", ") + " in this project"
+		}
+		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: p.Message, Detail: strings.Join(p.Resources, "\n"), Options: []string{"Allow once", always, "Reject"}, Allow: optionOnce, Deny: optionReject})
+	}
+	path, _ = sessionPath(t.SessionID, "/form")
+	var forms struct {
+		Data []form `json:"data"`
+	}
+	if err := ep.call(ctx, http.MethodGet, path, nil, &forms); err != nil {
+		return out, notFoundIsNone(err)
+	}
+	for _, f := range forms.Data {
+		if !formID.MatchString(f.ID) || !f.askable() {
+			continue
+		}
+		a := provider.Ask{ID: f.ID, Kind: provider.AskKindQuestion}
+		for _, fl := range f.Fields {
+			q := provider.AskQuestion{Header: fl.Title, Question: firstNonEmpty(fl.Description, fl.Title), Multi: fl.Type == "multiselect"}
+			for _, o := range fl.Options {
+				q.Options = append(q.Options, provider.AskChoice{Label: firstNonEmpty(o.Label, o.Value), Description: o.Description})
+			}
+			a.Questions = append(a.Questions, q)
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// notFoundIsNone treats "no such session at this server" as nothing
+// waiting: the server knows only the sessions it has loaded.
+func notFoundIsNone(err error) error {
+	var st *errStatus
+	if errors.As(err, &st) && st.code == http.StatusNotFound {
+		return nil
+	}
+	return err
+}
+
+// Answer implements provider.Remote.
+func (Provider) Answer(ctx context.Context, t provider.Target, askID string, a provider.AskAnswer) error {
+	ep, err := endpointOf(t.PID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case permissionID.MatchString(askID):
+		if a.Option < 0 || a.Option >= len(decisions) {
+			return errors.New("option out of range")
+		}
+		path, err := sessionPath(t.SessionID, "/permission/"+askID+"/reply")
+		if err != nil {
+			return err
+		}
+		return gone(ep.call(ctx, http.MethodPost, path, map[string]string{"decision": decisions[a.Option]}, nil))
+	case formID.MatchString(askID):
+		path, err := sessionPath(t.SessionID, "/form/"+askID)
+		if err != nil {
+			return err
+		}
+		// The form is read again: the answer is given in its own values,
+		// which the app never saw.
+		var got struct {
+			Data form `json:"data"`
+		}
+		if err := ep.call(ctx, http.MethodGet, path, nil, &got); err != nil {
+			return gone(err)
+		}
+		f := got.Data
+		if !f.askable() || len(a.Parts) != len(f.Fields) {
+			return errors.New("the question has changed; look again")
+		}
+		answer := map[string]any{}
+		for i, fl := range f.Fields {
+			part := a.Parts[i]
+			var vals []string
+			for _, c := range part.Choices {
+				if c < 0 || c >= len(fl.Options) {
+					return errors.New("option out of range")
+				}
+				vals = append(vals, fl.Options[c].Value)
+			}
+			if text := strings.TrimSpace(part.Text); text != "" {
+				if !fl.Custom {
+					return errors.New("this question takes one of its options only")
+				}
+				vals = append(vals, text)
+			}
+			switch {
+			case len(vals) == 0:
+				return errors.New("a part of the question has no answer")
+			case fl.Type == "multiselect":
+				answer[fl.Key] = vals
+			case len(vals) != 1:
+				return errors.New("a part of the question takes one answer")
+			default:
+				answer[fl.Key] = vals[0]
+			}
+		}
+		return gone(ep.call(ctx, http.MethodPost, path+"/reply", map[string]any{"answer": answer}, nil))
+	}
+	return errors.New("unknown request")
+}
+
+// gone words a "not found" for something that was just there.
+func gone(err error) error {
+	var st *errStatus
+	if errors.As(err, &st) && st.code == http.StatusNotFound {
+		return errors.New("it has been answered already")
+	}
+	return err
+}
+
+// Prompt implements provider.Remote. The prompt is taken into the turn in
+// progress when there is one, as the terminal interface does it.
+func (Provider) Prompt(ctx context.Context, t provider.Target, text string) error {
+	ep, err := endpointOf(t.PID)
+	if err != nil {
+		return err
+	}
+	path, err := sessionPath(t.SessionID, "/prompt")
+	if err != nil {
+		return err
+	}
+	return ep.call(ctx, http.MethodPost, path, map[string]string{"text": text}, nil)
+}
+
+// Interrupt implements provider.Remote.
+func (Provider) Interrupt(ctx context.Context, t provider.Target) (bool, error) {
+	ep, err := endpointOf(t.PID)
+	if err != nil {
+		return false, err
+	}
+	path, err := sessionPath(t.SessionID, "/interrupt")
+	if err != nil {
+		return false, err
+	}
+	var out struct {
+		Interrupted bool `json:"interrupted"`
+	}
+	if err := ep.call(ctx, http.MethodPost, path, nil, &out); err != nil {
+		return false, err
+	}
+	return out.Interrupted, nil
+}
+
+// SetMode implements provider.Remote. A mode is one of the CLI's primary
+// agents. The server takes any name it is given and would set an agent
+// that does not exist, so the name is checked against its own list first.
+func (Provider) SetMode(ctx context.Context, t provider.Target, mode string) (string, error) {
+	ep, err := endpointOf(t.PID)
+	if err != nil {
+		return "", err
+	}
+	agents, err := ep.agents(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !agents[mode] {
+		return "", errors.New("OpenCode has no agent called " + mode + " to switch to")
+	}
+	path, err := sessionPath(t.SessionID, "/agent")
+	if err != nil {
+		return "", err
+	}
+	if err := ep.call(ctx, http.MethodPost, path, map[string]string{"agent": mode}, nil); err != nil {
+		return "", err
+	}
+	return mode, nil
+}
+
+// SetModel implements provider.Remote. An effort is a variant of the
+// model; the server would take any model and any variant, so both are
+// checked against what it lists.
+func (Provider) SetModel(ctx context.Context, t provider.Target, model, effort string) (string, string, error) {
+	ep, err := endpointOf(t.PID)
+	if err != nil {
+		return "", "", err
+	}
+	if model == "" {
+		// The effort alone: of the model the session is on.
+		db, id, ok := parseRef(t.Ref)
+		if !ok {
+			return "", "", errors.New("the session's model is not known")
+		}
+		r, err := storeFor(db).session(id)
+		if err != nil || r.model() == "" {
+			return "", "", errors.New("the session's model is not known")
+		}
+		model = r.model()
+	}
+	service, name, ok := strings.Cut(model, "/")
+	if !ok || !provider.SafeModelID(model) {
+		return "", "", errors.New("bad model")
+	}
+	list, err := ep.models(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	var found *apiModel
+	for i := range list {
+		if list[i].ProviderID == service && list[i].ID == name {
+			found = &list[i]
+		}
+	}
+	if found == nil {
+		return "", "", errors.New("OpenCode does not list " + model + " in this session")
+	}
+	ref := map[string]string{"providerID": service, "id": name}
+	if effort != "" {
+		has := false
+		for _, v := range found.Variants {
+			has = has || v.ID == effort
+		}
+		if !has {
+			return "", "", errors.New(model + " has no variant called " + effort)
+		}
+		ref["variant"] = effort
+	}
+	path, err := sessionPath(t.SessionID, "/model")
+	if err != nil {
+		return "", "", err
+	}
+	if err := ep.call(ctx, http.MethodPost, path, map[string]any{"model": ref}, nil); err != nil {
+		return "", "", err
+	}
+	return model, effort, nil
+}
+
+// ---- what a server lists ----
+
+type apiModel struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"providerID"`
+	Name       string `json:"name"`
+	Enabled    *bool  `json:"enabled"`
+	Variants   []struct {
+		ID string `json:"id"`
+	} `json:"variants"`
+}
+
+// listKeep is how long a server's lists of agents and models are kept.
+const listKeep = time.Minute
+
+type lists struct {
+	at     time.Time
+	agents map[string]bool
+	models []apiModel
+	names  map[string]string // service id to its name
+}
+
+var (
+	listMu sync.Mutex
+	listOf = map[int]*lists{} // by server process
+)
+
+func (ep *endpoint) cached() *lists {
+	listMu.Lock()
+	defer listMu.Unlock()
+	l := listOf[ep.pid]
+	if l == nil || time.Since(l.at) > listKeep {
+		l = &lists{at: time.Now()}
+		listOf[ep.pid] = l
+	}
+	return l
+}
+
+// agents returns the agents a session can be switched to: the primary ones
+// that are not hidden.
+func (ep *endpoint) agents(ctx context.Context) (map[string]bool, error) {
+	l := ep.cached()
+	listMu.Lock()
+	have := l.agents
+	listMu.Unlock()
+	if have != nil {
+		return have, nil
+	}
+	var got struct {
+		Data []struct {
+			ID     string `json:"id"`
+			Mode   string `json:"mode"`
+			Hidden bool   `json:"hidden"`
+		} `json:"data"`
+	}
+	if err := ep.call(ctx, http.MethodGet, "/api/agent", nil, &got); err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, a := range got.Data {
+		if a.Mode == "primary" && !a.Hidden && a.ID != "" {
+			out[a.ID] = true
+		}
+	}
+	listMu.Lock()
+	l.agents = out
+	listMu.Unlock()
+	return out, nil
+}
+
+// models returns the models a server offers, and learns the names of the
+// services behind them.
+func (ep *endpoint) models(ctx context.Context) ([]apiModel, error) {
+	l := ep.cached()
+	listMu.Lock()
+	have := l.models
+	listMu.Unlock()
+	if have != nil {
+		return have, nil
+	}
+	var got struct {
+		Data []apiModel `json:"data"`
+	}
+	if err := ep.call(ctx, http.MethodGet, "/api/model", nil, &got); err != nil {
+		return nil, err
+	}
+	var out []apiModel
+	for _, m := range got.Data {
+		if m.ID == "" || m.ProviderID == "" || (m.Enabled != nil && !*m.Enabled) {
+			continue
+		}
+		out = append(out, m)
+	}
+	names := map[string]string{}
+	var provs struct {
+		Data []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"data"`
+	}
+	if err := ep.call(ctx, http.MethodGet, "/api/provider", nil, &provs); err == nil {
+		for _, p := range provs.Data {
+			names[p.ID] = p.Name
+		}
+	}
+	if len(out) == 0 {
+		// A server that has just started has not read its catalogue yet:
+		// an empty list is not kept.
+		return out, nil
+	}
+	listMu.Lock()
+	l.models, l.names = out, names
+	for id, name := range names {
+		if name != "" {
+			serviceNames[id] = name
+		}
+	}
+	listMu.Unlock()
+	return out, nil
+}
+
+// serviceNames are the names of the services behind the models, by id, as
+// the servers asked so far gave them (guarded by listMu). They outlive the
+// servers: usage is reported when none runs.
+var serviceNames = map[string]string{}
+
+// serviceName is what a service is called: its own name when a server has
+// said it, its id otherwise.
+func serviceName(id string) string {
+	listMu.Lock()
+	defer listMu.Unlock()
+	if n := serviceNames[id]; n != "" {
+		return n
+	}
+	return id
+}
+
+// forgetLists drops what is kept of a server's lists, so that the next
+// question is put to the server again.
+func (ep *endpoint) forgetLists() {
+	listMu.Lock()
+	delete(listOf, ep.pid)
+	listMu.Unlock()
+}
+
+// liveModels lists the models of every server running now, each once. A
+// server lists the services it has a key for, so two of them (one in a
+// sandbox that is given keys, the background service that is not) may list
+// different ones.
+func liveModels(ctx context.Context) []provider.Model {
+	var out []provider.Model
+	have := map[string]bool{}
+	for _, srv := range knownServers() {
+		ep, err := endpointOfServer(srv)
+		if err != nil {
+			continue
+		}
+		list, err := ep.models(ctx)
+		if err != nil {
+			continue
+		}
+		listMu.Lock()
+		names := ep.cachedNamesLocked()
+		listMu.Unlock()
+		for _, m := range list {
+			id := modelName(m.ProviderID, m.ID)
+			if have[id] || !(Provider{}).ValidModel(id) {
+				continue
+			}
+			have[id] = true
+			e := modelEntry(id, m.Name, names[m.ProviderID])
+			for _, v := range m.Variants {
+				if provider.SafeArg(v.ID) {
+					e.Efforts = append(e.Efforts, v.ID)
+				}
+			}
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (ep *endpoint) cachedNamesLocked() map[string]string {
+	if l := listOf[ep.pid]; l != nil && l.names != nil {
+		return l.names
+	}
+	return map[string]string{}
+}

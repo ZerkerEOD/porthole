@@ -3,6 +3,7 @@ package opencode
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -387,9 +388,16 @@ func TestLive(t *testing.T) {
 	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].Status != transcript.StatusBusy {
 		t.Errorf("busy session: %+v", live)
 	}
-	// A session that was last active before the interface started is not
-	// the one it shows: it has not been given a prompt yet.
+	// What an interface showed it goes on showing, however long ago the
+	// session was active.
 	run(t, w, `update session_v2 set time_busy = 1000, time_idle = 2000, time_updated = time_updated + 1 where id = ?`, fxSession)
+	if live := p.Live(context.Background(), env); len(live) != 1 {
+		t.Errorf("the session an interface showed is dropped when it goes quiet: %+v", live)
+	}
+	// To an interface that is new to the daemon, a session that was last
+	// active before it started is not the one it shows: it has not been
+	// given a prompt yet.
+	forgetShown(tui.Process.Pid)
 	if live := p.Live(context.Background(), env); len(live) != 0 {
 		t.Errorf("an old session is taken for the one on screen: %+v", live)
 	}
@@ -398,14 +406,27 @@ func TestLive(t *testing.T) {
 	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].SessionID != fxSession {
 		t.Errorf("a session named on the command line: %+v", live)
 	}
-	// With the data folder not listed, the session is not shown.
+	// The server of a session that is shown is known, to be asked later.
+	if got := knownServers(); len(got) != 1 || got[0] != os.Getpid() {
+		t.Errorf("known servers %v, want the one of the session shown", got)
+	}
+	// With the data folder not listed, the session is not shown, and its
+	// server is forgotten: nothing is ever asked of a server whose sessions
+	// the daemon was not told to watch.
 	env.Profiles = p.Profiles(nil, nil)
 	if live := p.Live(context.Background(), env); len(live) != 0 {
 		t.Errorf("a session of a folder that is not watched: %+v", live)
 	}
+	if got := knownServers(); len(got) != 0 {
+		t.Errorf("the server of a session that is not watched is kept: %v", got)
+	}
+	if _, err := endpointOf(tui.Process.Pid); !errors.Is(err, provider.ErrUnreachable) {
+		t.Errorf("an endpoint is given for a session that is not watched: %v", err)
+	}
 }
 
 func TestModels(t *testing.T) {
+	forgetServiceNames(t)
 	p := Provider{}
 	got := p.Models(context.Background(), provider.ModelEnv{Seen: []string{"venice/glm-5", "local/qwen3.8:27b", "venice/glm-5", "bare-model", "openrouter/anthropic/claude", "../x", "a b/c"}})
 	b, _ := json.Marshal(got)
@@ -418,6 +439,7 @@ func TestModels(t *testing.T) {
 // The ledger reads each finished reply once, with what the CLI recorded it
 // used and cost, and stops at a reply that is still being written.
 func TestScanUsage(t *testing.T) {
+	forgetServiceNames(t)
 	dir, path, w := tempStore(t)
 	p := Provider{}
 	files := p.UsageFiles(dir, time.Now().Add(-time.Hour))
@@ -475,5 +497,116 @@ func TestScanUsage(t *testing.T) {
 	}
 	if g, l := p.ModelGroup("openrouter/anthropic/claude"); g != "openrouter" || l != "anthropic/claude" {
 		t.Errorf("ModelGroup = %q, %q", g, l)
+	}
+}
+
+// Two terminal interfaces in one directory: each keeps the session it
+// shows, a session is never given to both, and a session the daemon set up
+// for the interface it started is that interface's own.
+func TestLiveTwoInOneDirectory(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc")
+	}
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	path, w := seed(t, DefaultProfileDir())
+	cwd := filepath.Join(home, "repo")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	run(t, w, `update session_v2 set directory = ?, time_busy = ?, time_idle = ? where id = ?`, cwd, now+1000, now+2000, fxSession)
+	table := map[int]proc.Process{}
+	// An interface is a process in the directory; its server a child of it
+	// that holds the database open.
+	start := func() int {
+		c := osexec.Command("sleep", "30")
+		c.Dir = cwd
+		if err := c.Start(); err != nil {
+			t.Skip("cannot start a process:", err)
+		}
+		db, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := osexec.Command("sleep", "30")
+		srv.ExtraFiles = []*os.File{db}
+		if err := srv.Start(); err != nil {
+			t.Skip("cannot start a process:", err)
+		}
+		db.Close()
+		t.Cleanup(func() {
+			for _, x := range []*osexec.Cmd{c, srv} {
+				_ = x.Process.Kill()
+				_, _ = x.Process.Wait()
+			}
+			forgetShown(c.Process.Pid)
+		})
+		table[c.Process.Pid] = proc.Process{PID: c.Process.Pid, PPID: 1, Name: "opencode", Args: "opencode --standalone"}
+		table[srv.Process.Pid] = proc.Process{PID: srv.Process.Pid, PPID: c.Process.Pid, Name: "opencode", Args: "opencode serve --stdio --port 0"}
+		return c.Process.Pid
+	}
+	p := Provider{}
+	shows := func(pids ...int) map[int]string {
+		env := provider.LiveEnv{Profiles: p.Profiles(nil, nil), Table: table}
+		for _, pid := range pids {
+			env.Procs = append(env.Procs, provider.Proc{PID: pid})
+		}
+		got := map[int]string{}
+		for _, l := range p.Live(context.Background(), env) {
+			if got[l.PID] != "" {
+				t.Errorf("interface %d is listed twice", l.PID)
+			}
+			got[l.PID] = l.SessionID
+		}
+		return got
+	}
+	a := start()
+	if got := shows(a); got[a] != fxSession {
+		t.Fatalf("the first interface shows %v", got)
+	}
+
+	// The daemon starts a second interface and sets a session up for it,
+	// which has no prompt yet.
+	b := start()
+	run(t, w, `insert into session_v2 (id, project_id, slug, directory, version, agent, time_created, time_updated) values ('ses_second', 'p', 's', ?, '2.5.1', 'plan', ?, ?)`, cwd, now+5000, now+5000)
+	noteShown(b, "ses_second")
+	if got := shows(a, b); got[a] != fxSession || got[b] != "ses_second" {
+		t.Fatalf("with the second interface started: %v", got)
+	}
+	// It is prompted and becomes the most recently active session of the
+	// directory. The first interface does not move to it: the second has it.
+	run(t, w, `insert into session_message values ('msg_s1', 'ses_second', 'user', 1, ?, ?, '{"text":"hello"}')`, now+6000, now+6000)
+	run(t, w, `update session_v2 set time_busy = ?, time_updated = ? where id = 'ses_second'`, now+6000, now+6000)
+	if got := shows(a, b); got[a] != fxSession || got[b] != "ses_second" {
+		t.Fatalf("after the second session was prompted: %v", got)
+	}
+	// Forgotten by the daemon (it was restarted): still one session each.
+	forgetShown(a)
+	forgetShown(b)
+	got := shows(a, b)
+	if len(got) != 2 || got[a] == got[b] {
+		t.Fatalf("after the daemon forgot: %v", got)
+	}
+
+	// A new session is opened in the first interface and prompted: the
+	// interface moves on to it, and the second keeps its own.
+	was := got[a]
+	run(t, w, `insert into session_v2 (id, project_id, slug, directory, version, time_created, time_updated, time_busy) values ('ses_third', 'p', 's', ?, '2.5.1', ?, ?, ?)`, cwd, now+8000, now+9000, now+9000)
+	run(t, w, `insert into session_message values ('msg_t1', 'ses_third', 'user', 1, ?, ?, '{"text":"next"}')`, now+9000, now+9000)
+	got = shows(a, b)
+	if len(got) != 2 || got[a] == got[b] {
+		t.Fatalf("after a third session: %v", got)
+	}
+	moved := 0
+	for _, id := range got {
+		if id == "ses_third" {
+			moved++
+		}
+	}
+	if moved != 1 {
+		t.Fatalf("the new session is shown by %d interfaces: %v (the first showed %s)", moved, got, was)
 	}
 }

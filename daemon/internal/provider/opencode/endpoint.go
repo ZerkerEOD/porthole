@@ -1,0 +1,240 @@
+package opencode
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+)
+
+// endpoint is where the server of a terminal interface listens and what it
+// asks for. The password is the one the CLI made for that server: read from
+// the server process or from the CLI's own state file, kept in memory for
+// as long as that process lives, and written nowhere.
+type endpoint struct {
+	pid   int
+	ident string // proc.Identity of pid when this was read
+	port  int
+	pass  string
+}
+
+var (
+	epMu sync.Mutex
+	// servers maps a terminal interface to the process that serves it, as
+	// the last scan found them.
+	servers = map[int]int{}
+	// endpoints is keyed by server process.
+	endpoints = map[int]*endpoint{}
+)
+
+// shown maps a terminal interface to the session it shows: as the last scan
+// worked it out, or as the daemon set it up when it started the interface.
+var shown = map[int]string{}
+
+func noteShown(tui int, session string) {
+	epMu.Lock()
+	shown[tui] = session
+	epMu.Unlock()
+}
+
+func forgetShown(tui int) {
+	epMu.Lock()
+	delete(shown, tui)
+	epMu.Unlock()
+}
+
+func shownBy(tui int) string {
+	epMu.Lock()
+	defer epMu.Unlock()
+	return shown[tui]
+}
+
+// noteServer records which process serves a terminal interface.
+func noteServer(tui, srv int) {
+	epMu.Lock()
+	servers[tui] = srv
+	epMu.Unlock()
+}
+
+// forgetServers drops what is known of interfaces that are gone.
+func forgetServers(alive map[int]bool) {
+	epMu.Lock()
+	defer epMu.Unlock()
+	used := map[int]bool{}
+	for tui, srv := range servers {
+		if !alive[tui] {
+			delete(servers, tui)
+			continue
+		}
+		used[srv] = true
+	}
+	for tui := range shown {
+		if !alive[tui] {
+			delete(shown, tui)
+		}
+	}
+	for srv := range endpoints {
+		if !used[srv] {
+			delete(endpoints, srv)
+		}
+	}
+}
+
+// knownServers lists the server processes of the interfaces running now.
+func knownServers() []int {
+	epMu.Lock()
+	defer epMu.Unlock()
+	seen := map[int]bool{}
+	var out []int
+	for _, srv := range servers {
+		if srv > 0 && !seen[srv] {
+			seen[srv] = true
+			out = append(out, srv)
+		}
+	}
+	return out
+}
+
+func unreachable(why string) error {
+	return fmt.Errorf("%w: %s", provider.ErrUnreachable, why)
+}
+
+// endpointOf returns the endpoint of the server that serves a terminal
+// interface.
+func endpointOf(tui int) (*endpoint, error) {
+	epMu.Lock()
+	srv := servers[tui]
+	epMu.Unlock()
+	return endpointOfServer(srv)
+}
+
+func endpointOfServer(srv int) (*endpoint, error) {
+	if srv <= 0 {
+		return nil, unreachable("no server process is known for the session")
+	}
+	ident := proc.Identity(srv)
+	if ident == "" {
+		dropEndpoint(srv)
+		return nil, unreachable("the server process is gone")
+	}
+	epMu.Lock()
+	ep := endpoints[srv]
+	epMu.Unlock()
+	if ep != nil && ep.ident == ident {
+		return ep, nil
+	}
+	port := listenPort(srv)
+	if port == 0 {
+		return nil, unreachable("the server process listens on no local port")
+	}
+	pass := proc.EnvValue(srv, "OPENCODE_PASSWORD")
+	if pass == "" {
+		pass = servicePassword(srv)
+	}
+	if pass == "" {
+		return nil, unreachable("the server's password could not be read")
+	}
+	ep = &endpoint{pid: srv, ident: ident, port: port, pass: pass}
+	epMu.Lock()
+	endpoints[srv] = ep
+	epMu.Unlock()
+	return ep, nil
+}
+
+func dropEndpoint(srv int) {
+	epMu.Lock()
+	delete(endpoints, srv)
+	epMu.Unlock()
+}
+
+// servicePassword is the password of the background service, from the
+// state file that names its process: only when that process is srv.
+func servicePassword(srv int) string {
+	b, err := os.ReadFile(filepath.Join(stateDir(), "service.json"))
+	if err != nil {
+		return ""
+	}
+	var s struct {
+		PID      int    `json:"pid"`
+		Password string `json:"password"`
+	}
+	if json.Unmarshal(b, &s) != nil || s.PID != srv {
+		return ""
+	}
+	return s.Password
+}
+
+// listenPort returns the port on 127.0.0.1 that process pid itself listens
+// on: a listening socket that is one of the process's own, so that nothing
+// else on the machine can stand in for the server. 0 when there is none,
+// which includes a process in a network of its own.
+func listenPort(pid int) int {
+	if runtime.GOOS == "linux" {
+		return listenPortProc(pid, "/proc")
+	}
+	out, err := exec.Command("lsof", "-a", "-p", strconv.Itoa(pid), "-iTCP", "-sTCP:LISTEN", "-P", "-n", "-Fn").Output()
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(out), "\n") {
+		if host, port, ok := strings.Cut(strings.TrimPrefix(l, "n"), ":"); ok && strings.HasPrefix(l, "n") && host == "127.0.0.1" {
+			if n, err := strconv.Atoi(port); err == nil && n > 0 && n < 65536 {
+				return n
+			}
+		}
+	}
+	return 0
+}
+
+// listenPortProc reads the sockets of pid and the table of listening
+// sockets from a proc file system.
+func listenPortProc(pid int, root string) int {
+	dir := filepath.Join(root, strconv.Itoa(pid), "fd")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	inodes := map[string]bool{}
+	for _, e := range ents {
+		l, err := os.Readlink(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		if ino, ok := strings.CutPrefix(l, "socket:["); ok {
+			inodes[strings.TrimSuffix(ino, "]")] = true
+		}
+	}
+	if len(inodes) == 0 {
+		return 0
+	}
+	f, err := os.Open(filepath.Join(root, "net", "tcp"))
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		// sl local_address rem_address st tx:rx tr:when retrnsmt uid timeout inode ...
+		fl := strings.Fields(sc.Text())
+		if len(fl) < 10 || fl[3] != "0A" || !inodes[fl[9]] {
+			continue
+		}
+		addr, port, ok := strings.Cut(fl[1], ":")
+		if !ok || addr != "0100007F" {
+			continue
+		}
+		if n, err := strconv.ParseInt(port, 16, 32); err == nil && n > 0 {
+			return int(n)
+		}
+	}
+	return 0
+}

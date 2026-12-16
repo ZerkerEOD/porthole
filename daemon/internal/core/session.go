@@ -99,6 +99,9 @@ type Question struct {
 	// SetAt is when the dialog was recorded; the transcript is silent while
 	// it is open, so a later record means it closed.
 	SetAt time.Time `json:"-"`
+	// Remote is set for a question the agent's own service reported: the
+	// service's name for it, by which it is answered there and not by keys.
+	Remote string `json:"-"`
 }
 
 // QuestionItem is one question of the dialog.
@@ -134,6 +137,9 @@ type Listener interface {
 	// RunUpdated reports a new run or a change to one (output, state,
 	// feed-back, window closed).
 	RunUpdated(r Run)
+	// ModelsUpdated reports that the list of models some agent offers was
+	// read again outside the regular reading.
+	ModelsUpdated()
 }
 
 // DeniedTool is one action refused by auto mode.
@@ -160,6 +166,10 @@ type PermissionRequest struct {
 	Description string   `json:"description,omitempty"`
 	Detail      string   `json:"detail,omitempty"`
 	Options     []string `json:"options,omitempty"`
+	// remote is set for a request the agent's own service reported. It is
+	// published like a dialog read off the screen (Recovered, with Options)
+	// and answered at the service.
+	remote *remotePerm
 }
 
 // AccountsSnapshot is the current view of the signed-in accounts. Claude

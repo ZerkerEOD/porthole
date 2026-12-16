@@ -44,3 +44,12 @@ type sql_DB = sql.DB
 func sql_Open(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)")
 }
+
+// forgetServiceNames makes the services nameless again, as before any
+// server was asked, for a test that expects their ids.
+func forgetServiceNames(t *testing.T) {
+	t.Helper()
+	listMu.Lock()
+	serviceNames = map[string]string{}
+	listMu.Unlock()
+}

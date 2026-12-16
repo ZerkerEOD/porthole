@@ -25,10 +25,10 @@ func TestKeepSGR(t *testing.T) {
 }
 
 func TestCheckKeys(t *testing.T) {
-	if err := CheckKeys([]string{"C-u", "x", "Enter", "-", " "}); err != nil {
+	if err := CheckKeys([]string{"C-u", "x", "Enter", "-", " ", "C-x", "l"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range [][]string{nil, {}, {"rm -rf /"}, {";"}, {"\x01"}, {"C-x"}, make([]string, 33)} {
+	for _, bad := range [][]string{nil, {}, {"rm -rf /"}, {";"}, {"\x01"}, {"C-q"}, {"C-\\"}, make([]string, 33)} {
 		if CheckKeys(bad) == nil {
 			t.Errorf("keys %q accepted", bad)
 		}

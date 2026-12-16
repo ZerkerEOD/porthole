@@ -234,6 +234,9 @@ func (d *questionDriver) unexpected() AnswerResult {
 // the result's reason says what the screen showed instead.
 func (r *Registry) AnswerQuestion(ctx context.Context, key, id string, answers []Answer) (AnswerResult, error) {
 	s, ok := r.Get(key)
+	if ok && s.Question != nil && s.Question.ID == id && s.Question.Remote != "" {
+		return r.answerRemoteQuestion(ctx, s, answers)
+	}
 	if !ok || !s.Controllable {
 		return AnswerResult{}, errors.New("session is not controllable")
 	}

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
@@ -254,6 +255,9 @@ func (b *permissionBroker) AnswerRecovered(ctx context.Context, id string, optio
 	if option < -1 || option >= len(req.Options) {
 		return errors.New("option out of range")
 	}
+	if req.remote != nil {
+		return b.answerRemote(ctx, req, option)
+	}
 	s, ok := b.r.Get(req.SessionKey)
 	if !ok || !s.Controllable {
 		return errors.New("session is not controllable")
@@ -320,9 +324,78 @@ func (b *permissionBroker) AnswerAny(ctx context.Context, id, behavior string) e
 	if behavior != "allow" && behavior != "deny" {
 		return errors.New("behavior must be allow or deny")
 	}
+	if req != nil && req.remote != nil {
+		// The service says which of its choices allows and which denies.
+		i := req.remote.allow
+		if behavior == "deny" {
+			i = req.remote.deny
+		}
+		return b.AnswerRecovered(ctx, id, i)
+	}
 	i, err := optionFor(opts, behavior)
 	if err != nil {
 		return err
 	}
 	return b.AnswerRecovered(ctx, id, i)
+}
+
+// syncRemote makes the requests kept for a session's agent service the ones
+// it reports now: those not known yet are published, those it no longer
+// reports are withdrawn. It returns what was added and how many went.
+func (b *permissionBroker) syncRemote(key string, reqs []PermissionRequest) (added []PermissionRequest, dropped int) {
+	want := map[string]bool{}
+	for _, r := range reqs {
+		want[r.ID] = true
+	}
+	b.mu.Lock()
+	var gone []string
+	for id, p := range b.recovered {
+		if p.SessionKey == key && p.remote != nil && !want[id] {
+			gone = append(gone, id)
+		}
+	}
+	for _, r := range reqs {
+		if _, have := b.recovered[r.ID]; !have {
+			added = append(added, r)
+		}
+	}
+	b.mu.Unlock()
+	for _, id := range gone {
+		b.dropRecovered(id, "gone")
+	}
+	for _, r := range added {
+		b.addRecovered(r)
+	}
+	return added, len(gone)
+}
+
+// answerRemote gives the choice for a request to the service that reported
+// it. option -1 is a plain refusal.
+func (b *permissionBroker) answerRemote(ctx context.Context, req *PermissionRequest, option int) error {
+	if option < 0 {
+		option = req.remote.deny
+	}
+	s, _ := b.r.Get(req.SessionKey)
+	rm, t, ok := b.r.remoteOf(s)
+	if !ok {
+		b.dropRecovered(req.ID, "gone")
+		return errors.New("the session is no longer running")
+	}
+	c, cancel := context.WithTimeout(ctx, remoteTimeout)
+	defer cancel()
+	if err := rm.Answer(c, t, req.remote.askID, provider.AskAnswer{Option: option}); err != nil {
+		if errors.Is(err, provider.ErrUnreachable) {
+			return errUnreachable(b.r.label(s.Provider))
+		}
+		return err
+	}
+	why := "allow"
+	if option == req.remote.deny {
+		why = "deny"
+	}
+	b.r.log.Info("permission answered through the agent's service", "session", s.Key, "option", option, "tool", req.ToolName)
+	b.dropRecovered(req.ID, why)
+	b.r.gate.Reset(s.Key)
+	b.r.SetStatusVia(s.Key, transcript.StatusBusy, "permission answered")
+	return nil
 }

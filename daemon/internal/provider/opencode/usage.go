@@ -28,7 +28,7 @@ const usageGrace = 10 * time.Minute
 // ModelGroup implements provider.ModelGrouper.
 func (Provider) ModelGroup(model string) (group, label string) {
 	if service, name, ok := strings.Cut(model, "/"); ok {
-		return service, name
+		return serviceName(service), name
 	}
 	return "", model
 }

@@ -155,6 +155,7 @@ var namedKeys = map[string]bool{
 	"PageUp": true, "PageDown": true, "DC": true, "IC": true,
 	"C-c": true, "C-d": true, "C-u": true, "C-l": true, "C-r": true, "C-a": true, "C-e": true,
 	"C-k": true, "C-w": true, "C-z": true, "C-o": true, "C-t": true, "C-b": true, "C-g": true,
+	"C-x": true, "C-p": true, "C-n": true,
 	"M-Enter": true, "S-Enter": true, "C-Enter": true,
 	"F1": true, "F2": true, "F3": true, "F4": true, "F5": true, "F6": true, "F7": true, "F8": true,
 }

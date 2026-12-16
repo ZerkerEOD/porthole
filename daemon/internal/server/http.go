@@ -58,7 +58,9 @@ func New(cfg *config.Config, reg *core.Registry, store *Store, log *slog.Logger,
 			log.Info("push relay enabled", "url", cfg.Push.RelayURL)
 		}
 	}
-	return &Server{cfg: cfg, reg: reg, store: store, hub: h, log: log, allowPublic: allowPublic, conns: newConnLog(connLogSize), listeners: map[netip.Addr]net.Listener{}}
+	s := &Server{cfg: cfg, reg: reg, store: store, hub: h, log: log, allowPublic: allowPublic, conns: newConnLog(connLogSize), listeners: map[netip.Addr]net.Listener{}}
+	h.providers = s.providers
+	return s
 }
 
 // terminalLabels are the names of the terminals as people read them.
@@ -90,7 +92,9 @@ func (s *Server) features(ctx context.Context) map[string]bool {
 	// takes attachments.
 	// close: session.close works. terminals: terminal.list and
 	// terminal.close work. Both need a terminal the daemon can drive.
-	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true, "close": tmuxOK, "terminals": tmuxOK}
+	// interrupt: session.interrupt works, which stops a turn the way the
+	// session's agent wants it stopped.
+	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true, "close": tmuxOK, "terminals": tmuxOK, "interrupt": true}
 	for _, p := range s.reg.Providers() {
 		// The switches are what apps from before hello.providers read, and
 		// those know the built-in agents only.
@@ -107,6 +111,12 @@ func (s *Server) providers() []ProviderInfo {
 	for _, p := range s.reg.Providers() {
 		_, err := exec.LookPath(s.reg.Binary(p))
 		info := ProviderInfo{ID: p.Name(), Label: p.Label(), Enabled: s.reg.Enabled(p.Name()), Installed: err == nil, Caps: p.Caps(), Models: s.reg.Models(p.Name()), Base: provider.BaseOf(p)}
+		// With a launcher of the owner's it is the launcher that has to be
+		// there.
+		if l := s.cfg.Provider(p.Name()).Launch; len(l) > 0 {
+			_, err := exec.LookPath(l[0])
+			info.Installed = err == nil
+		}
 		if a, ok := s.cfg.Agent(p.Name()); ok {
 			info.Color = a.Color
 			// An agent with a launcher is started by it: that is what has

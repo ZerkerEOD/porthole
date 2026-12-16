@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ var (
 	_ provider.Sourcer        = Provider{}
 	_ provider.ModelLister    = Provider{}
 	_ provider.ModelValidator = Provider{}
+	_ provider.ProfileChecker = Provider{}
 )
 
 func (Provider) Name() string              { return Name }
@@ -28,9 +30,19 @@ func (Provider) DefaultBinary() string     { return "opencode" }
 func (Provider) DefaultProfileDir() string { return DefaultProfileDir() }
 
 // Caps: what a session is doing is read from its messages and its row in
-// the database. The CLI has no hooks the daemon installs.
+// the database. What it waits on, and every change to it, goes through the
+// server its terminal interface talks to (provider.Remote). The CLI has no
+// hooks the daemon installs.
 func (Provider) Caps() provider.Caps {
-	return provider.Caps{TranscriptStatus: true}
+	return provider.Caps{
+		Approvals:        true,
+		Questions:        true,
+		Modes:            []string{modeBuild, modePlan},
+		ModeSwitch:       true,
+		ModelSwitch:      true,
+		EffortSwitch:     true,
+		TranscriptStatus: true,
+	}
 }
 
 func (Provider) Match(p proc.Process) bool { return match(p) }
@@ -48,28 +60,61 @@ func (Provider) Profiles(extra []string, _ map[int]proc.Process) []provider.Prof
 // are the CLI's and ps's, which counts whole seconds.
 const startSlack = 3 * time.Second
 
+// tui is one terminal interface whose data folder is watched.
+type tui struct {
+	pr      provider.Proc
+	prof    Profile
+	all     map[string]*row
+	order   []*row
+	hint    string
+	cwd     string
+	started time.Time
+}
+
+// candidate reports whether r could be a session t shows that it was not
+// told to open: a session of its directory that somebody prompted.
+func (t *tui) candidate(r *row) bool {
+	return r.ParentID == "" && r.Dir == t.cwd && r.Prompts > 0
+}
+
 // Live maps each terminal interface to the session it shows. The interface
 // is a client of a server process, and the server holds the database open:
-// that names the data folder, sandbox or not. The session is the one the
-// command line names, or the one of the interface's directory that was
-// active most recently since it started. An interface that has not been
-// given a prompt yet has no session.
+// that names the data folder, sandbox or not. Which session an interface
+// shows is not recorded anywhere, so it is worked out:
+//
+//   - the one it showed at the last scan, the one the daemon set up for it
+//     when it started it, or the one its command line names, while that
+//     session is there;
+//   - for an interface with none of those, the session of its directory
+//     that was active most recently since it started (an interface that has
+//     not been given a prompt yet has no session);
+//   - and an interface moves on to a session of its directory that was made
+//     after it started and is more recently active than the one it had.
+//
+// No session is given to two interfaces. With two of them in one directory
+// the younger chooses first, which gets a session made in it right more
+// often than not.
 func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 	var profiles []Profile
 	for _, p := range env.Profiles {
 		profiles = append(profiles, Profile{Dir: p.Dir, Store: p.Store})
 	}
-	var out []provider.Live
-	taken := map[string]bool{}
+	alive := map[int]bool{}
+	defer func() { forgetServers(alive) }()
+	var tuis []*tui
 	for _, pr := range env.Procs {
 		srv := serverOf(pr.PID, env.Table)
 		prof, ok := profileOf(srv, profiles)
 		if !ok {
+			// Not a session of a folder that is watched: it is not shown,
+			// and its server is never asked anything.
 			if env.Debug != nil {
 				env.Debug("opencode: no data folder found for a running session; if it runs from a wrapper, list its data folder under [opencode] profiles", "pid", pr.PID, "server", srv)
 			}
 			continue
 		}
+		alive[pr.PID] = true
+		noteServer(pr.PID, srv)
 		all, order, err := storeFor(prof.db()).snapshot()
 		if err != nil {
 			if env.Debug != nil {
@@ -77,43 +122,88 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 			}
 			continue
 		}
-		var hint string
+		t := &tui{pr: pr, prof: prof, all: all, order: order, started: proc.StartTime(pr.PID)}
 		if p, ok := env.Table[pr.PID]; ok {
-			_, hint, _, _ = tuiArgs(p.Args)
+			_, t.hint, _, _ = tuiArgs(p.Args)
 		}
-		cwd := proc.Cwd(pr.PID)
-		if cwd == "" {
-			cwd = pr.PaneCwd
+		if t.cwd = proc.Cwd(pr.PID); t.cwd == "" {
+			t.cwd = pr.PaneCwd
 		}
-		started := proc.StartTime(pr.PID)
-		best := all[hint]
-		if best != nil && best.ParentID != "" {
-			best = nil
+		tuis = append(tuis, t)
+	}
+
+	chosen := map[int]*row{}
+	taken := map[string]bool{}
+	take := func(t *tui, r *row) {
+		if old := chosen[t.pr.PID]; old != nil {
+			delete(taken, old.ID)
 		}
-		for _, r := range order {
-			if r.ParentID != "" || r.Dir != cwd || r.Prompts == 0 || taken[r.ID] {
-				continue
-			}
-			if started.IsZero() || r.lastActive().Before(started.Add(-startSlack)) {
-				// Newest first: nothing further down was active since.
+		chosen[t.pr.PID], taken[r.ID] = r, true
+	}
+	for _, t := range tuis {
+		for _, id := range []string{shownBy(t.pr.PID), t.hint} {
+			if r := t.all[id]; r != nil && r.ParentID == "" && !taken[r.ID] {
+				take(t, r)
 				break
 			}
-			if best == nil || r.lastActive().After(best.lastActive()) {
-				best = r
-			}
-			break
 		}
-		if best == nil || taken[best.ID] {
+	}
+	// The younger interface first.
+	rest := append([]*tui(nil), tuis...)
+	sort.SliceStable(rest, func(i, j int) bool { return rest[i].started.After(rest[j].started) })
+	for _, t := range rest {
+		if chosen[t.pr.PID] != nil || t.started.IsZero() {
 			continue
 		}
-		taken[best.ID] = true
+		for _, r := range t.order {
+			if !t.candidate(r) || taken[r.ID] {
+				continue
+			}
+			if !r.lastActive().Before(t.started.Add(-startSlack)) {
+				take(t, r)
+			}
+			// Newest first: nothing further down was active since.
+			break
+		}
+	}
+	for _, t := range rest {
+		cur := chosen[t.pr.PID]
+		if cur == nil || t.started.IsZero() {
+			continue
+		}
+		for _, r := range t.order {
+			if !r.lastActive().After(cur.lastActive()) {
+				break
+			}
+			if t.candidate(r) && !taken[r.ID] && !ms(r.Created).Before(t.started.Add(-startSlack)) {
+				take(t, r)
+				break
+			}
+		}
+	}
+
+	var out []provider.Live
+	for _, t := range tuis {
+		r := chosen[t.pr.PID]
+		if r == nil {
+			forgetShown(t.pr.PID)
+			continue
+		}
+		noteShown(t.pr.PID, r.ID)
 		status := transcript.StatusIdle
-		if best.busy() {
+		if r.busy() {
 			status = transcript.StatusBusy
 		}
-		out = append(out, provider.Live{SessionID: best.ID, Cwd: best.Dir, ProfileDir: prof.Dir, Path: ref(prof.db(), best.ID), PID: pr.PID, Kind: "interactive", Title: best.Title, Status: status, Detail: "session row", StartedAt: ms(best.Created)})
+		out = append(out, provider.Live{SessionID: r.ID, Cwd: r.Dir, ProfileDir: t.prof.Dir, Path: ref(t.prof.db(), r.ID), PID: t.pr.PID, Kind: "interactive", Title: r.Title, Status: status, Detail: "session row", StartedAt: ms(r.Created), Mode: r.Agent})
 	}
 	return out
+}
+
+// CheckProfile implements provider.ProfileChecker: the database of a data
+// folder opens and has the tables this version reads.
+func (Provider) CheckProfile(p provider.Profile) error {
+	_, _, err := storeFor(Profile{Dir: p.Dir, Store: p.Store}.db()).snapshot()
+	return err
 }
 
 // List returns the sessions of a data folder, newest first. minSize is for
@@ -189,7 +279,7 @@ const (
 // SpawnArgv builds `opencode [-s <id>] [--prompt=<prompt>]`. The terminal
 // interface takes no flag for the model, the variant or the agent: those
 // are checked here so that nothing unusable is asked for, and reach the
-// session another way.
+// session through its server once it runs (Start).
 func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, error) {
 	argv := []string{binary}
 	if req.Resume != "" {
@@ -209,7 +299,9 @@ func (Provider) SpawnArgv(binary string, req provider.SpawnRequest) ([]string, e
 	if req.Effort != "" && !provider.SafeArg(req.Effort) {
 		return nil, errors.New("bad effort")
 	}
-	if req.Prompt != "" {
+	if req.Prompt != "" && !(Provider{}).NeedsStart(req) {
+		// With a model or an agent to set first, the prompt is given once
+		// they are (Start).
 		argv = append(argv, "--prompt="+req.Prompt)
 	}
 	return argv, nil
@@ -226,20 +318,37 @@ func (Provider) ValidModel(id string) bool {
 	return provider.SafeModelID(id) && strings.Contains(id, "/")
 }
 
-// Models lists the models of recent sessions, each under the service that
-// runs it.
-func (Provider) Models(_ context.Context, env provider.ModelEnv) []provider.Model {
+// Models lists what the servers running now offer, with the variants of
+// each as its efforts, and after those the models of recent sessions. Each
+// is listed under the service that runs it. With no session running only
+// the latter are known: the CLI is not started to ask, since outside its
+// wrapper it would list other services than inside.
+func (Provider) Models(ctx context.Context, env provider.ModelEnv) []provider.Model {
+	live := liveModels(ctx)
+	byID := map[string]provider.Model{}
+	for _, m := range live {
+		byID[m.ID] = m
+	}
+	// A service may offer hundreds of models and the list sent to the app
+	// is cut: the models that were used come first, most recent first.
 	var out []provider.Model
 	have := map[string]bool{}
 	for _, m := range env.Seen {
-		if len(out) >= 40 {
-			break
-		}
 		if have[m] || !(Provider{}).ValidModel(m) {
 			continue
 		}
 		have[m] = true
-		out = append(out, modelEntry(m, "", ""))
+		if l, ok := byID[m]; ok {
+			out = append(out, l)
+		} else {
+			out = append(out, modelEntry(m, "", ""))
+		}
+	}
+	for _, m := range live {
+		if !have[m.ID] {
+			have[m.ID] = true
+			out = append(out, m)
+		}
 	}
 	return out
 }
@@ -247,5 +356,5 @@ func (Provider) Models(_ context.Context, env provider.ModelEnv) []provider.Mode
 // modelEntry is the list entry of a model named "service/model".
 func modelEntry(id, label, group string) provider.Model {
 	service, model, _ := strings.Cut(id, "/")
-	return provider.Model{ID: id, Label: firstNonEmpty(label, model), Group: firstNonEmpty(group, service)}
+	return provider.Model{ID: id, Label: firstNonEmpty(label, model), Group: firstNonEmpty(group, serviceName(service))}
 }

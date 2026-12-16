@@ -97,6 +97,31 @@ func (r *Registry) RefreshModels(ctx context.Context) {
 	}
 }
 
+// modelsSoonEvery is the least time between two readings asked for by
+// kickModels.
+const modelsSoonEvery = 2 * time.Minute
+
+// kickModels reads the model lists again soon, for a provider whose list
+// comes from its running sessions: the first session to appear is the first
+// chance to ask.
+func (r *Registry) kickModels() {
+	r.modelMu.Lock()
+	due := time.Since(r.modelsKicked) >= modelsSoonEvery
+	if due {
+		r.modelsKicked = time.Now()
+	}
+	r.modelMu.Unlock()
+	if !due {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		r.RefreshModels(ctx)
+		r.each(func(l Listener) { l.ModelsUpdated() })
+	}()
+}
+
 func (r *Registry) modelsLoop(ctx context.Context) {
 	r.RefreshModels(ctx)
 	t := time.NewTicker(modelsEvery)

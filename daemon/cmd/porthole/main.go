@@ -479,14 +479,36 @@ func doctor(ctx context.Context) error {
 		// further down, with its launcher.
 		if provider.BaseOf(p) == "" {
 			fmt.Println(p.Name()+":", check(binaryOf(cfg, p)))
+			if l := cfg.Provider(p.Name()).Launch; len(l) > 0 {
+				// Sessions started from the app run this, not the binary.
+				fmt.Println("  started by:", check(l[0]), strings.Join(l[1:], " "))
+			}
 		}
 	}
 	fmt.Println("cswap:", check("cswap"), "(optional)")
 	doctorAgents(cfg, check)
 	for _, p := range provider.All() {
 		hi, hasHooks := p.(provider.HookInstaller)
-		for _, prof := range p.Profiles(cfg.Profiles, nil) {
+		own := cfg.Provider(p.Name()).Profiles
+		profs := p.Profiles(append(append([]string(nil), own...), cfg.Profiles...), nil)
+		for _, d := range own {
+			found := false
+			for _, prof := range profs {
+				found = found || prof.Dir == d
+			}
+			if !found {
+				fmt.Println(p.Name()+" profile:", d, "NOT USED: nothing of", p.Label(), "is kept there")
+			}
+		}
+		for _, prof := range profs {
 			fmt.Println(p.Name()+" profile:", prof.Dir, "->", prof.Store)
+			if pc, ok := p.(provider.ProfileChecker); ok {
+				if err := pc.CheckProfile(prof); err != nil {
+					fmt.Println("  NOT READ:", err)
+				} else {
+					fmt.Println("  sessions: read")
+				}
+			}
 			if !hasHooks {
 				continue
 			}

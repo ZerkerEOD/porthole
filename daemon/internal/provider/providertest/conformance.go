@@ -142,8 +142,9 @@ func identity(t *testing.T, p provider.Provider) {
 	if c.Subagents != extras {
 		t.Errorf("Caps.Subagents = %v but SessionExtras = %v", c.Subagents, extras)
 	}
-	if c.Approvals && !c.Hooks && !c.Screen {
-		t.Error("Caps.Approvals without hooks or screen reading: nothing could report a request")
+	_, remote := p.(provider.Remote)
+	if c.Approvals && !c.Hooks && !c.Screen && !remote {
+		t.Error("Caps.Approvals without hooks, screen reading or a service of the CLI's: nothing could report a request")
 	}
 	if c.ModeSwitch && !c.HasModes() {
 		t.Error("Caps.ModeSwitch without any mode")
@@ -165,10 +166,10 @@ func identity(t *testing.T, p provider.Provider) {
 		}
 	}
 	sw, switches := p.(provider.SettingSwitcher)
-	if (c.ModelSwitch || c.EffortSwitch) != switches {
+	if (c.ModelSwitch || c.EffortSwitch) != switches && !remote {
 		t.Errorf("Caps.ModelSwitch = %v, Caps.EffortSwitch = %v but SettingSwitcher = %v", c.ModelSwitch, c.EffortSwitch, switches)
 	}
-	if c.SwitchPersists && !switches {
+	if c.SwitchPersists && !switches && !remote {
 		t.Error("Caps.SwitchPersists without a switch")
 	}
 	if switches {
