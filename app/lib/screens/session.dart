@@ -1095,6 +1095,10 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   QuestionDraft? _draftFor(PendingQuestion? q) => q == null ? null : widget.client.questionDraft(_key, q);
 
   Future<void> _openQuestion(PendingQuestion q) async {
+    if (_session?.questionReadOnly ?? false) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => QuestionViewScreen(client: widget.client, sessionKey: _key, question: q)));
+      return;
+    }
     final r = await Navigator.of(context).push<QuestionFlowResult>(MaterialPageRoute(builder: (_) => QuestionFlowScreen(client: widget.client, sessionKey: _key, question: q)));
     if (!mounted) return;
     setState(() {
@@ -1226,6 +1230,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               ),
             ),
           if (s != null && s.agents.isNotEmpty) AgentsStrip(client: widget.client, session: s, onMessage: _prefill),
+          // Above what the session is waiting on, so that a question which
+          // can only be read is seen under the reason.
+          if (s != null && s.running && !controllable)
+            MaterialBanner(
+              leading: const Icon(Icons.visibility_outlined),
+              content: Text(widget.client.terminals.any((t) => t.id == 'crabitty')
+                  ? 'This session is not running inside tmux or a Crabitty window, so it is read-only here. Start sessions from the app, in a Crabitty window or with `porthole wrap` to control them.'
+                  : 'This session is not running inside tmux, so it is read-only here. Start sessions with `porthole wrap` or from the app to control them.'),
+              actions: const [SizedBox.shrink()],
+            ),
           for (final p in perms) _PermissionCard(client: widget.client, req: p),
           if (question != null)
             _QuestionStrip(
@@ -1234,6 +1248,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               who: _agentLabel(s),
               hasDraft: _draftFor(question) != null,
               recovered: question.recovered,
+              readOnly: s?.questionReadOnly ?? false,
               onAnswer: () => _openQuestion(question),
             ),
           if (question == null && s != null && s.running && s.status == 'waiting_input')
@@ -1244,14 +1259,6 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
           // this line the session reads as working with nothing to do.
           if (perms.isEmpty && question == null && s != null && s.running && s.status == 'waiting_permission')
             terminalStrip('An approval is waiting in the terminal'),
-          if (s != null && s.running && !controllable)
-            MaterialBanner(
-              leading: const Icon(Icons.visibility_outlined),
-              content: Text(widget.client.terminals.any((t) => t.id == 'crabitty')
-                  ? 'This session is not running inside tmux or a Crabitty window, so it is read-only here. Start sessions from the app, in a Crabitty window or with `porthole wrap` to control them.'
-                  : 'This session is not running inside tmux, so it is read-only here. Start sessions with `porthole wrap` or from the app to control them.'),
-              actions: const [SizedBox.shrink()],
-            ),
           for (final r in runs)
             RunCard(
               key: ValueKey('runcard-${r.id}'),
@@ -1459,8 +1466,12 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
 /// One line for a question the session is waiting on, in both views; the
 /// answers are collected in [QuestionFlowScreen].
 class _QuestionStrip extends StatelessWidget {
-  const _QuestionStrip({super.key, required this.count, required this.who, required this.hasDraft, required this.onAnswer, this.recovered = false});
+  const _QuestionStrip({super.key, required this.count, required this.who, required this.hasDraft, required this.onAnswer, this.recovered = false, this.readOnly = false});
   final int count;
+
+  /// The question can be read here but not answered: the button opens it for
+  /// reading, and the line says where the answer has to be given.
+  final bool readOnly;
 
   /// The agent's name, as in "Claude has a question".
   final String who;
@@ -1478,8 +1489,20 @@ class _QuestionStrip extends StatelessWidget {
         child: Row(children: [
           Icon(Icons.help_outline, size: 18, color: cs.onPrimaryContainer),
           const SizedBox(width: 8),
-          Expanded(child: Text('${count == 1 ? '$who is asking a question' : '$who is asking $count questions'}${recovered ? ' (one at a time)' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w500))),
-          FilledButton(onPressed: onAnswer, child: Text(hasDraft ? 'Answer (draft saved)' : 'Answer')),
+          Expanded(
+            child: Text(
+              readOnly
+                  ? '${count == 1 ? '$who is asking a question' : '$who is asking $count questions'}. Answer at the machine.'
+                  : '${count == 1 ? '$who is asking a question' : '$who is asking $count questions'}${recovered ? ' (one at a time)' : ''}',
+              maxLines: readOnly ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w500),
+            ),
+          ),
+          if (readOnly)
+            OutlinedButton(onPressed: onAnswer, child: const Text('View'))
+          else
+            FilledButton(onPressed: onAnswer, child: Text(hasDraft ? 'Answer (draft saved)' : 'Answer')),
         ]),
       ),
     );

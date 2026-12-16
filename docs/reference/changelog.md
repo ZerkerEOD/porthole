@@ -57,6 +57,19 @@ Daemon:
   it (a hook, the three-second reading, or the terminal screen), so a status
   that looks wrong can be traced:
   `journalctl --user -u porthole | grep msg=status`.
+- **A question that cannot be answered says so.** With hooks installed, a
+  question from a Claude Code session outside tmux or a Crabitty window is
+  sent to the app marked read-only, and the mark follows the session if it
+  later runs in a terminal.
+
+App, next build:
+
+- **A question from a read-only session opens to read, not to answer.** The
+  app used to offer **Answer** for it, let you work through every question,
+  and refuse only at **Submit**. Now the line says **Answer at the machine**,
+  **View** shows the questions and their options on one page with nothing to
+  select, and the session list reads **question at the machine**. With an
+  older daemon the app decides by whether the session is read-only.
 
 App 1.4, on TestFlight:
 

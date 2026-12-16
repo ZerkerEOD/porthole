@@ -122,7 +122,8 @@ at the keyboard.
 
 The header shows the machine, session status, repository, model and the
 account doing the work. A session that is not running in tmux or a Crabitty
-window shows a read-only notice; see [Sessions](../guide/sessions.md#controllable-or-read-only).
+window shows a read-only notice, and a question it asks opens to read, not to
+answer; see [Sessions](../guide/sessions.md#controllable-or-read-only).
 
 ### New session
 

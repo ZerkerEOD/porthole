@@ -257,6 +257,9 @@ SessionState sessionState(BuildContext context, Session? s) {
       final n = s.agentsRunning;
       return SessionState(n > 0 ? 'working · $n ${n == 1 ? 'agent' : 'agents'}' : 'working', Icons.autorenew, workingBlue, spinning: true);
     case 'waiting_input':
+      // A question that can only be answered at the machine must not read
+      // as something to do from here.
+      if (s.questionReadOnly) return const SessionState('question at the machine', Icons.help, attentionAmber, attention: true);
       return s.question != null
           ? const SessionState('needs your answer', Icons.help, attentionAmber, attention: true)
           : const SessionState('waiting for you', Icons.chat_bubble, attentionAmber, attention: true);

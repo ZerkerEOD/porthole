@@ -19,7 +19,7 @@ what the CLI reports:
 |---|---|---|---|---|
 | Working and ready status | Claude Code's own list of sessions | the transcript | the transcript and the terminal screen | the transcript and the terminal screen |
 | Permission prompts on the phone | for controllable sessions; with [hooks](#hooks-optional), for any session | in the terminal view | for controllable sessions | for controllable sessions; with [hooks](#hooks-optional), for any session |
-| Multiple-choice questions | yes | in the terminal view | yes, for controllable sessions | in the terminal view |
+| Multiple-choice questions | answered on the phone for controllable sessions; shown to read for a read-only one | in the terminal view | yes, for controllable sessions | in the terminal view |
 | Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running |
 | Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start |
 | Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no |
@@ -74,7 +74,8 @@ There are three ways to get a controllable session:
 
 A session started any other way (plain `claude` in another terminal, an IDE
 integration) is shown read-only: you can follow it, but the input bar and the
-terminal view are disabled. Once it has finished, **Resume in tmux…** (or
+terminal view are disabled, and a question it asks can be read but not
+answered from the app. Once it has finished, **Resume in tmux…** (or
 **Resume in Crabitty…**) restarts it in a terminal and makes it controllable.
 
 ## Closing sessions and terminals
@@ -180,6 +181,14 @@ finished turns are reported the same way. A prompt that Claude Code or
 Copilot CLI is waiting on is announced, but has to be answered at the
 machine.
 
+A multiple-choice question is answered by pressing the dialog's keys, so it
+needs the terminal too. With [hooks](#hooks-optional), the question of a
+read-only Claude Code session still reaches the phone, to read: the line
+says **Answer at the machine**, and **View** opens every question and its
+options on one page with nothing to select. The session list labels it
+**question at the machine**. Nothing you fill in can be lost this way: the
+app offers the answer screen only when the answer can be delivered.
+
 ### Hooks (optional)
 
 Every agent CLI can also run a program on its own events, and
@@ -194,7 +203,7 @@ What hooks add:
 | Notifications and status changes | within a second | about five seconds later |
 | A permission request from Claude Code or Copilot CLI | held for the phone and answered there with **Allow** or **Deny**, for a read-only session too | read off the terminal and answered by pressing the dialog's keys, for controllable sessions only |
 | A Claude Code permission card | the tool and its whole input | what the terminal dialog shows |
-| A Claude Code question with several parts | all parts on one card | one part at a time, as the terminal shows them |
+| A Claude Code question with several parts | all parts on one card; for a read-only session, shown to read and answered at the machine | one part at a time, as the terminal shows them, for controllable sessions only |
 | The note that auto mode blocked an action (Claude Code) | shown | not shown |
 
 For Codex and Antigravity CLI, hooks add only the speed.
@@ -580,6 +589,7 @@ green is ready, grey is over, and crimson is reserved for errors.
 |---|---|---|
 | spinning ring | working | The CLI is busy. With subagents the label counts them. |
 | filled question mark | needs your answer | A multiple-choice question is open. |
+| filled question mark | question at the machine | A multiple-choice question is open in a read-only session. The app shows it; the answer has to be given at the machine. |
 | shield | needs approval | A permission prompt is waiting. |
 | checklist | plan ready to approve | Plan mode has written a plan and asks how to proceed. |
 | speech bubble | waiting for you | The agent asks for something the app has no card for. Answer it in the terminal. |

@@ -163,6 +163,11 @@ class Session {
   /// Set while the session is waiting on a multiple-choice question.
   final PendingQuestion? question;
 
+  /// True when the pending question can only be read here and has to be
+  /// answered at the machine. The daemon says so; one that does not is from
+  /// before the mark, and then a session it cannot type into is read-only.
+  bool get questionReadOnly => question != null && (question!.readOnly ?? (running && !controllable));
+
   /// Trimmed form persisted in the last-seen cache.
   Map<String, dynamic> toCacheJson() => {
         'key': key,
@@ -237,19 +242,26 @@ class QuestionSpec {
 /// A question set the session is waiting on, from `Session.question` or
 /// from an unanswered question tool use in the transcript.
 class PendingQuestion {
-  PendingQuestion({required this.id, required this.questions, this.recovered = false, this.remaining = 0});
+  PendingQuestion({required this.id, required this.questions, this.recovered = false, this.remaining = 0, this.readOnly});
   PendingQuestion.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String? ?? '',
         questions = _specs(j['questions']),
         recovered = j['recovered'] == true,
-        remaining = (j['remaining'] as num?)?.toInt() ?? 0;
+        remaining = (j['remaining'] as num?)?.toInt() ?? 0,
+        readOnly = j['read_only'] as bool?;
   PendingQuestion.fromToolUse(ToolUse t)
       : id = t.id,
         questions = _specs(t.input is Map ? (t.input as Map)['questions'] : null),
         recovered = false,
-        remaining = 0;
+        remaining = 0,
+        readOnly = null;
   final String id;
   final List<QuestionSpec> questions;
+
+  /// Whether the machine can deliver an answer: true when it cannot, so the
+  /// question is shown for reading only. Null from a daemon that does not
+  /// say; [Session.questionReadOnly] then goes by the session.
+  final bool? readOnly;
 
   /// True when the daemon read the question off the terminal rather than from
   /// the hook; it then serves the dialog one question at a time.

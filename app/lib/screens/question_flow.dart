@@ -226,19 +226,7 @@ class _QuestionFlowScreenState extends State<QuestionFlowScreen> {
     );
   }
 
-  Widget _header(BuildContext context, QuestionSpec q) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (q.header.isNotEmpty)
-        Container(
-          margin: const EdgeInsets.only(bottom: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(border: Border.all(color: cs.primary), borderRadius: BorderRadius.circular(10)),
-          child: Text(q.header, style: TextStyle(fontSize: 11, color: cs.primary)),
-        ),
-      Text(q.question, style: const TextStyle(fontSize: 16)),
-    ]);
-  }
+  Widget _header(BuildContext context, QuestionSpec q) => _questionHeader(context, q);
 
   Widget _questionPage(BuildContext context, int i) {
     final q = _qs[i];
@@ -413,5 +401,145 @@ class _QuestionFlowScreenState extends State<QuestionFlowScreen> {
     final other = _text(i);
     if (other != null) labels.add(other);
     return labels.join(', ');
+  }
+}
+
+/// The header chip and the text of one question.
+Widget _questionHeader(BuildContext context, QuestionSpec q) {
+  final cs = Theme.of(context).colorScheme;
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    if (q.header.isNotEmpty)
+      Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(border: Border.all(color: cs.primary), borderRadius: BorderRadius.circular(10)),
+        child: Text(q.header, style: TextStyle(fontSize: 11, color: cs.primary)),
+      ),
+    Text(q.question, style: const TextStyle(fontSize: 16)),
+  ]);
+}
+
+/// Shown when a question that was open for reading goes away.
+const questionGoneAtMachineNotice = 'This question was answered at the machine';
+
+/// A question set that cannot be answered from here, laid out for reading:
+/// every question and its options on one page, with nothing to select and
+/// nothing to submit. The session's agent does not run in a terminal the
+/// machine types into, so the answer has to be given there.
+class QuestionViewScreen extends StatefulWidget {
+  const QuestionViewScreen({super.key, required this.client, required this.sessionKey, required this.question});
+  final DaemonClient client;
+  final String sessionKey;
+  final PendingQuestion question;
+
+  @override
+  State<QuestionViewScreen> createState() => _QuestionViewScreenState();
+}
+
+class _QuestionViewScreenState extends State<QuestionViewScreen> {
+  bool _left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.client.addListener(_onClient);
+  }
+
+  @override
+  void dispose() {
+    widget.client.removeListener(_onClient);
+    super.dispose();
+  }
+
+  void _onClient() {
+    if (!mounted || _left) return;
+    final s = widget.client.sessions[widget.sessionKey];
+    final q = s?.question;
+    if (q == null || q.hash != widget.question.hash) {
+      _left = true;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(questionGoneAtMachineNotice)));
+      Navigator.of(context).pop();
+      return;
+    }
+    if (!s!.questionReadOnly) {
+      // The session can be answered now: back to it, where Answer waits.
+      _left = true;
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final qs = widget.question.questions;
+    final more = widget.question.remaining;
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
+        title: Text(qs.length + more == 1 ? 'Question' : '${qs.length + more} questions'),
+      ),
+      backgroundColor: cs.surface,
+      body: Column(children: [
+        MaterialBanner(
+          key: const ValueKey('question-read-only'),
+          leading: const Icon(Icons.visibility_outlined),
+          content: Text('Read-only. This session is not running in ${widget.client.controlTerminals}, so ${qs.length + more == 1 ? 'this question has' : 'these questions have'} to be answered at the machine.'),
+          actions: const [SizedBox.shrink()],
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              for (var i = 0; i < qs.length; i++) ...[
+                if (i > 0) const Divider(height: 32),
+                _questionHeader(context, qs[i]),
+                const SizedBox(height: 4),
+                Text(qs[i].multiSelect ? 'Several can be chosen' : 'One can be chosen', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                const SizedBox(height: 8),
+                for (final o in qs[i].options) _optionRow(context, o),
+              ],
+              if (more > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(more == 1 ? 'One more question follows this one.' : '$more more questions follow this one.', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// One option as text: a bullet where the answer screen has a control.
+  Widget _optionRow(BuildContext context, QuestionOption o) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 7, right: 10),
+          child: Container(width: 6, height: 6, decoration: BoxDecoration(color: cs.onSurfaceVariant, shape: BoxShape.circle)),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(o.label, style: const TextStyle(fontSize: 15)),
+            if (o.description.isNotEmpty) Text(o.description, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            if (o.preview.isNotEmpty)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 6),
+                decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+                padding: const EdgeInsets.all(10),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Text(o.preview, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.3)),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
   }
 }

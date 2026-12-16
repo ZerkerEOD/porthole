@@ -90,6 +90,12 @@ type Question struct {
 	// unanswered questions that follow.
 	Recovered bool `json:"recovered,omitempty"`
 	Remaining int  `json:"remaining,omitempty"`
+	// ReadOnly is set when nothing the daemon has can deliver an answer:
+	// the agent does not run in a terminal the daemon types into. The app
+	// then shows the question for reading and offers no way to answer it.
+	// Always sent: an app that does not find it is talking to a daemon from
+	// before the mark, and goes by whether the session is controllable.
+	ReadOnly bool `json:"read_only"`
 	// SetAt is when the dialog was recorded; the transcript is silent while
 	// it is open, so a later record means it closed.
 	SetAt time.Time `json:"-"`

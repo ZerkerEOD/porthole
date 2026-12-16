@@ -427,6 +427,13 @@ func (r *Registry) upsert(s Session) { r.upsertVia(s, "") }
 // every status change leaves. The journal is the only record of why a
 // session was shown as waiting.
 func (r *Registry) upsertVia(s Session, via string) {
+	// Whether a question can be answered follows the session, which may
+	// gain or lose its terminal between two scans.
+	if q := s.Question; q != nil && q.ReadOnly == r.canAnswer(s) {
+		cp := *q
+		cp.ReadOnly = !cp.ReadOnly
+		s.Question = &cp
+	}
 	r.mu.Lock()
 	old, had := r.sessions[s.Key]
 	changed := !had || !sameSession(*old, s)
@@ -1138,8 +1145,15 @@ func questionClosedBy(evs []transcript.Event, setAt time.Time) bool {
 	return false
 }
 
+// canAnswer reports whether an answer to a question of s can be delivered:
+// the dialog is answered by keys, so the agent has to run in a terminal the
+// daemon types into.
+func (r *Registry) canAnswer(s Session) bool { return s.Controllable }
+
 // SetQuestion records a pending AskUserQuestion dialog for a session and
-// raises an input notice. A repeat of the same dialog keeps its id.
+// raises an input notice. A repeat of the same dialog keeps its id. A
+// session the daemon cannot type into still gets its question, marked
+// read-only: the person sees what is asked and answers at the machine.
 func (r *Registry) SetQuestion(key string, items []QuestionItem) *Question {
 	s, ok := r.Get(key)
 	if !ok || len(items) == 0 {
@@ -1148,11 +1162,11 @@ func (r *Registry) SetQuestion(key string, items []QuestionItem) *Question {
 	if s.Question != nil && sameQuestions(s.Question.Questions, items) {
 		return s.Question
 	}
-	q := &Question{ID: newQuestionID(), Questions: items, SetAt: time.Now()}
+	q := &Question{ID: newQuestionID(), Questions: items, SetAt: time.Now(), ReadOnly: !r.canAnswer(s)}
 	s.Question, s.Status = q, transcript.StatusWaitingInput
 	r.touch(key)
 	r.upsertVia(s, "question")
-	r.log.Info("question pending", "session", key, "id", q.ID, "questions", len(items))
+	r.log.Info("question pending", "session", key, "id", q.ID, "questions", len(items), "read_only", q.ReadOnly)
 	r.gate.Question(key, questionText(q))
 	return q
 }

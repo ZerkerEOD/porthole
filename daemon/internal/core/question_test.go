@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -177,3 +178,41 @@ func TestScreenChecks(t *testing.T) {
 }
 
 func screenOf(lines []string) *term.Screen { return &term.Screen{Lines: lines} }
+
+// A question from a session the daemon cannot type into is still recorded,
+// marked read-only, and the mark follows the session when it gains or loses
+// its terminal.
+func TestQuestionReadOnlyFollowsSession(t *testing.T) {
+	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	var notices []string
+	r.OnAttention(func(kind, key, text string) { notices = append(notices, kind+"|"+key+"|"+text) })
+	r.upsert(Session{Key: "claude:s", ID: "s", Provider: "claude", Running: true, Status: transcript.StatusBusy})
+	items := []QuestionItem{{Question: "Which option do you pick?", Header: "Pick", Options: []QuestionOption{{Label: "A"}, {Label: "B"}}}}
+	q := r.SetQuestion("claude:s", items)
+	if q == nil || !q.ReadOnly {
+		t.Fatalf("question of a session outside a terminal is not read-only: %+v", q)
+	}
+	if s, _ := r.Get("claude:s"); s.Question == nil || !s.Question.ReadOnly || s.Status != transcript.StatusWaitingInput {
+		t.Fatalf("session %+v", s)
+	}
+	if len(notices) != 1 {
+		t.Fatalf("notices %v", notices)
+	}
+	if _, err := r.AnswerQuestion(context.Background(), "claude:s", q.ID, []Answer{{}}); err == nil {
+		t.Fatal("an answer to a read-only question was accepted")
+	}
+	// The scan finds the agent in a pane: the same question, now answerable.
+	s, _ := r.Get("claude:s")
+	s.PaneID, s.Controllable = "%1", true
+	r.upsert(s)
+	if s, _ := r.Get("claude:s"); s.Question == nil || s.Question.ReadOnly || s.Question.ID != q.ID {
+		t.Fatalf("question did not become answerable: %+v", s.Question)
+	}
+	// And back.
+	s, _ = r.Get("claude:s")
+	s.PaneID, s.Controllable = "", false
+	r.upsert(s)
+	if s, _ := r.Get("claude:s"); s.Question == nil || !s.Question.ReadOnly {
+		t.Fatalf("question did not become read-only again: %+v", s.Question)
+	}
+}
