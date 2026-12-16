@@ -76,7 +76,8 @@ class PermissionBanner extends StatelessWidget {
     // A prompt read off the terminal that is not a yes-or-no (a question
     // with its own choices) is answered in the session; here it can only
     // be skipped.
-    final choice = req.recovered && req.options.isNotEmpty && !req.options.first.startsWith('Yes');
+    // An agent's own wording for the first choice may be "Allow once".
+    final choice = req.recovered && req.options.isNotEmpty && !req.options.first.startsWith('Yes') && !req.options.first.startsWith('Allow');
     return MaterialBanner(
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       leading: Icon(choice ? Icons.help_outline : Icons.security, color: Theme.of(context).colorScheme.primary),

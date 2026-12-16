@@ -53,7 +53,7 @@ class ProviderCaps {
 
 /// One model a session can be started with.
 class ModelInfo {
-  const ModelInfo({required this.id, this.label = '', this.efforts = const []});
+  const ModelInfo({required this.id, this.label = '', this.group = '', this.efforts = const []});
 
   static ModelInfo? fromJson(Object? j) {
     if (j is! Map<String, dynamic>) return null;
@@ -62,12 +62,17 @@ class ModelInfo {
     return ModelInfo(
       id: id,
       label: j['label'] as String? ?? '',
+      group: j['group'] as String? ?? '',
       efforts: [for (final e in (j['efforts'] as List? ?? const [])) if (e is String && e.isNotEmpty) e],
     );
   }
 
   /// What the agent's model flag takes.
   final String id, label;
+
+  /// What the model is listed under when the agent fronts several services:
+  /// the name of the service that runs it. Empty for an agent with one.
+  final String group;
 
   /// The efforts this model takes, when they differ from the agent's own.
   final List<String> efforts;
@@ -162,6 +167,7 @@ const builtinProviders = <ProviderInfo>[
   // entries here only give them a name and a colour.
   ProviderInfo(id: 'antigravity', label: 'Antigravity', color: Color(0xFFA78BFA)),
   ProviderInfo(id: 'copilot', label: 'Copilot', color: Color(0xFFE3B341)),
+  ProviderInfo(id: 'opencode', label: 'OpenCode', color: Color(0xFF38BDF8)),
 ];
 
 /// The providers a daemon from before `hello.providers` handles.
@@ -243,4 +249,23 @@ Widget providerBadge(BuildContext context, ProviderInfo p) {
     decoration: BoxDecoration(color: p.color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(6)),
     child: Text(p.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.color)),
   );
+}
+
+/// Models in the order they are listed, cut into runs of the same
+/// [ModelInfo.group]: the service each run of models belongs to, or an
+/// empty name for an agent that has one service only. A list that is not
+/// grouped comes back as one run.
+List<(String, List<ModelInfo>)> modelGroups(List<ModelInfo> models) {
+  final out = <(String, List<ModelInfo>)>[];
+  final at = <String, int>{};
+  for (final m in models) {
+    final i = at[m.group];
+    if (i == null) {
+      at[m.group] = out.length;
+      out.add((m.group, [m]));
+    } else {
+      out[i].$2.add(m);
+    }
+  }
+  return out;
 }

@@ -834,6 +834,15 @@ class DaemonClient extends ChangeNotifier {
       case 'accounts.update':
         accounts = payload as Map<String, dynamic>?;
         notifyListeners();
+      case 'providers.update':
+        // The agents again, with model lists read since hello: an agent
+        // whose models come from its running sessions had none to give
+        // before the first one ran.
+        final list = (payload as Map<String, dynamic>?)?['providers'];
+        if (list is List && list.isNotEmpty) {
+          providers = providersFromHello({'providers': list, 'features': features});
+          notifyListeners();
+        }
       case 'result':
         final id = m['id'] as String?;
         final c = id == null ? null : _pending.remove(id);
@@ -1033,6 +1042,11 @@ class DaemonClient extends ChangeNotifier {
   Future<void> sendText(String key, String text, {bool enter = true, String? clientId}) =>
       request('session.input', {'key': key, 'text': text, 'enter': enter, 'client_id': ?clientId});
   Future<void> sendKeys(String key, List<String> keys) => request('session.keys', {'key': key, 'keys': keys});
+
+  /// Stops the turn a session is in. A daemon that has `session.interrupt`
+  /// stops it the way the session's agent wants it stopped; an older one is
+  /// sent Escape, which is what the request falls back to there as well.
+  Future<void> interrupt(String key) => features['interrupt'] == true ? request('session.interrupt', {'key': key}) : sendKeys(key, const ['Escape']);
   /// Flags the session whose recovered prompt is the plan approval dialog,
   /// so its state reads "plan ready" instead of "needs approval".
   void _markPlan(PermissionRequest r) {

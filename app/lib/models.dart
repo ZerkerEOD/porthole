@@ -209,9 +209,10 @@ class ToolUse {
   final String id, name;
   final dynamic input;
 
-  /// The tool that asks the user to pick from options.
+  /// The tool that asks the user to pick from options: Claude Code's, and
+  /// the one other agents call by its plain name.
   static const questionTool = 'AskUserQuestion';
-  bool get isQuestion => name == questionTool;
+  bool get isQuestion => name == questionTool || name == 'question';
 }
 
 class QuestionOption {
@@ -232,7 +233,7 @@ class QuestionSpec {
   QuestionSpec.fromJson(Map<String, dynamic> j)
       : question = j['question'] as String? ?? '',
         header = j['header'] as String? ?? '',
-        multiSelect = j['multiSelect'] as bool? ?? false,
+        multiSelect = j['multiSelect'] as bool? ?? j['multiple'] as bool? ?? false,
         options = [for (final o in (j['options'] as List? ?? [])) if (o is Map) QuestionOption.fromJson(o.cast<String, dynamic>())];
   final String question, header;
   final bool multiSelect;
@@ -554,6 +555,7 @@ class PermissionMode {
   static const _others = [
     PermissionMode('interactive', 'Interactive', 'Interactive', '⏸', 'The agent asks before it runs a command or changes a file.'),
     PermissionMode('autopilot', 'Autopilot', 'Autopilot', '⏵⏵', 'The agent keeps going on its own; anything that would need your approval is refused.'),
+    PermissionMode('build', 'Build', 'Build', '⏵', 'The agent works on the task, and asks where the rules in its configuration say it must.'),
   ];
 
   static const _aliases = {'accept-edits': 'acceptEdits'};

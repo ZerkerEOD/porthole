@@ -390,12 +390,16 @@ class _ToolCard extends StatelessWidget {
       case 'run_command':
         return Icons.terminal;
       case 'Read':
+      case 'read':
       case 'read_file':
       case 'view_file':
       case 'view':
         return Icons.description_outlined;
       case 'Edit':
       case 'Write':
+      case 'edit':
+      case 'write':
+      case 'patch':
       case 'apply_patch':
       case 'edit_file':
       case 'write_file':
@@ -405,17 +409,24 @@ class _ToolCard extends StatelessWidget {
         return Icons.edit_outlined;
       case 'Grep':
       case 'Glob':
+      case 'grep':
+      case 'glob':
+      case 'list':
       case 'grep_search':
       case 'find_by_name':
       case 'list_dir':
         return Icons.search;
       case 'WebSearch':
       case 'WebFetch':
+      case 'webfetch':
+      case 'websearch':
       case 'web_search':
       case 'search_web':
       case 'read_url_content':
         return Icons.public;
       case 'Agent':
+      case 'task':
+      case 'subagent':
       case 'invoke_subagent':
       case 'browser_subagent':
         return Icons.smart_toy_outlined;
@@ -545,7 +556,7 @@ const _shellWords = {
   // services and data
   'psql', 'sqlite3', 'aws', 'gcloud', 'az', 'wrangler', 'supabase', 'sops', 'adb', 'xcrun', 'pod',
   // agents and this tool
-  'porthole', 'claude', 'codex', 'agy', 'copilot', 'rafter',
+  'porthole', 'claude', 'codex', 'agy', 'copilot', 'opencode', 'rafter',
 };
 const _shellPaths = ['./', '~/', '/'];
 

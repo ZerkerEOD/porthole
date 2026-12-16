@@ -7,8 +7,10 @@ import '../models.dart';
 ///
 /// [usage] is one entry of `accounts.usage.agents`: `today`, `d7` and `d30`
 /// with `input`, `output`, `cache_read`, `cache_write`, `messages` and
-/// `sessions`; `models` with the same per model; and `cost` when the
-/// machine's owner gave the agent prices.
+/// `sessions`; `models` with the same per model (and, for an agent that
+/// fronts several services, the `group` and `label` of each); and `cost`:
+/// an estimate when the machine's owner gave the agent prices, or with
+/// `source: recorded` what the agent itself recorded its replies cost.
 class UsageCard extends StatelessWidget {
   const UsageCard({super.key, required this.usage, this.backfilling = false});
   final Map<String, dynamic> usage;
@@ -23,6 +25,25 @@ class UsageCard extends StatelessWidget {
   /// Every token of a window, read or written.
   static int tokensOf(Object? window) => _n(window, 'input') + _n(window, 'output') + _n(window, 'cache_read') + _n(window, 'cache_write');
 
+  /// The models in runs of the same service, in the order the machine
+  /// listed them (the most used first), each service where its first model
+  /// stands.
+  static List<(String, List<Map<String, dynamic>>)> _groups(List<Map<String, dynamic>> models) {
+    final out = <(String, List<Map<String, dynamic>>)>[];
+    final at = <String, int>{};
+    for (final m in models) {
+      final g = m['group'] as String? ?? '';
+      final i = at[g];
+      if (i == null) {
+        at[g] = out.length;
+        out.add((g, [m]));
+      } else {
+        out[i].$2.add(m);
+      }
+    }
+    return out;
+  }
+
   /// A cost with as many digits as its size needs.
   static String money(num v) => v >= 100 ? v.toStringAsFixed(0) : (v >= 1 ? v.toStringAsFixed(2) : v.toStringAsFixed(3));
 
@@ -36,6 +57,12 @@ class UsageCard extends StatelessWidget {
         if (m is Map<String, dynamic>) m,
     ];
     final cost = usage['cost'] as Map<String, dynamic>?;
+    final recorded = cost?['source'] == 'recorded';
+    final grouped = models.any((m) => (m['group'] as String? ?? '').isNotEmpty);
+    String name(Map<String, dynamic> m) {
+      final label = m['label'] as String? ?? '';
+      return grouped && label.isNotEmpty ? label : (m['model'] as String? ?? '?');
+    }
 
     Widget row(String label, List<String> cells, {bool strong = false, bool dim = false}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -68,13 +95,22 @@ class UsageCard extends StatelessWidget {
             row('Cache write', counts('cache_write')),
             row('Replies', [for (final w in _windows) '${_n(usage[w], 'messages')}']),
             row('Sessions', [for (final w in _windows) '${_n(usage[w], 'sessions')}']),
-            if (cost != null) row('Cost (estimate)', [for (final w in _windows) money(cost[w] as num? ?? 0)], strong: true),
-            if (models.length > 1) ...[
+            if (cost != null) row(recorded ? 'Cost' : 'Cost (estimate)', [for (final w in _windows) money(cost[w] as num? ?? 0)], strong: true),
+            if (models.length > 1 || grouped) ...[
               const Divider(height: 14),
-              for (final m in models) row(m['model'] as String? ?? '?', [for (final w in _windows) compactTokens(tokensOf(m[w]))]),
+              // Under each service's name when the agent fronts several,
+              // the most used service first.
+              for (final g in _groups(models)) ...[
+                if (g.$1.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text(g.$1, key: ValueKey('usage-group-${g.$1}'), style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w600))),
+                for (final m in g.$2) row(name(m), [for (final w in _windows) compactTokens(tokensOf(m[w]))]),
+              ],
             ] else if (models.length == 1)
               Padding(padding: const EdgeInsets.only(top: 4), child: Text(models.single['model'] as String? ?? '', style: muted)),
-            if (cost != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('The cost is the token counts at the prices set for this agent on the machine.', style: muted)),
+            if (cost != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(recorded ? 'The cost is what the agent recorded for its replies.' : 'The cost is the token counts at the prices set for this agent on the machine.', style: muted),
+              ),
             if (backfilling) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Still reading earlier sessions: the figures will grow.', style: muted)),
           ],
         ]),

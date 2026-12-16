@@ -59,6 +59,10 @@ class NewSessionScreenState extends State<NewSessionScreen> {
   /// for a name typed by hand, otherwise a model id from the daemon's list.
   String _model = '';
   static const _customModel = '\u0000custom';
+
+  /// Starts the value of a service's heading in the model list, which is
+  /// shown but cannot be chosen.
+  static const _groupHeader = '\u0000group:';
   final _modelName = TextEditingController();
 
   /// The reasoning effort; '' for the agent's own default.
@@ -330,6 +334,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
         'auto' => 'Auto mode',
         'interactive' => 'Interactive (ask before each tool)',
         'autopilot' => 'Autopilot',
+        'build' => 'Build (ask as your rules say)',
         _ => PermissionMode.byValue(mode)?.label ?? mode,
       };
 
@@ -378,7 +383,18 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                     decoration: const InputDecoration(labelText: 'Model'),
                     items: [
                       const DropdownMenuItem(value: '', child: Text('Agent default')),
-                      for (final m in models) DropdownMenuItem(value: m.id, child: Text(m.display, overflow: TextOverflow.ellipsis)),
+                      // An agent that fronts several services lists each
+                      // service's models under its name.
+                      for (final (group, list) in modelGroups(models)) ...[
+                        if (group.isNotEmpty)
+                          DropdownMenuItem(
+                            key: ValueKey('model-group-$group'),
+                            value: '$_groupHeader$group',
+                            enabled: false,
+                            child: Text(group, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
+                          ),
+                        for (final m in list) DropdownMenuItem(value: m.id, child: Text(m.display, overflow: TextOverflow.ellipsis)),
+                      ],
                       const DropdownMenuItem(value: _customModel, child: Text('Custom…')),
                     ],
                     onChanged: (v) => setState(() {
@@ -398,7 +414,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                         controller: _modelName,
                         autocorrect: false,
                         enableSuggestions: false,
-                        decoration: const InputDecoration(labelText: 'Model name', helperText: "As the agent's own --model flag takes it"),
+                        decoration: InputDecoration(labelText: 'Model name', helperText: models.any((m) => m.group.isNotEmpty) ? 'As the agent names it: service/model' : "As the agent's own --model flag takes it"),
                       ),
                     ),
                 ],

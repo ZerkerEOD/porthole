@@ -985,7 +985,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (_) => _ModeSheet(current: s.permissionMode, modes: _modesFor(s)),
+      builder: (_) => _ModeSheet(current: s.permissionMode, modes: _modesFor(s), claude: widget.client.provider(s.provider).family == 'claude'),
     );
     if (picked == null || picked == s.permissionMode || !mounted) return;
     try {
@@ -1061,6 +1061,14 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       ];
     }
     return PermissionMode.named(modes);
+  }
+
+  Future<void> _interrupt() async {
+    try {
+      await _guard(widget.client.interrupt(_key));
+    } on _SendError catch (e) {
+      _toast('Not interrupted: ${e.message}');
+    }
   }
 
   Future<void> _sendKeys(List<String> keys) async {
@@ -1188,7 +1196,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
                 case 'model':
                   _pickModel();
                 case 'interrupt':
-                  _sendKeys(['Escape']);
+                  _interrupt();
                 case 'close':
                   _close();
                 case 'reload':
@@ -1564,8 +1572,8 @@ class _PermissionCard extends StatelessWidget {
               for (var i = 0; i < req.options.length; i++)
                 if (i == 0)
                   FilledButton(onPressed: () => client.answerPermissionOption(req.id, i), child: Text(req.options[i]))
-                else if (req.options[i] == 'No')
-                  TextButton(onPressed: () => client.answerPermissionOption(req.id, i), child: const Text('No'))
+                else if (req.options[i] == 'No' || req.options[i] == 'Reject')
+                  TextButton(onPressed: () => client.answerPermissionOption(req.id, i), child: Text(req.options[i]))
                 else
                   OutlinedButton(
                     onPressed: () async {
@@ -1649,7 +1657,10 @@ class _ModelSheetState extends State<_ModelSheet> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final models = p.caps.modelSwitch ? p.models : const <ModelInfo>[];
-    final efforts = p.caps.effortSwitch ? p.caps.efforts : const <String>[];
+    // The efforts of the model the session is on, when it lists its own.
+    final own = p.models.where((m) => m.id == widget.current).firstOrNull?.efforts ?? const <String>[];
+    final efforts = !p.caps.effortSwitch ? const <String>[] : (own.isNotEmpty ? own : p.caps.efforts);
+    final typed = p.family == 'claude';
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -1661,15 +1672,23 @@ class _ModelSheetState extends State<_ModelSheet> {
               Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('Model and effort', style: theme.textTheme.titleLarge)),
               if (widget.current.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Running on ${widget.current}', style: theme.textTheme.bodySmall)),
               if (p.caps.modelSwitch) ...[
-                for (final m in models)
-                  ListTile(
-                    key: ValueKey('model-${m.id}'),
-                    dense: true,
-                    leading: Icon(m.id == widget.current ? Icons.radio_button_checked : Icons.radio_button_off, color: m.id == widget.current ? cs.primary : null),
-                    title: Text(m.display),
-                    subtitle: m.label.isEmpty || m.label == m.id ? null : Text(m.id, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
-                    onTap: () => Navigator.of(context).pop(('model', m.id)),
-                  ),
+                for (final (group, list) in modelGroups(models)) ...[
+                  if (group.isNotEmpty)
+                    Padding(
+                      key: ValueKey('model-group-$group'),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(group, style: theme.textTheme.labelMedium?.copyWith(color: cs.primary, fontWeight: FontWeight.w600)),
+                    ),
+                  for (final m in list)
+                    ListTile(
+                      key: ValueKey('model-${m.id}'),
+                      dense: true,
+                      leading: Icon(m.id == widget.current ? Icons.radio_button_checked : Icons.radio_button_off, color: m.id == widget.current ? cs.primary : null),
+                      title: Text(m.display),
+                      subtitle: m.label.isEmpty || m.label == m.id ? null : Text(m.id, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                      onTap: () => Navigator.of(context).pop(('model', m.id)),
+                    ),
+                ],
                 if (!_custom)
                   ListTile(key: const ValueKey('model-custom'), dense: true, leading: const Icon(Icons.edit_outlined), title: const Text('Another model…'), onTap: () => setState(() => _custom = true))
                 else
@@ -1703,7 +1722,7 @@ class _ModelSheetState extends State<_ModelSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 child: Text(
-                  'The change is typed into the session as a command, so it needs the agent at its prompt.'
+                  '${typed ? 'The change is typed into the session as a command, so it needs the agent at its prompt.' : 'The change takes effect from the agent\'s next reply.'}'
                   '${p.caps.switchPersists ? ' ${p.product} also keeps it as the default for new sessions on this machine.' : ''}',
                   style: theme.textTheme.bodySmall,
                 ),
@@ -1718,9 +1737,13 @@ class _ModelSheetState extends State<_ModelSheet> {
 
 /// Lists the modes Shift+Tab can reach, the current one checked.
 class _ModeSheet extends StatelessWidget {
-  const _ModeSheet({required this.current, required this.modes});
+  const _ModeSheet({required this.current, required this.modes, this.claude = true});
   final String current;
   final List<PermissionMode> modes;
+
+  /// The session is Claude Code's, whose modes are changed by keys and
+  /// depend on the account.
+  final bool claude;
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -1737,7 +1760,7 @@ class _ModeSheet extends StatelessWidget {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Text('Changing the mode presses Shift+Tab in the terminal on your behalf. Auto mode is only offered when this account has it.', style: Theme.of(context).textTheme.bodySmall),
+            child: Text(claude ? 'Changing the mode presses Shift+Tab in the terminal on your behalf. Auto mode is only offered when this account has it.' : 'The mode is changed on the machine on your behalf.', style: Theme.of(context).textTheme.bodySmall),
           ),
         ],
       ),

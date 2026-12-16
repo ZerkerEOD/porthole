@@ -473,6 +473,38 @@ void main() {
         c.close();
       });
 
+      testWidgets('an agent that fronts several services lists each one\'s models under its name, and the model takes its own efforts', (tester) async {
+        final c = await _pumpNewSession(tester, {
+          'providers': [
+            {
+              ..._prov('opencode', label: 'OpenCode', caps: {'modes': ['build', 'plan'], 'mode_switch': true, 'model_switch': true, 'effort_switch': true}),
+              'models': [
+                {'id': 'venice/glm-5', 'label': 'GLM 5', 'group': 'Venice', 'efforts': ['low', 'high']},
+                {'id': 'local/qwen', 'label': 'Qwen (local)', 'group': 'Workstation'},
+                {'id': 'venice/kimi', 'label': 'Kimi', 'group': 'Venice'},
+              ],
+            },
+          ],
+        });
+        // No effort until a model that has variants is chosen.
+        expect(find.text('Effort'), findsNothing);
+        await tester.tap(find.text('Agent default'));
+        await tester.pumpAndSettle();
+        // The services are headings in the list: shown, not chosen.
+        expect(find.byKey(const ValueKey('model-group-Venice')), findsWidgets);
+        expect(find.byKey(const ValueKey('model-group-Workstation')), findsWidgets);
+        await tester.tap(find.text('Venice').last, warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(find.text('Kimi'), findsWidgets, reason: 'a heading does not close the list');
+        await tester.tap(find.text('GLM 5').last);
+        await tester.pumpAndSettle();
+        await choose(tester, 'Effort', 'Agent default', 'High');
+        await choose(tester, 'Permission mode', 'Build (ask as your rules say)', 'Plan mode');
+        await start(tester);
+        expect(c.sent('session.spawn').single, {'provider': 'opencode', 'dir': '/work/porthole', 'permission_mode': 'plan', 'model': 'venice/glm-5', 'effort': 'high'});
+        c.close();
+      });
+
       testWidgets('a model without a label shows its id', (tester) async {
         final c = await _pumpNewSession(tester, hello());
         await choose(tester, 'Model', 'Agent default', 'claude-sonnet-5-5');
