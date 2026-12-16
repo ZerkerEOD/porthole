@@ -47,15 +47,26 @@ type AgentUsage struct {
 // ModelUsage is the use of one model by one agent.
 type ModelUsage struct {
 	Model string `json:"model"`
+	// Group and Label are set for an agent that fronts several services:
+	// the service that ran the model, and the model's name within it.
+	Group string `json:"group,omitempty"`
+	Label string `json:"label,omitempty"`
 	UsageWindows
 }
 
-// UsageCost is an estimated cost per window, in the currency of the prices.
+// UsageCost is a cost per window: an estimate, in the currency of the
+// prices the owner configured, or what the agent itself recorded.
 type UsageCost struct {
 	Today float64 `json:"today"`
 	D7    float64 `json:"d7"`
 	D30   float64 `json:"d30"`
+	// Source is "recorded" when the figures are the agent's own record of
+	// what its replies cost, and empty for an estimate.
+	Source string `json:"source,omitempty"`
 }
+
+// CostRecorded is UsageCost.Source for figures the agent recorded itself.
+const CostRecorded = "recorded"
 
 // How the ledger is fed: how often the session files are looked at, how
 // far back a file must have changed to be read at all, and how long after
@@ -217,7 +228,11 @@ func (r *Registry) buildUsage(backfilling bool) *UsageSnapshot {
 			continue
 		}
 		a := &AgentUsage{}
+		grouper, _ := r.providerNamed(name).(provider.ModelGrouper)
 		for _, m := range byModel[name] {
+			if grouper != nil {
+				m.Group, m.Label = grouper.ModelGroup(m.Model)
+			}
 			a.Models = append(a.Models, *m)
 			a.Today.Add(m.Today)
 			a.D7.Add(m.D7)
@@ -242,10 +257,19 @@ func (r *Registry) buildUsage(backfilling bool) *UsageSnapshot {
 				return (float64(c.Input)*in + float64(c.Output)*out + float64(c.CacheRead)*read + float64(c.CacheWrite)*write) / 1e6
 			}
 			a.Cost = &UsageCost{Today: cost(a.Today), D7: cost(a.D7), D30: cost(a.D30)}
+		} else if a.D30.Cost > 0 {
+			// The agent keeps its own account of what its replies cost.
+			a.Cost = &UsageCost{Today: a.Today.Cost, D7: a.D7.Cost, D30: a.D30.Cost, Source: CostRecorded}
 		}
 		snap.Agents[name] = a
 	}
 	return snap
+}
+
+// providerNamed returns the provider called name, or nil.
+func (r *Registry) providerNamed(name string) provider.Provider {
+	p, _ := r.Provider(name)
+	return p
 }
 
 // Flush writes what is kept across restarts and has not been written yet.

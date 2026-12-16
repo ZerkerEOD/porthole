@@ -210,3 +210,23 @@ func TestAnUnreadableLedgerIsSetAside(t *testing.T) {
 		t.Errorf("after starting over: %v", err)
 	}
 }
+
+// What an agent recorded a reply cost is kept beside its tokens, and a reply
+// read twice is still counted once.
+func TestRecordedCost(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	replies := []Reply{
+		{ID: "a", SessionID: "s", Model: "svc/m", At: at, Input: 10, Output: 5, Cost: 0.25},
+		{ID: "b", SessionID: "s", Model: "svc/m", At: at, Input: 1, Output: 1, Cost: 0.5},
+	}
+	s.Apply("store", "/db", replies, 2, 2, at)
+	s.Apply("store", "/db", replies, 2, 2, at)
+	rows := s.Rows()
+	if len(rows) != 1 || rows[0].Cost != 0.75 || rows[0].Input != 11 || rows[0].Messages != 2 || rows[0].Sessions != 1 {
+		t.Fatalf("rows %+v", rows)
+	}
+}

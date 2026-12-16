@@ -1,7 +1,6 @@
 package core
 
 import (
-	"os"
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
@@ -24,11 +23,8 @@ const watchWindow = 256 * 1024
 // watch is what the scan keeps about one running session.
 type watch struct {
 	path   string
-	tailer *transcript.Tailer
+	src    transcript.Source
 	parser transcript.Parser
-	// skip drops the first line read: a watch that starts inside the file
-	// starts inside a line.
-	skip bool
 	// begun is set once the transcript has been read for the first time.
 	// What that first read holds is the past, not news.
 	begun bool
@@ -78,38 +74,29 @@ func (r *Registry) readWatch(key, prov, path string) (news watchNews, status str
 	if path == "" {
 		return watchNews{first: true}, w.status
 	}
-	if w.tailer == nil {
+	if w.src == nil {
 		p, ok := r.Provider(prov)
 		if !ok {
 			return watchNews{first: true}, w.status
 		}
-		st, err := os.Stat(path)
-		if err != nil {
-			return watchNews{first: true}, w.status // not written yet
-		}
 		w.parser = p.NewParser()
-		w.tailer = &transcript.Tailer{Path: path}
-		if st.Size() > watchWindow {
-			w.tailer.Offset, w.skip = st.Size()-watchWindow, true
-		}
+		// The source starts watchWindow from the end, and reads nothing
+		// while the transcript is not written yet.
+		w.src = r.openSource(p, path, true)
 	}
 	news.first = !w.begun
 	prompted := false
-	w.tailer.OnReset = func() {
+	onReset := func() {
 		// Truncated or replaced: the whole file is read again, and none of
 		// it is news.
 		if p, ok := r.Provider(prov); ok {
 			w.parser = p.NewParser()
 		}
-		w.skip, w.status = false, transcript.StatusUnknown
+		w.status = transcript.StatusUnknown
 		news.first, news.status, prompted = true, "", false
 	}
 	before := w.pumped
-	_, err := w.tailer.ReadAvailable(func(line []byte) error {
-		if w.skip {
-			w.skip = false
-			return nil
-		}
+	err := w.src.Read(onReset, func(line []byte) error {
 		evs, perr := w.parser.ParseLine(line)
 		if perr != nil {
 			return nil

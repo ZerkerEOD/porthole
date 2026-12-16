@@ -20,8 +20,9 @@ const maxModels = 60
 func (r *Registry) Models(name string) []provider.Model {
 	if conf := r.cfg.Provider(name).Models; len(conf) > 0 {
 		out := []provider.Model{}
+		p, known := r.Provider(name)
 		for _, id := range conf {
-			if provider.SafeArg(id) {
+			if (known && provider.ValidModel(p, id)) || (!known && provider.SafeArg(id)) {
 				out = append(out, provider.Model{ID: id})
 			}
 		}
@@ -76,7 +77,7 @@ func (r *Registry) RefreshModels(ctx context.Context) {
 			if len(list) >= maxModels {
 				break
 			}
-			if have[m.ID] || !provider.SafeArg(m.ID) {
+			if have[m.ID] || !provider.ValidModel(p, m.ID) {
 				continue
 			}
 			have[m.ID] = true

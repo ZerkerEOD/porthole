@@ -15,5 +15,8 @@ import (
 // terminal give a registry a client bound to a service of their own.
 func TestMain(m *testing.M) {
 	os.Setenv("PORTHOLE_NO_CRABITTY", "1")
+	// An agent that keeps its data under XDG_DATA_HOME is looked for under
+	// the HOME a test sets, not in the data of the person running it.
+	os.Unsetenv("XDG_DATA_HOME")
 	os.Exit(m.Run())
 }

@@ -41,6 +41,13 @@ type Fixture struct {
 	// must produce for Transcript.
 	EventTypes []string
 
+	// Seed is for a provider whose sessions are not files (it implements
+	// provider.Sourcer): it creates the CLI's store under the home directory
+	// with one session in it, SessionID in Cwd, and returns the reference
+	// List gives for that session. Transcript, StorePath and Files are not
+	// used then.
+	Seed func(t *testing.T, home string) string
+
 	// Config is a CLI configuration file a user might already have, and
 	// ConfigPath where it lives relative to the home directory. Installing
 	// and then uninstalling the hooks must leave it as it was. JSONConfig
@@ -188,18 +195,44 @@ func identity(t *testing.T, p provider.Provider) {
 	}
 }
 
-func parser(t *testing.T, p provider.Provider, fx Fixture) {
+// lines returns the records of the fixture session, as the parser gets
+// them: the lines of the transcript file, or what the provider's own source
+// delivers.
+func lines(t *testing.T, p provider.Provider, fx Fixture) [][]byte {
+	t.Helper()
+	var out [][]byte
+	if fx.Seed != nil {
+		sr, ok := p.(provider.Sourcer)
+		if !ok {
+			t.Fatal("the fixture seeds a store, but the provider is no provider.Sourcer")
+		}
+		ref := fx.Seed(t, home(t, p, fx))
+		if err := sr.OpenSource(ref, false).Read(nil, func(line []byte) error {
+			out = append(out, append([]byte(nil), line...))
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
 	f, err := os.Open(fx.Transcript)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	ps := p.NewParser()
-	var types []string
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
 	for sc.Scan() {
-		evs, _ := ps.ParseLine(sc.Bytes())
+		out = append(out, append([]byte(nil), sc.Bytes()...))
+	}
+	return out
+}
+
+func parser(t *testing.T, p provider.Provider, fx Fixture) {
+	ps := p.NewParser()
+	var types []string
+	for _, line := range lines(t, p, fx) {
+		evs, _ := ps.ParseLine(line)
 		for _, ev := range evs {
 			if !knownTypes[ev.Type] {
 				t.Errorf("event type %q is not one the app renders", ev.Type)
@@ -230,7 +263,81 @@ func parser(t *testing.T, p provider.Provider, fx Fixture) {
 	}
 }
 
+// seededStore is store for a provider whose sessions are not files.
+func seededStore(t *testing.T, p provider.Provider, fx Fixture) {
+	dir := home(t, p, fx)
+	sr := p.(provider.Sourcer)
+	ref := fx.Seed(t, dir)
+
+	profs := p.Profiles(nil, nil)
+	if len(profs) != 1 || profs[0].Dir != dir {
+		t.Fatalf("Profiles() = %+v, want the default home %s", profs, dir)
+	}
+	link := filepath.Join(filepath.Dir(dir), "linked-home")
+	if err := os.Symlink(dir, link); err == nil {
+		if again := p.Profiles([]string{dir, link}, nil); len(again) != 1 {
+			t.Errorf("Profiles lists one home %d times", len(again))
+		}
+	}
+	if none := p.Profiles([]string{filepath.Join(filepath.Dir(dir), "no-such-home")}, nil); len(none) != 1 {
+		t.Errorf("Profiles lists a home that does not exist: %+v", none)
+	}
+
+	infos, err := p.List(profs[0], 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(infos) != 1 || infos[0].Path != ref || infos[0].SessionID != fx.SessionID || infos[0].Size <= 0 || infos[0].UpdatedAt.IsZero() {
+		t.Fatalf("List() = %+v, want one entry for %s", infos, ref)
+	}
+	in, err := p.Summarize(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.SessionID != fx.SessionID || in.Cwd != fx.Cwd || in.Path != ref || in.Size != infos[0].Size {
+		t.Errorf("Summarize() = %+v, want session %s in %s", in, fx.SessionID, fx.Cwd)
+	}
+	if in.Title == "" || in.UpdatedAt.IsZero() {
+		t.Errorf("Summarize() left the card without a title or a time: %+v", in)
+	}
+	stamp, ok := sr.Stamp(ref)
+	if !ok || stamp == "" {
+		t.Errorf("Stamp(%s) = %q, %v", ref, stamp, ok)
+	}
+	// What names no session is refused everywhere: by the summary, the
+	// stamp and the source.
+	for _, bad := range []string{"", ref + "x-no-such", filepath.Join(dir, "no-such-file"), strings.Replace(ref, dir, filepath.Join(filepath.Dir(dir), "elsewhere"), 1)} {
+		if bad == ref {
+			continue
+		}
+		if _, err := p.Summarize(bad); err == nil {
+			t.Errorf("Summarize(%q) returned no error", bad)
+		}
+		if _, ok := sr.Stamp(bad); ok {
+			t.Errorf("Stamp(%q) is ok", bad)
+		}
+		if err := sr.OpenSource(bad, false).Read(nil, func([]byte) error { return nil }); err == nil {
+			t.Errorf("reading the source of %q returned no error", bad)
+		}
+	}
+	// A source delivers each record once.
+	src := sr.OpenSource(ref, false)
+	n := 0
+	count := func([]byte) error { n++; return nil }
+	if err := src.Read(nil, count); err != nil || n == 0 {
+		t.Fatalf("first read: %d records, %v", n, err)
+	}
+	n = 0
+	if err := src.Read(func() { t.Error("a second read of an unchanged session reset") }, count); err != nil || n != 0 {
+		t.Errorf("second read of an unchanged session: %d records, %v", n, err)
+	}
+}
+
 func store(t *testing.T, p provider.Provider, fx Fixture) {
+	if fx.Seed != nil {
+		seededStore(t, p, fx)
+		return
+	}
 	dir := home(t, p, fx)
 	path := filepath.Join(dir, fx.StorePath)
 	b, err := os.ReadFile(fx.Transcript)
@@ -366,8 +473,8 @@ func spawn(t *testing.T, p provider.Provider) {
 		// value, and each model once.
 		seen := map[string]bool{}
 		for _, m := range ml.Models(t.Context(), provider.ModelEnv{Binary: filepath.Join(t.TempDir(), "no-such-cli"), ProfileDir: t.TempDir(), Seen: []string{"model-a", "model-a", "--flag", "a b"}}) {
-			if !provider.SafeArg(m.ID) {
-				t.Errorf("model %q cannot be passed on a command line", m.ID)
+			if !provider.ValidModel(p, m.ID) {
+				t.Errorf("model %q is not a name the provider itself accepts", m.ID)
 			}
 			if seen[m.ID] {
 				t.Errorf("model %q listed twice", m.ID)

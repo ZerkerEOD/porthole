@@ -38,6 +38,7 @@ type Config struct {
 	Codex       ProviderConfig `toml:"codex"`
 	Antigravity ProviderConfig `toml:"antigravity"`
 	Copilot     ProviderConfig `toml:"copilot"`
+	Opencode    ProviderConfig `toml:"opencode"`
 	Tmux        TmuxConfig     `toml:"tmux"`
 	Crabitty    CrabittyConfig `toml:"crabitty"`
 	Terminal    TerminalConfig `toml:"terminal"`
@@ -62,6 +63,15 @@ type ProviderConfig struct {
 	// Models replaces the list of models the app offers when starting a
 	// session of this agent. Each entry is what the CLI's model flag takes.
 	Models []string `toml:"models"`
+	// Launch is the command that starts a session in place of Binary; the
+	// CLI's own flags follow it. It is the owner's wrapper around the CLI (a
+	// sandbox, a script that sets keys). Read for [opencode] only: another
+	// agent run from a wrapper is an [[agent]].
+	Launch []string `toml:"launch"`
+	// Profiles are more data folders of this agent to watch, beside its
+	// default one: where a wrapper keeps the CLI's sessions. The first is
+	// the one Launch uses. Read for [opencode] only.
+	Profiles []string `toml:"profiles"`
 }
 
 // On reports whether the provider is enabled (default true).
@@ -81,6 +91,8 @@ func (c *Config) Provider(name string) ProviderConfig {
 		return c.Antigravity
 	case "copilot":
 		return c.Copilot
+	case "opencode":
+		return c.Opencode
 	}
 	if a, ok := c.Agent(name); ok {
 		base := c.Provider(a.Base)
@@ -158,7 +170,7 @@ var agentID = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}$`)
 // reservedAgentIDs cannot name an agent: the built-in agents, and the
 // names the app reads beside them in the daemon's list of features.
 var reservedAgentIDs = map[string]bool{
-	"claude": true, "codex": true, "antigravity": true, "copilot": true,
+	"claude": true, "codex": true, "antigravity": true, "copilot": true, "opencode": true,
 	"push": true, "tmux": true, "crabitty": true, "close": true, "terminals": true,
 	"run_detached": true, "files_http": true, "pending": true, "all": true,
 }
@@ -219,6 +231,32 @@ func (c *Config) checkAgents() error {
 				return fmt.Errorf("%s: %s is negative", where, name)
 			}
 		}
+	}
+	return nil
+}
+
+// checkProviders validates the keys of the built-in agents' sections that
+// only some of them read, and expands the folders they name.
+func (c *Config) checkProviders() error {
+	for name, pc := range map[string]*ProviderConfig{"claude": &c.Claude, "codex": &c.Codex, "antigravity": &c.Antigravity, "copilot": &c.Copilot} {
+		if len(pc.Launch) > 0 {
+			return fmt.Errorf("[%s] launch is not read: to run this agent from a launcher of your own, define an [[agent]]", name)
+		}
+		if len(pc.Profiles) > 0 {
+			return fmt.Errorf("[%s] profiles is not read: list its other homes under the top-level profiles", name)
+		}
+	}
+	oc := &c.Opencode
+	for _, arg := range oc.Launch {
+		if arg == "" {
+			return fmt.Errorf("[opencode] launch has an empty element")
+		}
+	}
+	for i, d := range oc.Profiles {
+		if strings.TrimSpace(d) == "" {
+			return fmt.Errorf("[opencode] profiles has an empty element")
+		}
+		oc.Profiles[i] = filepath.Clean(Expand(strings.TrimSpace(d)))
 	}
 	return nil
 }
@@ -353,6 +391,7 @@ func Default() *Config {
 		Codex:       ProviderConfig{Binary: "codex"},
 		Antigravity: ProviderConfig{Binary: "agy"},
 		Copilot:     ProviderConfig{Binary: "copilot"},
+		Opencode:    ProviderConfig{Binary: "opencode"},
 	}
 }
 
@@ -383,6 +422,9 @@ func Load(path string) (*Config, error) {
 		}
 	}
 	if err := cfg.checkAgents(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := cfg.checkProviders(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if cfg.Port <= 0 || cfg.Port > 65535 {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -149,6 +150,9 @@ type LiveEnv struct {
 	Binary   string
 	Profiles []Profile
 	Procs    []Proc
+	// Table is the whole process table the scan saw, for a CLI whose
+	// session is known to a process it started and not to itself.
+	Table map[int]proc.Process
 	// Debug logs a message that is only useful when investigating.
 	Debug func(msg string, args ...any)
 }
@@ -184,6 +188,9 @@ type Model struct {
 	// ID is what the CLI's model flag takes.
 	ID    string `json:"id"`
 	Label string `json:"label,omitempty"`
+	// Group is what the model is listed under when a CLI fronts more than
+	// one service: the name of the service that runs it.
+	Group string `json:"group,omitempty"`
 	// Efforts replaces Caps.Efforts for this model, when the CLI says which
 	// efforts the model takes.
 	Efforts []string `json:"efforts,omitempty"`
@@ -203,6 +210,20 @@ type ModelEnv struct {
 // in the background and keeps the answer. Every ID must pass SafeArg.
 type ModelLister interface {
 	Models(ctx context.Context, env ModelEnv) []Model
+}
+
+// Sourcer is implemented by a provider whose sessions are not files: a
+// database, for one. What it gives as Path (in Live, List and Info) is then
+// a reference only it can read, and the registry asks it for the records
+// where it would open a file. The reference must still be unique to the
+// session: the registry keys what it knows about a transcript by it.
+type Sourcer interface {
+	// OpenSource reads the transcript ref names. With tail, only what says
+	// what the session is doing now needs to be delivered.
+	OpenSource(ref string, tail bool) transcript.Source
+	// Stamp changes whenever Summarize(ref) would give another answer; ok
+	// is false when ref names nothing that exists.
+	Stamp(ref string) (stamp string, ok bool)
 }
 
 // The settings SettingSwitcher changes.
@@ -250,6 +271,42 @@ func SeenModels(seen []string, max int, keep func(string) bool) []Model {
 		out = append(out, Model{ID: m})
 	}
 	return out
+}
+
+// ModelValidator is implemented by a provider whose model names are not
+// what SafeArg accepts: a CLI that fronts several services names a model
+// "service/model", and never takes it as a flag value.
+type ModelValidator interface {
+	ValidModel(id string) bool
+}
+
+// ValidModel reports whether id may be offered and asked for as a model of
+// p: what the provider itself accepts, or SafeArg.
+func ValidModel(p Provider, id string) bool {
+	if v, ok := p.(ModelValidator); ok {
+		return v.ValidModel(id)
+	}
+	return SafeArg(id)
+}
+
+// SafeModelID is SafeArg for a model named "service/model": slashes divide
+// its parts, none of which is empty or "..", and it may be longer. It is not
+// for a value that reaches a command line through a shell.
+func SafeModelID(s string) bool {
+	if s == "" || len(s) > 128 || s[0] == '-' {
+		return false
+	}
+	for _, part := range strings.Split(s, "/") {
+		if part == "" || part == "." || part == ".." || part[0] == '-' {
+			return false
+		}
+		for _, c := range part {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == ':' || c == '@' || c == '+') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // SafeArg reports whether s can be passed as the value of a flag: short,
@@ -486,6 +543,13 @@ type UsageScanner interface {
 	// is before the end of the file when its last line is still being
 	// written or when there was more than one call should take in.
 	ScanUsage(path string, offset int64) (replies []ledger.Reply, next int64, err error)
+}
+
+// ModelGrouper is implemented by a provider whose CLI fronts several
+// services and names a model "service/model": it says which service a
+// model is of, and what the model is called within it.
+type ModelGrouper interface {
+	ModelGroup(model string) (group, label string)
 }
 
 // AccountStat is one figure about an account that has no place in the

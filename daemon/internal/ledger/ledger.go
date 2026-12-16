@@ -33,6 +33,9 @@ type Counts struct {
 	// that had one.
 	Messages int64 `json:"messages,omitempty"`
 	Sessions int64 `json:"sessions,omitempty"`
+	// Cost is what the replies cost as the agent itself recorded it, in
+	// dollars; zero for an agent that records none.
+	Cost float64 `json:"cost,omitempty"`
 }
 
 // Add adds o to c.
@@ -43,6 +46,7 @@ func (c *Counts) Add(o Counts) {
 	c.CacheWrite += o.CacheWrite
 	c.Messages += o.Messages
 	c.Sessions += o.Sessions
+	c.Cost += o.Cost
 }
 
 // Tokens is every token counted, read or written.
@@ -63,6 +67,8 @@ type Reply struct {
 	Output        int64
 	CacheRead     int64
 	CacheWrite    int64
+	// Cost is what the agent recorded the reply cost, when it records that.
+	Cost float64
 }
 
 // Row is the use of one model on one day in one store, a store being the
@@ -238,7 +244,7 @@ func (s *Store) Apply(store, path string, replies []Reply, next, size int64, mti
 		if r.ID == "" || r.Model == "" || r.At.IsZero() || r.At.Before(oldest) {
 			continue
 		}
-		now := Counts{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite}
+		now := Counts{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, Cost: r.Cost}
 		if f.Open != nil && f.Open.ID == r.ID {
 			// More of the reply that was being written: count what it
 			// grew by.
@@ -247,6 +253,7 @@ func (s *Store) Apply(store, path string, replies []Reply, next, size int64, mti
 				Output:     max(now.Output, f.Open.Output) - f.Open.Output,
 				CacheRead:  max(now.CacheRead, f.Open.CacheRead) - f.Open.CacheRead,
 				CacheWrite: max(now.CacheWrite, f.Open.CacheWrite) - f.Open.CacheWrite,
+				Cost:       max(now.Cost, f.Open.Cost) - f.Open.Cost,
 			}
 			if !grown.Zero() {
 				s.row(store, f.Open.Model, f.Open.Day).Add(grown)
@@ -270,7 +277,7 @@ func (s *Store) Apply(store, path string, replies []Reply, next, size int64, mti
 			now.Sessions = 1
 		}
 		s.row(store, r.Model, day).Add(now)
-		f.Open = &open{ID: r.ID, Model: r.Model, Day: day, Counts: Counts{Input: now.Input, Output: now.Output, CacheRead: now.CacheRead, CacheWrite: now.CacheWrite}}
+		f.Open = &open{ID: r.ID, Model: r.Model, Day: day, Counts: Counts{Input: now.Input, Output: now.Output, CacheRead: now.CacheRead, CacheWrite: now.CacheWrite, Cost: now.Cost}}
 		s.dirty = true
 	}
 	if f.Offset != next || f.Size != size || f.ModTime != mtime.UnixNano() {

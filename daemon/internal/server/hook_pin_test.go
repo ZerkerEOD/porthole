@@ -427,14 +427,14 @@ func TestPinCodexNotify(t *testing.T) {
 func TestPinHelloFeatures(t *testing.T) {
 	e := newHookEnv(t, nil)
 	got := e.l.srv.features(t.Context())
-	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "copilot": true, "push": false, "tmux": false, "run_detached": false, "files_http": true, "close": false, "terminals": false}
+	want := map[string]bool{"claude": true, "codex": true, "antigravity": true, "copilot": true, "opencode": true, "push": false, "tmux": false, "run_detached": false, "files_http": true, "close": false, "terminals": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
 	off := false
 	e = newHookEnv(t, func(c *config.Config) { c.Codex.Enabled = &off; c.Push.RelayURL = "https://relay.example" })
 	got = e.l.srv.features(t.Context())
-	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "copilot": true, "push": true, "tmux": false, "run_detached": false, "files_http": true, "close": false, "terminals": false}
+	want = map[string]bool{"claude": true, "codex": false, "antigravity": true, "copilot": true, "opencode": true, "push": true, "tmux": false, "run_detached": false, "files_http": true, "close": false, "terminals": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
@@ -452,10 +452,14 @@ func TestHelloProviders(t *testing.T) {
 		c.Codex.Enabled = &off
 		c.Antigravity.Binary = filepath.Join(t.TempDir(), "missing-agy")
 		c.Copilot.Binary = filepath.Join(t.TempDir(), "missing-copilot")
+		c.Opencode.Binary = filepath.Join(t.TempDir(), "missing-opencode")
 	})
 	got := e.l.srv.providers()
-	if len(got) != 4 || got[0].ID != "claude" || got[1].ID != "codex" || got[2].ID != "antigravity" || got[3].ID != "copilot" {
+	if len(got) != 5 || got[0].ID != "claude" || got[1].ID != "codex" || got[2].ID != "antigravity" || got[3].ID != "copilot" || got[4].ID != "opencode" {
 		t.Fatalf("providers = %+v", got)
+	}
+	if o := got[4]; o.Label != "OpenCode" || !o.Enabled || o.Installed || o.Caps.Hooks {
+		t.Fatalf("opencode = %+v", o)
 	}
 	c, x, a, g := got[0], got[1], got[2], got[3]
 	if g.Label != "Copilot" || !g.Enabled || g.Installed || !g.Caps.Approvals || !g.Caps.ModeSwitch || g.Caps.Questions || len(g.Caps.Modes) != 3 || g.Caps.Modes[0] != "interactive" {

@@ -33,7 +33,7 @@ type follower struct {
 	key       string
 	path      string
 	newParser func() transcript.Parser
-	tailer    *transcript.Tailer
+	src       transcript.Source
 
 	// pumpMu orders reading new lines and handing them to listeners, so two
 	// callers cannot deliver their batches out of order.
@@ -53,10 +53,11 @@ type follower struct {
 	model  string
 }
 
-// newFollower follows path. resets is the count an earlier follower of the
-// same key reached, so its numbering is not mistaken for this one's.
-func newFollower(key string, newParser func() transcript.Parser, path string, resets int) *follower {
-	f := &follower{key: key, path: path, newParser: newParser, parser: newParser(), tailer: &transcript.Tailer{Path: path}, nextSeq: 1, resets: resets, lastUse: time.Now(), status: transcript.StatusUnknown}
+// newFollower follows the transcript src reads, which path names. resets is
+// the count an earlier follower of the same key reached, so its numbering is
+// not mistaken for this one's.
+func newFollower(key string, newParser func() transcript.Parser, path string, src transcript.Source, resets int) *follower {
+	f := &follower{key: key, path: path, newParser: newParser, parser: newParser(), src: src, nextSeq: 1, resets: resets, lastUse: time.Now(), status: transcript.StatusUnknown}
 	return f
 }
 
@@ -81,7 +82,7 @@ func (f *follower) resetCount() int {
 func (f *follower) pump() (fresh []transcript.Event, reset bool, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tailer.OnReset = func() {
+	onReset := func() {
 		reset = true
 		fresh = nil
 		f.events = nil
@@ -90,7 +91,7 @@ func (f *follower) pump() (fresh []transcript.Event, reset bool, err error) {
 		f.parser = f.newParser()
 		f.status, f.model = transcript.StatusUnknown, ""
 	}
-	_, err = f.tailer.ReadAvailable(func(line []byte) error {
+	err = f.src.Read(onReset, func(line []byte) error {
 		evs, perr := f.parser.ParseLine(line)
 		if perr != nil {
 			return nil // a bad line is skipped, never fatal

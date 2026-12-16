@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -138,8 +139,8 @@ type spawnInfo struct {
 }
 
 type summaryEntry struct {
-	size  int64
-	mtime time.Time
+	// stamp is what the transcript looked like when it was summarized.
+	stamp string
 	sess  Session
 }
 
@@ -573,7 +574,13 @@ func (r *Registry) scan(ctx context.Context) {
 func (r *Registry) discoverProfiles(procs map[int]proc.Process) {
 	found := make(map[string][]provider.Profile, len(r.provs))
 	for _, p := range r.provs {
-		found[p.Name()] = p.Profiles(r.cfg.Profiles, procs)
+		extra := r.cfg.Profiles
+		if own := r.cfg.Provider(p.Name()).Profiles; len(own) > 0 {
+			// The agent's own folders first: the first is the one its
+			// launcher uses.
+			extra = append(append([]string(nil), own...), extra...)
+		}
+		found[p.Name()] = p.Profiles(extra, procs)
 	}
 	r.mu.Lock()
 	r.profiles = found
@@ -608,7 +615,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 			}
 		}
 		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
-		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Debug: r.log.Debug}
+		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Table: procs, Debug: r.log.Debug}
 		for _, l := range p.Live(ctx, env) {
 			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt}
 			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
@@ -831,21 +838,31 @@ func firstNonEmpty(ss ...string) string {
 	return ""
 }
 
-// summarize caches transcript summaries by (size, mtime).
+// summarize caches transcript summaries by what says the transcript has
+// changed: the size and time of a file, or the provider's own stamp for a
+// session that is not one.
 func (r *Registry) summarize(prov, path string) (Session, bool) {
-	st, err := os.Stat(path)
-	if err != nil {
+	p, ok := r.Provider(prov)
+	if !ok {
 		return Session{}, false
+	}
+	var stamp string
+	if sr, ok := p.(provider.Sourcer); ok {
+		if stamp, ok = sr.Stamp(path); !ok {
+			return Session{}, false
+		}
+	} else {
+		st, err := os.Stat(path)
+		if err != nil {
+			return Session{}, false
+		}
+		stamp = strconv.FormatInt(st.Size(), 10) + "|" + strconv.FormatInt(st.ModTime().UnixNano(), 10)
 	}
 	r.mu.RLock()
 	e, ok := r.summaries[path]
 	r.mu.RUnlock()
-	if ok && e.size == st.Size() && e.mtime.Equal(st.ModTime()) {
+	if ok && e.stamp == stamp {
 		return e.sess, true
-	}
-	p, ok := r.Provider(prov)
-	if !ok {
-		return Session{}, false
 	}
 	in, err := p.Summarize(path)
 	if err != nil {
@@ -856,7 +873,7 @@ func (r *Registry) summarize(prov, path string) (Session, bool) {
 	s.Repo = filepath.Base(s.Cwd)
 	s.TranscriptPath = path
 	r.mu.Lock()
-	r.summaries[path] = summaryEntry{size: st.Size(), mtime: st.ModTime(), sess: s}
+	r.summaries[path] = summaryEntry{stamp: stamp, sess: s}
 	r.mu.Unlock()
 	return s, true
 }
@@ -949,7 +966,7 @@ func (r *Registry) SubscribePage(key string, q PageQuery) (Page, error) {
 		r.upsert(cp)
 	}
 	r.mu.Lock()
-	f, created := r.followerLocked(key, p.NewParser, s.TranscriptPath)
+	f, created := r.followerLocked(key, p, s.TranscriptPath)
 	others := r.subs[key] > 0
 	r.subs[key]++
 	r.mu.Unlock()
@@ -958,13 +975,26 @@ func (r *Registry) SubscribePage(key string, q PageQuery) (Page, error) {
 
 // followerLocked returns the follower of key, creating it when there is
 // none. The caller holds r.mu.
-func (r *Registry) followerLocked(key string, newParser func() transcript.Parser, path string) (f *follower, created bool) {
+func (r *Registry) followerLocked(key string, p provider.Provider, path string) (f *follower, created bool) {
 	if f = r.followers[key]; f != nil {
 		return f, false
 	}
-	f = newFollower(key, newParser, path, r.resets[key])
+	f = newFollower(key, p.NewParser, path, r.openSource(p, path, false), r.resets[key])
 	r.followers[key] = f
 	return f, true
+}
+
+// openSource returns what reads the transcript path names: the provider's
+// own reader when its sessions are not files, a file otherwise. With tail,
+// only the end of a long transcript is read, enough for its last status.
+func (r *Registry) openSource(p provider.Provider, path string, tail bool) transcript.Source {
+	if sr, ok := p.(provider.Sourcer); ok {
+		return sr.OpenSource(path, tail)
+	}
+	if tail {
+		return transcript.NewFileSource(path, watchWindow)
+	}
+	return transcript.NewFileSource(path, 0)
 }
 
 // readPage brings f up to date and answers q from it. created says the
@@ -1025,7 +1055,7 @@ func (r *Registry) History(key string, before int64, limit int) ([]transcript.Ev
 		return nil, false, errors.New("unknown provider " + s.Provider)
 	}
 	r.mu.Lock()
-	f, created := r.followerLocked(key, p.NewParser, s.TranscriptPath)
+	f, created := r.followerLocked(key, p, s.TranscriptPath)
 	others := r.subs[key] > 0
 	r.mu.Unlock()
 	pg, err := r.readPage(f, PageQuery{Before: before, Limit: limit}, created, others)

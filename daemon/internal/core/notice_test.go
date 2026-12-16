@@ -344,12 +344,11 @@ func TestWatchStartsNearTheEnd(t *testing.T) {
 	if s, _ := n.r.Get(noticeKey); s.Status != idle {
 		t.Fatalf("status = %s, want idle from the end of the transcript", s.Status)
 	}
-	n.r.watchMu.Lock()
-	off := n.r.watches[noticeKey].tailer.Offset
-	n.r.watchMu.Unlock()
-	st, _ := os.Stat(n.path)
-	if off != st.Size() || st.Size() < watchWindow {
-		t.Fatalf("offset %d of %d", off, st.Size())
+	// That the read began inside the file is the source's to prove
+	// (transcript.TestFileSourceTail); here the file only has to be long
+	// enough for it to matter.
+	if st, _ := os.Stat(n.path); st.Size() < watchWindow {
+		t.Fatalf("the transcript is %d bytes, shorter than the window", st.Size())
 	}
 }
 

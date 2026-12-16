@@ -207,7 +207,7 @@ func (r *Registry) agentFollower(key, agentID string, subscribe bool) (f *follow
 	}
 	k := AgentKey(key, agentID)
 	r.mu.Lock()
-	f, created = r.followerLocked(k, p.NewParser, path)
+	f, created = r.followerLocked(k, p, path)
 	others = r.subs[k] > 0
 	if subscribe {
 		r.subs[k]++
