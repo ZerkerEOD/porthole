@@ -576,6 +576,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What each agent supports">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#opencode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenCode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1350,6 +1367,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What each agent supports">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#opencode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenCode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1651,12 +1685,13 @@
 
 <h1 id="sessions">Sessions<a class="headerlink" href="#sessions" title="Permanent link">&para;</a></h1>
 <p>A session is one conversation with an agent CLI: Claude Code, Codex,
-Antigravity CLI or GitHub Copilot CLI. The daemon finds sessions by reading
-the transcript files the CLIs write (<code>~/.claude/projects</code>,
+Antigravity CLI, GitHub Copilot CLI or OpenCode. The daemon finds sessions by
+reading what the CLIs write: transcript files (<code>~/.claude/projects</code>,
 <code>~/.codex/sessions</code>, <code>~/.gemini/antigravity-cli/brain</code> and
-<code>~/.copilot/session-state</code>, plus any <code>profiles</code> you configure). Every
-session the CLIs record appears in the app, whether or not Porthole started
-it.</p>
+<code>~/.copilot/session-state</code>, plus any <code>profiles</code> you configure), and for
+OpenCode its database (<code>~/.local/share/opencode/opencode.db</code>, plus the
+folders under <a href="../config/#opencode"><code>[opencode] profiles</code></a>). Every session the
+CLIs record appears in the app, whether or not Porthole started it.</p>
 <h2 id="what-each-agent-supports">What each agent supports<a class="headerlink" href="#what-each-agent-supports" title="Permanent link">&para;</a></h2>
 <p>Every agent gets the chat, live and from history, starting and resuming from
 the app, typing into a <a href="#controllable-or-read-only">controllable</a> session, the terminal view, its
@@ -1670,6 +1705,7 @@ what the CLI reports:</p>
 <th>Codex</th>
 <th>Antigravity CLI</th>
 <th>Copilot CLI</th>
+<th>OpenCode</th>
 </tr>
 </thead>
 <tbody>
@@ -1679,6 +1715,7 @@ what the CLI reports:</p>
 <td>the transcript</td>
 <td>the transcript and the terminal screen</td>
 <td>the transcript and the terminal screen</td>
+<td>its database</td>
 </tr>
 <tr>
 <td>Permission prompts on the phone</td>
@@ -1686,13 +1723,15 @@ what the CLI reports:</p>
 <td>in the terminal view</td>
 <td>for controllable sessions</td>
 <td>for controllable sessions; with <a href="#hooks-optional">hooks</a>, for any session</td>
+<td>for any session, through <a href="#opencode">its own server</a></td>
 </tr>
 <tr>
 <td>Multiple-choice questions</td>
-<td>yes</td>
+<td>answered on the phone for controllable sessions; shown to read for a read-only one</td>
 <td>in the terminal view</td>
 <td>yes, for controllable sessions</td>
 <td>in the terminal view</td>
+<td>for any session</td>
 </tr>
 <tr>
 <td>Permission mode</td>
@@ -1700,6 +1739,7 @@ what the CLI reports:</p>
 <td>none</td>
 <td>chosen at start, changed while running</td>
 <td>chosen at start, changed while running</td>
+<td>its agents, Build and Plan: chosen at start, changed while running</td>
 </tr>
 <tr>
 <td>Model and effort</td>
@@ -1707,6 +1747,7 @@ what the CLI reports:</p>
 <td>chosen at start</td>
 <td>chosen at start</td>
 <td>chosen at start</td>
+<td>chosen at start, changed while running; the effort is the model's variant</td>
 </tr>
 <tr>
 <td>Queued messages, <strong>Run with !</strong>, subagents, images in the transcript</td>
@@ -1714,9 +1755,11 @@ what the CLI reports:</p>
 <td>no</td>
 <td>no</td>
 <td>no</td>
+<td>no</td>
 </tr>
 <tr>
 <td>Attachments, and opening files an agent names by path</td>
+<td>yes</td>
 <td>yes</td>
 <td>yes</td>
 <td>yes</td>
@@ -1728,11 +1771,62 @@ what the CLI reports:</p>
 <td>live rate limits</td>
 <td>live limits per model group</td>
 <td>live plan quotas, with the GitHub CLI</td>
+<td>token counts and the cost OpenCode recorded, by service and model</td>
 </tr>
 </tbody>
 </table>
 <p>The sections below that describe prompts, modes, queued messages, commands,
 images and subagents are about Claude Code unless they say otherwise.</p>
+<h3 id="opencode">OpenCode<a class="headerlink" href="#opencode" title="Permanent link">&para;</a></h3>
+<p>Porthole supports OpenCode 2. It differs from the other agents in three
+ways.</p>
+<p><strong>Sessions are rows in a database.</strong> The daemon opens
+<code>opencode.db</code> read-only and never writes to it. It copies nothing out of
+it: a transcript is read from the database each time. A database from a
+version of OpenCode whose tables it does not know is left alone;
+<code>porthole doctor</code> says so.</p>
+<p><strong>What a session waits on is asked of OpenCode itself.</strong> Every OpenCode
+terminal interface is a client of a local server: one it starts for itself
+(<code>opencode --standalone</code>), or OpenCode's background service. A permission
+request and a question exist only there, so the daemon asks that server,
+on <code>127.0.0.1</code>, every three seconds. Answers go the same way, and so do a
+prompt, <strong>Interrupt</strong>, and a change of agent, model or variant. None of
+that needs the terminal:</p>
+<ul>
+<li>A permission request shows OpenCode's own three choices: <strong>Allow once</strong>,
+  <strong>Always allow</strong> (with the pattern OpenCode would save, for this project)
+  and <strong>Reject</strong>. For a shell command the card shows the whole line the
+  model wrote, with what joins its parts (a <code>cd</code> in front, a pipe), and
+  not only the commands OpenCode asks about.</li>
+<li>A request or a question can be answered for a session that is read-only.
+  Its input bar, its terminal view and its mode and model stay read-only,
+  as for every agent.</li>
+<li>When the server cannot be reached, the session is still shown and a
+  prompt is typed into the terminal as for any other agent. Requests and
+  questions are then answered at the machine.</li>
+</ul>
+<p>How the server is found and what is sent to it is in
+<a href="../../reference/security/#opencodes-local-server">Security</a>.</p>
+<p><strong>It fronts other services.</strong> A model is named <code>service/model</code>
+(<code>venice/…</code>, <code>openrouter/…</code>, or a provider of your own from
+<code>opencode.jsonc</code>), and the app lists models under the service that runs
+them. The list is what a running session's server offers, so it is complete
+once one OpenCode session runs; before that the app offers the models of
+your recent sessions. A service's list is cut at 60 models, the ones your
+sessions used first; any other can be named by hand. A model's variants
+are its efforts. Usage is counted
+from what OpenCode recorded for each reply, tokens and cost, and shown by
+service and model. Porthole holds no key for any of those services and asks
+none of them anything.</p>
+<p>OpenCode started from a wrapper of your own (a sandbox, a script that sets
+keys) keeps its data where the wrapper puts it. Name that folder under
+<a href="../config/#opencode"><code>[opencode] profiles</code></a> to see its sessions, and the
+wrapper under <code>launch</code> to start sessions with it from the app.</p>
+<p>Starting a session with a model, a variant or the Plan agent takes a few
+seconds longer than without: OpenCode's terminal interface has no flag for
+them, so the daemon creates the session at the server with what you chose,
+opens it in the interface, and then sends your prompt. A session started
+without any of them gets its prompt on the command line.</p>
 <h2 id="controllable-or-read-only">Controllable or read-only<a class="headerlink" href="#controllable-or-read-only" title="Permanent link">&para;</a></h2>
 <p>The app can read any session the daemon can see. It can type into a session
 only when that session runs in a terminal the daemon can drive, because that
@@ -1778,7 +1872,8 @@ place, since that is already controllable.</p>
 </ul>
 <p>A session started any other way (plain <code>claude</code> in another terminal, an IDE
 integration) is shown read-only: you can follow it, but the input bar and the
-terminal view are disabled. Once it has finished, <strong>Resume in tmux…</strong> (or
+terminal view are disabled, and a question it asks can be read but not
+answered from the app. Once it has finished, <strong>Resume in tmux…</strong> (or
 <strong>Resume in Crabitty…</strong>) restarts it in a terminal and makes it controllable.</p>
 <h2 id="closing-sessions-and-terminals">Closing sessions and terminals<a class="headerlink" href="#closing-sessions-and-terminals" title="Permanent link">&para;</a></h2>
 <p>Closing and the <strong>Terminals</strong> screen need daemon 0.3.0 and app 1.1 or
@@ -1871,6 +1966,13 @@ something or answered a prompt.</p>
 finished turns are reported the same way. A prompt that Claude Code or
 Copilot CLI is waiting on is announced, but has to be answered at the
 machine.</p>
+<p>A multiple-choice question is answered by pressing the dialog's keys, so it
+needs the terminal too. With <a href="#hooks-optional">hooks</a>, the question of a
+read-only Claude Code session still reaches the phone, to read: the line
+says <strong>Answer at the machine</strong>, and <strong>View</strong> opens every question and its
+options on one page with nothing to select. The session list labels it
+<strong>question at the machine</strong>. Nothing you fill in can be lost this way: the
+app offers the answer screen only when the answer can be delivered.</p>
 <h3 id="hooks-optional">Hooks (optional)<a class="headerlink" href="#hooks-optional" title="Permanent link">&para;</a></h3>
 <p>Every agent CLI can also run a program on its own events, and
 <code>porthole install-hooks</code> registers Porthole as that program. Nothing above
@@ -1903,8 +2005,8 @@ add them unless you ask.</p>
 </tr>
 <tr>
 <td>A Claude Code question with several parts</td>
-<td>all parts on one card</td>
-<td>one part at a time, as the terminal shows them</td>
+<td>all parts on one card; for a read-only session, shown to read and answered at the machine</td>
+<td>one part at a time, as the terminal shows them, for controllable sessions only</td>
 </tr>
 <tr>
 <td>The note that auto mode blocked an action (Claude Code)</td>
@@ -2275,6 +2377,11 @@ green is ready, grey is over, and crimson is reserved for errors.</p>
 <td>filled question mark</td>
 <td>needs your answer</td>
 <td>A multiple-choice question is open.</td>
+</tr>
+<tr>
+<td>filled question mark</td>
+<td>question at the machine</td>
+<td>A multiple-choice question is open in a read-only session. The app shows it; the answer has to be given at the machine.</td>
 </tr>
 <tr>
 <td>shield</td>

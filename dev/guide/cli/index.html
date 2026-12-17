@@ -1690,11 +1690,13 @@ without them is not touched.</p>
 </code></pre></div>
 <p>Prints the config file in use, the workspaces, where <code>tmux</code>, <code>crabitty</code> (or
 why it is not used), the terminal new sessions start in, each agent CLI
-(<code>claude</code>, <code>codex</code>, <code>agy</code>, <code>copilot</code>) and <code>cswap</code> were found, each
+(<code>claude</code>, <code>codex</code>, <code>agy</code>, <code>copilot</code>, <code>opencode</code>, and for OpenCode the
+launcher when one is configured) and <code>cswap</code> were found, each
 <a href="../config/#agent-your-own-agents">agent of your own</a> with its home and
 whether its launcher was found (or why it was left out), each agent profile the
 daemon will watch and whether the optional hooks are installed in it (and, if
-they are, whether the binary they run is still there), and whether the daemon is
+they are, whether the binary they run is still there), for an OpenCode data
+folder whether its database is one this version reads, and whether the daemon is
 running and on which addresses, with the interface and kind (loopback, lan,
 vpn) of each. Checks for an active host firewall (ufw, firewalld, nftables,
 iptables, or the macOS application firewall) and prints the command that
@@ -1897,7 +1899,7 @@ See <a href="../../getting-started/pairing/">Pair a phone</a>.</p>
 and closes its connections within a second.</p>
 <h2 id="repositories">Repositories<a class="headerlink" href="#repositories" title="Permanent link">&para;</a></h2>
 <h3 id="add"><code>add</code><a class="headerlink" href="#add" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>porthole add [dir] [--workspace] [--yes|-y]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>porthole add [dir] [--workspace] [--folder] [--yes|-y]
 </code></pre></div>
 <p>Records a repository so the app can start sessions in it. With no argument it
 uses the current directory. It finds the git top level, shows it, asks to
@@ -1914,6 +1916,10 @@ told to reload at once; otherwise the change applies at the next start.</p>
 <tr>
 <td><code>--workspace</code></td>
 <td>record the directory as a workspace (a parent folder scanned two levels deep for git repositories) instead of a single repository</td>
+</tr>
+<tr>
+<td><code>--folder</code></td>
+<td>record the directory itself, whether or not it is a git repository: for a working folder you start sessions in that is not one</td>
 </tr>
 <tr>
 <td><code>--yes</code>, <code>-y</code></td>
@@ -1933,12 +1939,13 @@ omitted). Entries written by hand in <code>config.toml</code> are edited there.<
 under workspaces, and recent directories.</p>
 <h2 id="sessions_1">Sessions<a class="headerlink" href="#sessions_1" title="Permanent link">&para;</a></h2>
 <h3 id="wrap"><code>wrap</code><a class="headerlink" href="#wrap" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>porthole wrap &lt;claude|codex|antigravity|copilot|agent id&gt; [args...]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>porthole wrap &lt;claude|codex|antigravity|copilot|opencode|agent id&gt; [args...]
 </code></pre></div>
 <p>Starts the CLI inside a tmux session in the current directory, so the app can
 control it, and attaches your terminal. Extra arguments are passed to the CLI.
 With the id of an <a href="../config/#agent-your-own-agents">agent of your own</a> it
-runs that agent's launcher.
+runs that agent's launcher, and for <code>opencode</code> the one under
+<a href="../config/#opencode"><code>[opencode] launch</code></a> when there is one.
 Inside tmux already, it opens a new window instead of nesting. In a Crabitty
 window, where the CLI is controllable as it is, it starts the CLI in place
 and tmux is not needed.</p>

@@ -1243,6 +1243,9 @@ Settings, About.</p>
   them by hand.</li>
 <li><strong>Accounts &amp; usage lists what was found.</strong> A Codex section no longer
   appears on a machine where nobody is signed in to Codex.</li>
+<li><strong>Folders that are not repositories.</strong> A folder listed under <code>repos</code>, or
+  added with <code>porthole add --folder</code>, is offered under <strong>New session</strong> as it
+  is. Before, only a git repository was offered, even when listed by hand.</li>
 <li><code>install-hooks</code>, <code>uninstall-hooks</code> and the two status line commands take
   <code>--agent &lt;id&gt;</code>; <code>wrap</code> takes an agent's id; <code>doctor</code> and <code>status</code> list
   your agents.</li>
@@ -1258,6 +1261,54 @@ Settings, About.</p>
   it (a hook, the three-second reading, or the terminal screen), so a status
   that looks wrong can be traced:
   <code>journalctl --user -u porthole | grep msg=status</code>.</li>
+<li><strong>OpenCode.</strong> OpenCode 2 is a built-in agent: its sessions appear in the
+  app from history and live, are started and resumed from the app, and are
+  driven like the others. Its sessions are read from its database, which
+  the daemon opens read-only. Permission requests (with OpenCode's own
+  three choices: allow once, always allow, reject), questions, prompts,
+  <strong>Interrupt</strong> and changes of agent, model and variant go through
+  OpenCode's own local server, so a request or a question can be answered
+  for a session that is read-only otherwise. Models are listed under the
+  service that runs them, and usage shows the tokens and the cost OpenCode
+  recorded, by service and model. <code>[opencode]</code> takes <code>launch</code> and
+  <code>profiles</code> for OpenCode run from a wrapper such as a sandbox. See
+  <a href="../../guide/sessions/#opencode">OpenCode</a> and
+  <a href="../security/#opencodes-local-server">Security</a>.</li>
+<li>The daemon binary is about 4 MB larger: it now reads SQLite, with a
+  library in Go, so it is still one static file.</li>
+<li><code>session.interrupt</code> stops a turn the way the session's agent wants it
+  stopped; <code>doctor</code> reports OpenCode's launcher and whether each of its
+  data folders is read; <code>porthole wrap opencode</code> starts it in tmux.</li>
+<li><strong>A question that cannot be answered says so.</strong> With hooks installed, a
+  question from a Claude Code session outside tmux or a Crabitty window is
+  sent to the app marked read-only, and the mark follows the session if it
+  later runs in a terminal.</li>
+</ul>
+<p>App, next build:</p>
+<ul>
+<li><strong>OpenCode</strong> sessions: Build and Plan as modes, the three-way permission
+  card, and models under the service that runs them, in <strong>New session</strong>
+  and in a running session's model sheet. A model's variants are offered as
+  its efforts.</li>
+<li><strong>Usage</strong> lists models under their service for an agent that fronts
+  several, and says when a cost is the agent's own record and not an
+  estimate.</li>
+<li><strong>Interrupt</strong> stops the turn through the machine where it can, instead of
+  pressing Escape.</li>
+<li>Models an agent could only list once one of its sessions ran now appear
+  without reconnecting.</li>
+<li>
+<p>The demo has an OpenCode session, its models under two services and its
+  recorded cost.</p>
+</li>
+<li>
+<p><strong>A question from a read-only session opens to read, not to answer.</strong> The
+  app used to offer <strong>Answer</strong> for it, let you work through every question,
+  and refuse only at <strong>Submit</strong>. Now the line says <strong>Answer at the machine</strong>,
+  <strong>View</strong> shows the questions and their options on one page with nothing to
+  select, and the session list reads <strong>question at the machine</strong>. With an
+  older daemon the app decides by whether the session is read-only.</p>
+</li>
 </ul>
 <p>App 1.4, on TestFlight:</p>
 <ul>

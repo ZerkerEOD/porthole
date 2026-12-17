@@ -979,6 +979,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#opencodes-local-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenCode's local server
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#push-relay" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1223,6 +1234,17 @@
     <span class="md-ellipsis">
       
         Your own agents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#opencodes-local-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenCode's local server
       
     </span>
   </a>
@@ -1574,7 +1596,88 @@ the prompt behind <code>--</code>. The launcher is run without a shell unless it
 one, and a shell it names does not evaluate those values again.</p>
 <p>The key your launcher gives the CLI stays with the launcher. The daemon
 reads one variable of a running agent's environment, the one that names its
-home, and nothing else of it.</p>
+home, and nothing else of it. OpenCode is the one exception, described next.</p>
+<h2 id="opencodes-local-server">OpenCode's local server<a class="headerlink" href="#opencodes-local-server" title="Permanent link">&para;</a></h2>
+<p>OpenCode is not driven by keys typed into its terminal where that can be
+avoided: its terminal interface is a client of a local server, and the
+daemon asks that server. This is what the daemon reads and what it sends.</p>
+<p><strong>The database.</strong> Sessions are read from <code>opencode.db</code> in OpenCode's data
+folder, and in the folders you list under <code>[opencode] profiles</code>. The
+connection is read-only and refuses writes; the daemon never checkpoints
+the database, changes its journal or opens it as immutable. Like any reader
+of a SQLite database in write-ahead mode it maps the database's <code>-shm</code>
+file, and may create that file when OpenCode is not running. Nothing read
+is copied to another file.</p>
+<p><strong>Which servers.</strong> Only the server of a session whose data folder the
+daemon watches is ever contacted. The folder is established by identity:
+the server process holds <code>opencode.db</code> open, and that open file is compared
+with the watched database, so a process in a sandbox that sees the file
+under another path is matched correctly and one that merely has the same
+path is not. An OpenCode process in a folder you have not listed is not
+shown and its server is asked nothing.</p>
+<p><strong>The address.</strong> The port is a listening socket that the server process
+itself owns, on <code>127.0.0.1</code>. The daemon connects to that address and port
+whatever a URL would resolve to, uses no proxy and follows no redirect. A
+server in a network namespace of its own cannot be reached and is not.</p>
+<p><strong>The password.</strong> OpenCode protects its server with a password it makes
+itself: one per terminal interface started with <code>--standalone</code>, passed to
+the server process in its environment, and one for the background service,
+kept in <code>~/.local/state/opencode/service.json</code>. The daemon reads it from
+there (the one variable <code>OPENCODE_PASSWORD</code>, or the one field of that
+file), as the same user that runs OpenCode. It is kept in memory for as
+long as that server process lives, is never written to disk or to the log,
+and is never sent to the phone, the relay or anywhere but that server.</p>
+<p><strong>The requests.</strong> OpenCode's server does far more than the daemon uses: it
+can write files, run commands and hand out stored credentials. The daemon
+sends only the requests in a fixed table, and refuses any other before a
+connection is made:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>list the session's permission requests and questions</td>
+<td>what the app shows as waiting</td>
+</tr>
+<tr>
+<td>reply to one of them</td>
+<td><strong>Allow once</strong>, <strong>Always allow</strong>, <strong>Reject</strong>, and the answer to a question</td>
+</tr>
+<tr>
+<td>send a prompt, interrupt</td>
+<td>the input bar and <strong>Interrupt</strong></td>
+</tr>
+<tr>
+<td>set the session's agent, or its model and variant</td>
+<td>the mode and model sheets</td>
+</tr>
+<tr>
+<td>create a session</td>
+<td>starting one from the app with a model, a variant or an agent</td>
+</tr>
+<tr>
+<td>list agents, models and services</td>
+<td>checking a name before it is sent, and the model list</td>
+</tr>
+</tbody>
+</table>
+<p>Session and request ids are checked for their form before they become part
+of a path. The server accepts any agent or model name it is given and would
+set one that does not exist, so the daemon checks a name against the
+server's own lists first.</p>
+<p><strong>What this adds to what a phone can do.</strong> A paired phone could already
+type into an OpenCode session in a terminal. Through the server it can also
+answer a permission request or a question of a session that is in no
+terminal the daemon types into, and choose <strong>Always allow</strong>, which OpenCode
+saves as a rule for the project.</p>
+<p><strong>The launcher.</strong> <code>[opencode] launch</code> comes from <code>config.toml</code> only. What
+the app sends follows it as OpenCode's own arguments: a session id of
+OpenCode's form, and the prompt attached to its flag. A model, a variant
+and an agent are never put on a command line.</p>
 <h2 id="push-relay">Push relay<a class="headerlink" href="#push-relay" title="Permanent link">&para;</a></h2>
 <p>Push is off until <code>push.relay_url</code> names an https URL. At pairing the app
 generates an X25519 key pair and sends the public key; the daemon generates its

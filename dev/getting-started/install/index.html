@@ -1235,7 +1235,7 @@ user. It needs:</p>
 <li><code>tmux</code>, for sessions you want to control from the phone. (Crabitty, a
   terminal by Porthole's author, does the same without tmux, but is not
   publicly available yet.)</li>
-<li>At least one agent CLI on your <code>PATH</code>: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI) or <code>copilot</code>.</li>
+<li>At least one agent CLI on your <code>PATH</code>: <code>claude</code>, <code>codex</code>, <code>agy</code> (Antigravity CLI), <code>copilot</code> or <code>opencode</code> (version 2).</li>
 <li>A private address the phone can reach: the same Wi-Fi, or a VPN such as
   WireGuard, Tailscale or NetBird. The daemon never listens on a public address.</li>
 </ul>
@@ -1275,7 +1275,9 @@ optional; see the next section.</p>
 <p>Porthole reads each session's status, its prompts and the end of each turn
 itself, every three seconds, so nothing has to be installed in Claude Code,
 Codex, Antigravity CLI or Copilot CLI. Each of them can also be told to
-report its events to Porthole as they happen. Those are the hooks.</p>
+report its events to Porthole as they happen. Those are the hooks. OpenCode
+has none: Porthole asks OpenCode's own local server instead, and nothing is
+installed in it either.</p>
 <p><strong>With hooks you gain:</strong></p>
 <ul>
 <li>Notifications and status changes within a second, not about five seconds

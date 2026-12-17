@@ -669,6 +669,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#opencode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [opencode]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#agent-your-own-agents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1270,6 +1281,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#opencode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [opencode]
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#agent-your-own-agents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1536,12 +1558,12 @@ Codex, Antigravity CLI and Copilot CLI, and offers the repositories it has seen 
 <tr>
 <td><code>repos</code></td>
 <td>none</td>
-<td>Individual repositories offered in <strong>New session</strong> without scanning. <code>porthole add</code> records them in <code>repos.toml</code>; this key is for listing them by hand.</td>
+<td>Individual repositories offered in <strong>New session</strong> without scanning. <code>porthole add</code> records them in <code>repos.toml</code>; this key is for listing them by hand. A folder listed here is offered whether or not it is a git repository, so this is also where a working folder that is not one goes (<code>porthole add --folder</code> records one the same way).</td>
 </tr>
 <tr>
 <td><code>profiles</code></td>
 <td>none</td>
-<td>Extra agent home directories to watch for transcripts (a <code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>, Antigravity home or <code>COPILOT_HOME</code>), on top of <code>~/.claude</code>, <code>~/.codex</code>, <code>~/.gemini</code>, <code>~/.copilot</code> and anything a running process is using.</td>
+<td>Extra agent home directories to watch for transcripts (a <code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>, Antigravity home or <code>COPILOT_HOME</code>), on top of <code>~/.claude</code>, <code>~/.codex</code>, <code>~/.gemini</code>, <code>~/.copilot</code> and anything a running process is using. OpenCode's data folders go under <a href="#opencode"><code>[opencode] profiles</code></a>.</td>
 </tr>
 </tbody>
 </table>
@@ -1572,6 +1594,37 @@ Codex, Antigravity CLI and Copilot CLI, and offers the repositories it has seen 
 </tr>
 </tbody>
 </table>
+<h3 id="opencode"><code>[opencode]</code><a class="headerlink" href="#opencode" title="Permanent link">&para;</a></h3>
+<p><code>enabled</code>, <code>binary</code> (default <code>opencode</code>) and <code>models</code> as above; a model is
+named <code>service/model</code>. Two more keys are for OpenCode run from a wrapper of
+your own, a sandbox for instance:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>launch</code></td>
+<td>not set</td>
+<td>The command that starts a session from the app, as a list, in place of <code>binary</code>. The daemon adds OpenCode's own arguments after it (<code>-s &lt;session&gt;</code>, <code>--prompt=…</code>), so the wrapper has to pass its arguments on. It has to be a program: a shell function needs a small script around it. Nothing the app sends is placed before it.</td>
+</tr>
+<tr>
+<td><code>profiles</code></td>
+<td>not set</td>
+<td>More data folders to read sessions from, beside <code>~/.local/share/opencode</code>: where a wrapper keeps OpenCode's <code>opencode.db</code>. The first one is the folder <code>launch</code> uses, and a session can only be resumed from the app when it is kept there (or, without <code>launch</code>, in the default folder).</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[opencode]</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"/home/me/bin/opencode-sandboxed"</span><span class="p">]</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">profiles</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"~/.local/share/opencode-sandbox/share"</span><span class="p">]</span>
+</code></pre></div>
+<p>A running session whose data folder is not listed is not shown, and nothing
+is asked of its server. See <a href="../sessions/#opencode">OpenCode</a>.</p>
 <h3 id="agent-your-own-agents"><code>[[agent]]</code>: your own agents<a class="headerlink" href="#agent-your-own-agents" title="Permanent link">&para;</a></h3>
 <p>An agent of your own is one of the built-in agents' CLIs run from another
 home directory, shown and counted under its own name. The usual case is
@@ -1581,16 +1634,16 @@ starts <code>claude</code>. Without an <code>[[agent]]</code> table such a sessi
 Claude; with one it has its own label and colour in the app, its own history,
 its own entry under <strong>New session</strong> and its own token counts under
 <strong>Accounts &amp; usage</strong>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[[agent]]</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">id</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"local"</span><span class="w">                   </span><span class="c1"># in session keys and on the command line</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">label</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"Local model"</span><span class="w">             </span><span class="c1"># what the app shows</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">base</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude"</span><span class="w">                  </span><span class="c1"># the built-in agent whose CLI this is</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">home</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/.claude-local"</span><span class="w">         </span><span class="c1"># that CLI's home directory for this agent</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fish"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude-local $argv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">]</span><span class="w">   </span><span class="c1"># how to start one</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"qwen3-coder"</span><span class="p">]</span><span class="w">           </span><span class="c1"># offered under New session</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">color</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"#7AA2F7"</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="n">price_in</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="mf">0.20</span><span class="w">                   </span><span class="c1"># per million tokens, for an estimated cost</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="n">price_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.60</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[[agent]]</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">id</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"local"</span><span class="w">                   </span><span class="c1"># in session keys and on the command line</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">label</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"Local model"</span><span class="w">             </span><span class="c1"># what the app shows</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">base</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude"</span><span class="w">                  </span><span class="c1"># the built-in agent whose CLI this is</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">home</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/.claude-local"</span><span class="w">         </span><span class="c1"># that CLI's home directory for this agent</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fish"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude-local $argv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">]</span><span class="w">   </span><span class="c1"># how to start one</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"qwen3-coder"</span><span class="p">]</span><span class="w">           </span><span class="c1"># offered under New session</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">color</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"#7AA2F7"</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">price_in</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="mf">0.20</span><span class="w">                   </span><span class="c1"># per million tokens, for an estimated cost</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">price_out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.60</span>
 </code></pre></div>
 <p>Repeat the table for each agent.</p>
 <table>
@@ -1665,9 +1718,9 @@ only supplies the values of the flags after it, and those are checked as
 they are for the built-in agents. Keys stay in the launcher: the daemon
 never reads them.</p>
 <p>How a launcher receives the flags depends on what it is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fish"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude-local $argv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">]</span><span class="w">   </span><span class="c1"># a fish function; the "--" is required</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"bash"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s1">'my-launcher "$@"'</span><span class="p">,</span><span class="w"> </span><span class="s2">"launch"</span><span class="p">]</span><span class="w">  </span><span class="c1"># through bash; "launch" fills $0</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"/home/me/bin/claude-local"</span><span class="p">]</span><span class="w">                 </span><span class="c1"># a script that ends in: exec claude "$@"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"fish"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude-local $argv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">]</span><span class="w">   </span><span class="c1"># a fish function; the "--" is required</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"bash"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s1">'my-launcher "$@"'</span><span class="p">,</span><span class="w"> </span><span class="s2">"launch"</span><span class="p">]</span><span class="w">  </span><span class="c1"># through bash; "launch" fills $0</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">launch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"/home/me/bin/claude-local"</span><span class="p">]</span><span class="w">                 </span><span class="c1"># a script that ends in: exec claude "$@"</span>
 </code></pre></div>
 <p>Two things to check in the launcher itself. If it passes its own <code>--model</code>
 before the arguments it is given, a model picked in the app arrives as a
@@ -1859,13 +1912,13 @@ the daemon reads it from there.</p>
 <h2 id="reloading">Reloading<a class="headerlink" href="#reloading" title="Permanent link">&para;</a></h2>
 <p>The daemon reloads <code>repos.toml</code> and the <code>workspaces</code> list when <code>porthole add</code>
 or <code>porthole remove</code> asks it to, or on <code>SIGHUP</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-s<span class="w"> </span>HUP<span class="w"> </span>porthole<span class="w">      </span><span class="c1"># Linux</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">kill</span><span class="w"> </span>-HUP<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>pgrep<span class="w"> </span>-u<span class="w"> </span><span class="s2">"</span><span class="nv">$USER</span><span class="s2">"</span><span class="w"> </span>-f<span class="w"> </span><span class="s1">'porthole serve'</span><span class="k">)</span><span class="s2">"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-s<span class="w"> </span>HUP<span class="w"> </span>porthole<span class="w">      </span><span class="c1"># Linux</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">kill</span><span class="w"> </span>-HUP<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>pgrep<span class="w"> </span>-u<span class="w"> </span><span class="s2">"</span><span class="nv">$USER</span><span class="s2">"</span><span class="w"> </span>-f<span class="w"> </span><span class="s1">'porthole serve'</span><span class="k">)</span><span class="s2">"</span>
 </code></pre></div>
 <p>Every other key (<code>port</code>, <code>listen</code>, <code>profiles</code>, the provider, <code>[[agent]]</code>,
 hook, cswap and push sections) needs a restart:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span>restart<span class="w"> </span>porthole<span class="w">                                              </span><span class="c1"># Linux</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>launchctl<span class="w"> </span>kickstart<span class="w"> </span>-k<span class="w"> </span><span class="s2">"gui/</span><span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span><span class="s2">/io.zerkersec.porthole.daemon"</span><span class="w">            </span><span class="c1"># macOS</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>systemctl<span class="w"> </span>--user<span class="w"> </span>restart<span class="w"> </span>porthole<span class="w">                                              </span><span class="c1"># Linux</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>launchctl<span class="w"> </span>kickstart<span class="w"> </span>-k<span class="w"> </span><span class="s2">"gui/</span><span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span><span class="s2">/io.zerkersec.porthole.daemon"</span><span class="w">            </span><span class="c1"># macOS</span>
 </code></pre></div>
 <h2 id="paths">Paths<a class="headerlink" href="#paths" title="Permanent link">&para;</a></h2>
 <table>

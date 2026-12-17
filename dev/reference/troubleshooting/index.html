@@ -1205,7 +1205,7 @@ close within a second and its token stops working.</dd>
 <dl>
 <dt><strong>A session is read-only</strong></dt>
 <dd>Only sessions running inside tmux or a Crabitty window can be controlled.
-Start them with <code>porthole wrap claude</code> (or <code>codex</code>, <code>antigravity</code>, <code>copilot</code>), in a Crabitty window,
+Start them with <code>porthole wrap claude</code> (or <code>codex</code>, <code>antigravity</code>, <code>copilot</code>, <code>opencode</code>), in a Crabitty window,
 or from the app's <strong>New session</strong>. A finished session can be restarted in
 a terminal with <strong>Resume in tmux…</strong> or <strong>Resume in Crabitty…</strong>. An agent in
 a Crabitty window that still shows read-only: run <code>porthole doctor</code>,
@@ -1221,6 +1221,29 @@ using another <code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code> or <code>C
 while it runs;
 add the directory to <code>profiles</code> in config.toml to watch it always. Check
 <code>porthole sessions</code>.</dd>
+<dt><strong>An OpenCode session is missing</strong></dt>
+<dd>OpenCode's sessions are read from <code>~/.local/share/opencode/opencode.db</code>.
+OpenCode started from a wrapper (a sandbox, for one) keeps its database
+elsewhere, and unlike the other agents the running process does not say
+where: list the folder under
+<a href="../../guide/config/#opencode"><code>[opencode] profiles</code></a>. <code>porthole doctor</code>
+lists the folders it reads and says <strong>NOT READ</strong> for a database from a
+version of OpenCode it does not know; Porthole reads OpenCode 2. A
+terminal interface that has not been given a prompt yet has no session,
+and shows as starting until it has. With two OpenCode windows in one
+folder, started outside the app, the daemon can only work out which
+shows which session: after a daemon restart the two may be swapped
+until each is used again.</dd>
+<dt><strong>An OpenCode request or question does not appear, or a switch is refused</strong></dt>
+<dd>Those go through OpenCode's own server on <code>127.0.0.1</code>. The daemon finds
+it from the running process, so it has to run as the same user, and a
+server in a network namespace of its own cannot be reached: a sandbox
+has to share the host's network for this. "cannot be reached through
+its own service" in the app means exactly that; the session is still
+shown and typing still works. A model or variant is refused when the
+session's server does not list it: a server lists the services it has a
+key for, so one started without a key does not offer that service's
+models. See <a href="../../guide/sessions/#opencode">OpenCode</a>.</dd>
 <dt><strong>A session of my own agent shows as Claude</strong></dt>
 <dd>Claude Code run from another home against your own server is plain
 Claude to the daemon until an
