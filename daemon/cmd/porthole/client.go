@@ -26,6 +26,7 @@ import (
 func clientCmd() *cobra.Command {
 	var host, fp, token, code, name string
 	var port, seconds int
+	var full bool
 	c := &cobra.Command{
 		Use:    "client [type [json-payload]]...",
 		Short:  "Developer WebSocket client (pair with --code, then send messages)",
@@ -113,7 +114,7 @@ func clientCmd() *cobra.Command {
 				var m server.Message
 				_ = json.Unmarshal(data, &m)
 				pl := string(m.Payload)
-				if len(pl) > 1500 {
+				if !full && len(pl) > 1500 {
 					pl = pl[:1500] + "…"
 				}
 				fmt.Printf("<- %s %s %s\n", m.Type, m.ID, pl)
@@ -127,5 +128,6 @@ func clientCmd() *cobra.Command {
 	c.Flags().StringVar(&code, "code", "", "pairing code (pairs first, prints the token)")
 	c.Flags().StringVar(&name, "name", "dev-client", "device name when pairing")
 	c.Flags().IntVar(&seconds, "seconds", 5, "how long to listen")
+	c.Flags().BoolVar(&full, "full", false, "print each message whole, however long")
 	return c
 }

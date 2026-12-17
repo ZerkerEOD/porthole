@@ -216,6 +216,28 @@ func TestParserErrors(t *testing.T) {
 	}
 }
 
+// What the CLI tells the model by itself (a background command or subagent
+// has finished) is a note in the transcript; its notes about the model's
+// instructions are not shown.
+func TestParserBackgroundResults(t *testing.T) {
+	_, path, w := tempStore(t)
+	src := Provider{}.OpenSource(ref(path, fxSession), false)
+	ps := NewParser()
+	events(t, src, ps)
+	now := time.Now().UnixMilli()
+	run(t, w, `insert into session_message values ('msg_s1', ?, 'synthetic', 300, ?, ?, '{"time":{"created":1},"text":"<background-result kind=\"shell\">ok</background-result>","description":"go test ./...","metadata":{"source":"shell","shellID":"sh_1","state":"completed"}}')`, fxSession, now, now)
+	run(t, w, `insert into session_message values ('msg_s2', ?, 'synthetic', 301, ?, ?, '{"time":{"created":1},"text":"<background-result kind=\"subagent\">found</background-result>","description":"Trace the paths","metadata":{"source":"subagent","agent":"Explore","state":"completed"}}')`, fxSession, now, now)
+	run(t, w, `insert into session_message values ('msg_s3', ?, 'system', 302, ?, ?, '{"time":{"created":1},"text":"Today is another day","description":"Instructions updated: core/date","metadata":{"notice":"instructions"}}')`, fxSession, now, now)
+	run(t, w, `insert into session_message values ('msg_s4', ?, 'synthetic', 303, ?, ?, '{"time":{"created":1},"text":"something a later version adds"}')`, fxSession, now, now)
+	evs, _ := events(t, src, ps)
+	if got := types(evs); got != "system busy system busy" {
+		t.Fatalf("got %s", got)
+	}
+	if evs[0].Level != "info" || evs[0].Text != "Background command completed: go test ./..." || evs[2].Text != "Subagent completed: Trace the paths" {
+		t.Errorf("notes: %q, %q (level %q)", evs[0].Text, evs[2].Text, evs[0].Level)
+	}
+}
+
 // Messages that were delivered and are gone make the source start over.
 func TestSourceResetsWhenMessagesGo(t *testing.T) {
 	_, path, w := tempStore(t)

@@ -2,6 +2,8 @@ package opencode
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -30,6 +32,42 @@ type permissionRequest struct {
 	Resources []string `json:"resources"`
 	Save      []string `json:"save"`
 	Message   string   `json:"message"`
+	// Source names the tool call the request is for.
+	Source struct {
+		Type      string `json:"type"`
+		MessageID string `json:"messageID"`
+		ID        string `json:"id"`
+	} `json:"source"`
+}
+
+// command returns the command of the shell call a request is for, as the
+// model wrote it. The request itself lists the commands the CLI took the
+// line apart into, without what joins them (a cd before them, a pipe, an
+// "or else"), and the owner decides on the line that will run.
+func (p permissionRequest) command(sessionRef string) string {
+	if p.Action != "shell" || p.Source.Type != "tool" || p.Source.MessageID == "" || p.Source.ID == "" {
+		return ""
+	}
+	dbPath, id, ok := parseRef(sessionRef)
+	if !ok {
+		return ""
+	}
+	var data string
+	err := storeFor(dbPath).query(func(ctx context.Context, db *sql.DB) error {
+		return db.QueryRowContext(ctx, "select data from session_part where session_id = ? and message_id = ? and type = 'tool' and call_id = ?", id, p.Source.MessageID, p.Source.ID).Scan(&data)
+	})
+	if err != nil {
+		return ""
+	}
+	var t struct {
+		State struct {
+			Input struct {
+				Command string `json:"command"`
+			} `json:"input"`
+		} `json:"state"`
+	}
+	_ = json.Unmarshal([]byte(data), &t)
+	return strings.TrimSpace(t.State.Input.Command)
 }
 
 type formOption struct {
@@ -104,7 +142,8 @@ func (Provider) Asks(ctx context.Context, t provider.Target) ([]provider.Ask, er
 		if len(p.Save) > 0 {
 			always += " " + strings.Join(p.Save, ", ") + " in this project"
 		}
-		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: p.Message, Detail: strings.Join(p.Resources, "\n"), Options: []string{"Allow once", always, "Reject"}, Allow: optionOnce, Deny: optionReject})
+		detail := firstNonEmpty(p.command(t.Ref), strings.Join(p.Resources, "\n"))
+		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: p.Message, Detail: detail, Options: []string{"Allow once", always, "Reject"}, Allow: optionOnce, Deny: optionReject})
 	}
 	path, _ = sessionPath(t.SessionID, "/form")
 	var forms struct {

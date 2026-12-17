@@ -11,8 +11,14 @@ import (
 // when a CLI is updated or an account's plan does, so this is slow.
 const modelsEvery = 6 * time.Hour
 
-// maxModels bounds a list sent to the app.
-const maxModels = 60
+// maxModels bounds a list sent to the app, and for an agent that fronts
+// several services what one service may take of it, so that a service with
+// a long list does not push the others out. maxModelsInAll bounds such an
+// agent's whole list.
+const (
+	maxModels      = 60
+	maxModelsInAll = 4 * maxModels
+)
 
 // Models returns the models the app offers when starting a session of a
 // provider: the list from the configuration when there is one, otherwise
@@ -73,14 +79,16 @@ func (r *Registry) RefreshModels(ctx context.Context) {
 		}
 		var list []provider.Model
 		have := map[string]bool{}
+		inGroup := map[string]int{}
 		for _, m := range ml.Models(ctx, provider.ModelEnv{Binary: r.Binary(p), ProfileDir: dir, Seen: r.seenModels(p.Name())}) {
-			if len(list) >= maxModels {
+			if len(list) >= maxModelsInAll {
 				break
 			}
-			if have[m.ID] || !provider.ValidModel(p, m.ID) {
+			if have[m.ID] || !provider.ValidModel(p, m.ID) || inGroup[m.Group] >= maxModels {
 				continue
 			}
 			have[m.ID] = true
+			inGroup[m.Group]++
 			list = append(list, m)
 		}
 		if ctx.Err() != nil {

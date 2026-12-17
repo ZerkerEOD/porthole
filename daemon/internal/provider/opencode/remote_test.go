@@ -140,6 +140,22 @@ func TestRemoteAsksAndAnswers(t *testing.T) {
 	}
 	f.mu.Lock()
 	f.perms = []permissionRequest{{ID: "per_1", SessionID: fxSession, Action: "shell", Resources: []string{"date -u +%s"}, Save: []string{"date *"}}, {ID: "../evil", Action: "shell"}}
+	// A request that names its tool call shows the line the model wrote,
+	// not the commands the CLI took it apart into; one that names a call
+	// the database does not hold falls back to those.
+	whole := permissionRequest{ID: "per_2", SessionID: fxSession, Action: "shell", Resources: []string{"date -u", "head -1"}}
+	whole.Source.Type, whole.Source.MessageID, whole.Source.ID = "tool", "msg_27ec64919001WwcUQ5CR281H9M", "5xPxYFQKtQTsGoFo6JlIzilWXkM2y1Za"
+	if got := whole.command(tg.Ref); got != "date -u +%s" {
+		t.Errorf("command of the call = %q", got)
+	}
+	whole.Source.ID = "no-such-call"
+	if got := whole.command(tg.Ref); got != "" {
+		t.Errorf("command of a call that is not there = %q", got)
+	}
+	whole.Action = "edit"
+	if got := whole.command(tg.Ref); got != "" {
+		t.Errorf("command of an edit = %q", got)
+	}
 	f.forms = []map[string]any{fm, {"id": "frm_2", "title": "Number", "fields": []map[string]any{{"key": "n", "type": "number"}}}}
 	f.mu.Unlock()
 	f.took()

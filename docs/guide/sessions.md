@@ -51,7 +51,9 @@ that needs the terminal:
 
 - A permission request shows OpenCode's own three choices: **Allow once**,
   **Always allow** (with the pattern OpenCode would save, for this project)
-  and **Reject**.
+  and **Reject**. For a shell command the card shows the whole line the
+  model wrote, with what joins its parts (a `cd` in front, a pipe), and
+  not only the commands OpenCode asks about.
 - A request or a question can be answered for a session that is read-only.
   Its input bar, its terminal view and its mode and model stay read-only,
   as for every agent.
@@ -67,7 +69,9 @@ How the server is found and what is sent to it is in
 `opencode.jsonc`), and the app lists models under the service that runs
 them. The list is what a running session's server offers, so it is complete
 once one OpenCode session runs; before that the app offers the models of
-your recent sessions. A model's variants are its efforts. Usage is counted
+your recent sessions. A service's list is cut at 60 models, the ones your
+sessions used first; any other can be named by hand. A model's variants
+are its efforts. Usage is counted
 from what OpenCode recorded for each reply, tokens and cost, and shown by
 service and model. Porthole holds no key for any of those services and asks
 none of them anything.

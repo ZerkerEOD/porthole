@@ -60,6 +60,36 @@ func TestModelsAreReadOnceAndKept(t *testing.T) {
 	}
 }
 
+// An agent that fronts several services: one service's long list does not
+// push the others out of what the app is sent.
+func TestModelsKeepEveryServicesShare(t *testing.T) {
+	f := &providertest.Fake{ID: "fake", Home: t.TempDir(), CapsV: provider.Caps{TranscriptStatus: true}}
+	var answer []provider.Model
+	for i := 0; i < 3*maxModels; i++ {
+		answer = append(answer, provider.Model{ID: "big-" + string(rune('a'+i/26)) + string(rune('a'+i%26)), Group: "Big"})
+	}
+	answer = append(answer, provider.Model{ID: "small-1", Group: "Small"}, provider.Model{ID: "small-2", Group: "Small"})
+	p := listingFake{f, func(provider.ModelEnv) []provider.Model { return answer }}
+	r := NewWith(config.Default(), slog.New(slog.NewTextHandler(io.Discard, nil)), []provider.Provider{p})
+	r.RefreshModels(t.Context())
+	got := r.Models("fake")
+	in := map[string]int{}
+	for _, m := range got {
+		in[m.Group]++
+	}
+	if in["Big"] != maxModels || in["Small"] != 2 {
+		t.Fatalf("models by service = %v", in)
+	}
+	// Without services the list is bounded as a whole, as before.
+	for i := range answer {
+		answer[i].Group = ""
+	}
+	r.RefreshModels(t.Context())
+	if got := r.Models("fake"); len(got) != maxModels {
+		t.Fatalf("an ungrouped list has %d models", len(got))
+	}
+}
+
 func TestConfiguredModelsReplaceTheList(t *testing.T) {
 	cfg := config.Default()
 	cfg.Claude.Models = []string{"opus[1m]", "--nope", "claude-fable-5-2"}

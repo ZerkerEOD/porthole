@@ -162,8 +162,29 @@ func (p *Parser) message(r record, base transcript.Event) []transcript.Event {
 		ev := base
 		ev.Type = transcript.TypeCompact
 		return []transcript.Event{ev}
+	case "synthetic":
+		// What the CLI tells the model by itself: a command or a subagent
+		// left in the background has finished. It starts the next reply, so
+		// the transcript says what did.
+		var s struct {
+			Description string `json:"description"`
+			Metadata    struct {
+				Source string `json:"source"`
+				State  string `json:"state"`
+			} `json:"metadata"`
+		}
+		_ = json.Unmarshal(r.Data, &s)
+		what := map[string]string{"shell": "Background command", "subagent": "Subagent"}[s.Metadata.Source]
+		if what == "" || s.Description == "" {
+			return nil
+		}
+		ev := base
+		ev.Type, ev.Level = transcript.TypeSystem, "info"
+		ev.Text, ev.Truncated = transcript.Clip(what + " " + firstNonEmpty(s.Metadata.State, "finished") + ": " + s.Description)
+		return []transcript.Event{ev, status(base, transcript.StatusBusy)}
 	}
-	// system, synthetic, shell and whatever a later version adds: not shown.
+	// system (the CLI's notes to the model about its instructions), shell
+	// and whatever a later version adds: not shown.
 	return nil
 }
 
