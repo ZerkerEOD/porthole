@@ -93,6 +93,8 @@ App, next build:
   pressing Escape.
 - Models an agent could only list once one of its sessions ran now appear
   without reconnecting.
+- The demo has an OpenCode session, its models under two services and its
+  recorded cost.
 
 - **A question from a read-only session opens to read, not to answer.** The
   app used to offer **Answer** for it, let you work through every question,

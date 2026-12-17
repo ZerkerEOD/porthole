@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porthole/providers.dart';
 import 'package:porthole/demo/demo_client.dart';
 import 'package:porthole/demo/fixture.dart' as fx;
 import 'package:porthole/models.dart';
@@ -35,16 +36,22 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     expect(c.online, isTrue);
     expect(c.daemonName, 'demo-box');
-    expect(c.sessions.keys, containsAll([fx.claude1, fx.claude2, fx.codex1, fx.claude0, fx.codex0, fx.antigravity0, fx.copilot0, fx.local0]));
+    expect(c.sessions.keys, containsAll([fx.claude1, fx.claude2, fx.codex1, fx.opencode1, fx.claude0, fx.codex0, fx.antigravity0, fx.copilot0, fx.local0]));
     // The owner's own agent is listed after its base, in its own colour.
-    expect(c.providers.keys.toList(), ['claude', 'local', 'codex', 'antigravity', 'copilot']);
+    expect(c.providers.keys.toList(), ['claude', 'local', 'codex', 'antigravity', 'copilot', 'opencode']);
+    // OpenCode fronts other services: its models say which one runs them,
+    // and its modes are its own agents.
+    expect(modelGroups(c.provider('opencode').models).map((g) => '${g.$1}: ${g.$2.length}'), ['Hosted: 3', 'Workstation: 1']);
+    expect(c.provider('opencode').caps.modes, ['build', 'plan']);
+    expect(c.sessions[fx.opencode1]?.permissionMode, 'build');
+    expect((await c.subscribe(fx.opencode1)).$1.where((e) => e.type == 'tool.use').map((e) => e.tool?.name), ['read', 'edit', 'shell']);
     expect(c.provider('local').base, 'claude');
     expect(c.provider('local').label, 'Local model');
     expect(c.sessions[fx.claude2]?.status, 'waiting_input');
     expect(c.sessions.values.where((s) => !s.running).length, 5, reason: 'five history entries');
     expect(c.provider('antigravity').caps.modes, ['default', 'accept-edits', 'plan', 'auto']);
     expect(c.provider('copilot').caps.modes, ['interactive', 'plan', 'autopilot']);
-    expect(c.startableProviders.map((p) => p.id), ['claude', 'local', 'codex', 'antigravity', 'copilot']);
+    expect(c.startableProviders.map((p) => p.id), ['claude', 'local', 'codex', 'antigravity', 'copilot', 'opencode']);
     final (evs, more) = await c.subscribe(fx.claude1);
     expect(more, isFalse);
     expect(evs.map((e) => e.type), containsAll(['assistant.thinking', 'tool.use', 'tool.result']));
@@ -71,7 +78,7 @@ void main() {
     expect(c.sessions[fx.codex1]?.terminal, 'tmux');
 
     var ts = await c.listTerminals();
-    expect(ts.map((t) => '${t.terminal}:${t.name}'), ['crabitty:daemon', 'crabitty:app', 'tmux:ph-codex-1', 'tmux:scratch']);
+    expect(ts.map((t) => '${t.terminal}:${t.name}'), ['crabitty:daemon', 'crabitty:app', 'tmux:ph-codex-1', 'tmux:scratch', 'tmux:ph-opencode-1']);
     // Every running agent of the machine has its pane in the list.
     final agentPanes = {for (final t in ts) for (final p in t.panes) if (p.kind == 'agent') p.sessionKey: p.paneId};
     for (final s in c.sessions.values.where((s) => s.running)) {
@@ -186,6 +193,10 @@ void main() {
     expect(find.byKey(const ValueKey('usage-claude')), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('usage-local')), 300, scrollable: find.byType(Scrollable).last);
     expect(find.descendant(of: find.byKey(const ValueKey('usage-local')), matching: find.text('Cost (estimate)')), findsOneWidget);
+    // OpenCode's cost is its own record, and its models stand under their service.
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('usage-opencode')), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.descendant(of: find.byKey(const ValueKey('usage-opencode')), matching: find.text('Cost')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('usage-opencode')), matching: find.byKey(const ValueKey('usage-group-Hosted'))), findsOneWidget);
 
     await store.remove(fx.demoDaemonInfo());
     await store.remove(fx.demoBuildBoxInfo());

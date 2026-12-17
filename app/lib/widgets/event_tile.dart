@@ -330,7 +330,7 @@ class _ToolCard extends StatelessWidget {
       // Agents name the same arguments differently ("command", "CommandLine",
       // "file_path", "Path"), so keys are compared without case.
       final byKey = {for (final e in i.entries) '${e.key}'.toLowerCase(): e.value};
-      for (final k in ['command', 'commandline', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt']) {
+      for (final k in ['command', 'commandline', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt', 'code', 'id']) {
         final v = byKey[k];
         if (v is String && v.isNotEmpty) return v;
       }
@@ -387,6 +387,7 @@ class _ToolCard extends StatelessWidget {
       case 'Bash':
       case 'bash':
       case 'shell':
+      case 'execute':
       case 'run_command':
         return Icons.terminal;
       case 'Read':

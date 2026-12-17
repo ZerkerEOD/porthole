@@ -77,6 +77,10 @@ const claude0 = 'claude:demo-claude-0';
 const codex0 = 'codex:demo-codex-0';
 const antigravity0 = 'antigravity:demo-antigravity-0';
 const copilot0 = 'copilot:demo-copilot-0';
+
+/// A running OpenCode session on demo-box: an agent that fronts several
+/// services, so its models are listed under the service that runs them.
+const opencode1 = 'opencode:demo-opencode-1';
 // An agent the owner of demo-box defined: Claude Code run from a second
 // home against a model server of their own.
 const local0 = 'local:demo-local-0';
@@ -93,7 +97,7 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
       'version': '0.9.0-demo',
       'protocol': 1,
       'device': 'demo',
-      'features': {'claude': true, 'codex': true, 'antigravity': true, 'copilot': true, 'push': false, 'tmux': true, 'close': true, 'terminals': true},
+      'features': {'claude': true, 'codex': true, 'antigravity': true, 'copilot': true, 'opencode': machine != demoBuildBoxId, 'push': false, 'tmux': true, 'close': true, 'terminals': true},
       // demo-box has both terminals, and starts new sessions in Crabitty;
       // build-box has tmux only.
       'terminals': [
@@ -162,6 +166,22 @@ Map<String, dynamic> hello([String machine = demoDaemonId]) => {
             {'id': 'mai-code-2-flash'},
           ],
         },
+        // OpenCode fronts other services: a model is service/model, a
+        // model's variants are its efforts, and its agents are its modes.
+        if (machine != demoBuildBoxId)
+          {
+            'id': 'opencode',
+            'label': 'OpenCode',
+            'enabled': true,
+            'installed': true,
+            'caps': {'approvals': true, 'questions': true, 'modes': ['build', 'plan'], 'mode_switch': true, 'model_switch': true, 'effort_switch': true},
+            'models': [
+              {'id': 'hosted/atlas-large', 'label': 'Atlas Large', 'group': 'Hosted', 'efforts': ['low', 'high', 'max']},
+              {'id': 'hosted/atlas-flash', 'label': 'Atlas Flash', 'group': 'Hosted'},
+              {'id': 'hosted/coder-pro', 'label': 'Coder Pro', 'group': 'Hosted', 'efforts': ['low', 'medium', 'high']},
+              {'id': 'workstation/coder-32b', 'label': 'Coder 32B', 'group': 'Workstation'},
+            ],
+          },
       ],
       'sessions': sessions(machine),
       'permissions': <Map<String, dynamic>>[],
@@ -288,6 +308,21 @@ List<Map<String, dynamic>> terminals([String machine = demoDaemonId]) {
         },
       ],
     },
+    {
+      'terminal': 'tmux',
+      'name': 'ph-opencode-1',
+      'id': r'$7',
+      'attached': 0,
+      'started_here': true,
+      'tabs': [
+        {
+          'id': '@8',
+          'name': 'opencode',
+          'index': 0,
+          'panes': [pane('%10', program: 'opencode', cwd: '/home/dev/src/porthole/daemon', kind: 'agent', session: opencode1)],
+        },
+      ],
+    },
   ];
 }
 
@@ -406,6 +441,28 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'last_prompt': 'The reconnect test fails about one run in ten; find out why',
       'started_at': _iso(const Duration(hours: 1, minutes: 10)),
       'updated_at': _iso(const Duration(minutes: 12)),
+    },
+    {
+      'key': opencode1,
+      'id': 'demo-opencode-1',
+      'provider': 'opencode',
+      'title': 'Add a --json flag to the sessions command',
+      'cwd': '/home/dev/src/porthole/daemon',
+      'repo': 'porthole/daemon',
+      'branch': 'feat/sessions-json',
+      'status': 'idle',
+      'permission_mode': 'build',
+      'usage': {'input_tokens': 96000, 'output_tokens': 5200, 'cache_read_tokens': 1240000, 'total_cost_usd': 0.21},
+      'running': true,
+      'controllable': true,
+      'pane_id': '%10',
+      'tmux_session': 'ph-opencode-1',
+      'terminal': 'tmux',
+      'model': 'hosted/atlas-large',
+      'last_prompt': 'Add a --json flag to porthole sessions so scripts can read the list',
+      'started_at': _iso(const Duration(minutes: 48)),
+      'updated_at': _iso(const Duration(minutes: 20)),
+      'spawned': true,
     },
     {
       'key': claude0,
@@ -631,6 +688,22 @@ List<Map<String, dynamic>> transcript(String key) {
         _ev(3, 'tool.result', const Duration(days: 7, minutes: 58), result: {'tool_use_id': 'call_1', 'is_error': false}, text: '7\n<shellId: 0 completed with exit code 0>'),
         _ev(4, 'assistant.text', const Duration(days: 7), text: 'Seven TODO comments remain, five of them in `internal/core`.'),
       ];
+    case opencode1:
+      return [
+        _ev(1, 'user', const Duration(minutes: 48), text: 'Add a --json flag to `porthole sessions` so scripts can read the list.'),
+        _ev(2, 'assistant.thinking', const Duration(minutes: 47, seconds: 50), text: 'The command prints a table from the daemon\'s answer. The answer is already a list of sessions with JSON tags, so the flag only has to skip the table and encode what came back.'),
+        _ev(3, 'tool.use', const Duration(minutes: 47, seconds: 40), tool: {'id': 'call_o1', 'name': 'read', 'input': {'path': 'cmd/porthole/main.go', 'offset': 410, 'limit': 60}}),
+        _ev(4, 'tool.result', const Duration(minutes: 47, seconds: 38), result: {'tool_use_id': 'call_o1', 'is_error': false}, text: 'func sessionsCmd() *cobra.Command {\n\treturn &cobra.Command{\n\t\tUse:   "sessions",\n\t\tShort: "List the sessions the daemon knows",\n\t\t// ... 41 more lines'),
+        _ev(5, 'tool.use', const Duration(minutes: 46), tool: {
+          'id': 'call_o2',
+          'name': 'edit',
+          'input': {'path': 'cmd/porthole/main.go', 'oldString': '\t\t\tprintSessions(cmd.OutOrStdout(), list)', 'newString': '\t\t\tif asJSON {\n\t\t\t\treturn json.NewEncoder(cmd.OutOrStdout()).Encode(list)\n\t\t\t}\n\t\t\tprintSessions(cmd.OutOrStdout(), list)'},
+        }),
+        _ev(6, 'tool.result', const Duration(minutes: 45, seconds: 58), result: {'tool_use_id': 'call_o2', 'is_error': false}, text: 'Edit applied successfully.'),
+        _ev(7, 'tool.use', const Duration(minutes: 21), tool: {'id': 'call_o3', 'name': 'shell', 'input': {'command': 'go build ./... && go run ./cmd/porthole sessions --json | head -c 120'}}),
+        _ev(8, 'tool.result', const Duration(minutes: 20, seconds: 30), result: {'tool_use_id': 'call_o3', 'is_error': false}, text: '[{"key":"claude:3f0c…","provider":"claude","title":"Add rate limiting to the pairing endpoint","status":"busy",'),
+        _ev(9, 'assistant.text', const Duration(minutes: 20), text: '`porthole sessions --json` now prints the list as the daemon sends it, one JSON array. The table stays the default. I have not added it to the docs yet; say the word and I will.'),
+      ];
     case bbClaude1:
       return [
         _ev(1, 'user', const Duration(minutes: 9), text: 'The CI job downloads every Go module on each run; cache them.'),
@@ -765,6 +838,22 @@ Map<String, dynamic> screen(String key, {int tick = 0, bool busy = true, String 
       lines[23] = '\x1b[2m>\x1b[0m $typed';
       return _pane(lines, typed);
   }
+  if (key.startsWith('opencode:')) {
+    lines[0] = '\x1b[1m OpenCode\x1b[0m';
+    if (key == opencode1) {
+      lines[2] = '\x1b[2m┃\x1b[0m Add a --json flag to `porthole sessions` so scripts can read the list.';
+      lines[4] = '\x1b[2m→ read\x1b[0m cmd/porthole/main.go';
+      lines[5] = '\x1b[2m← edit\x1b[0m cmd/porthole/main.go';
+      lines[6] = '\x1b[2m\$\x1b[0m go build ./... && go run ./cmd/porthole sessions --json | head -c 120';
+      lines[8] = '`porthole sessions --json` now prints the list as the daemon sends it,';
+      lines[9] = 'one JSON array. The table stays the default.';
+    }
+    lines[11] = working;
+    lines[20] = _rule;
+    lines[21] = '\x1b[2m>\x1b[0m $typed';
+    lines[23] = '\x1b[36mBuild\x1b[0m \x1b[2m· Atlas Large · Hosted\x1b[0m';
+    return _pane(lines, typed);
+  }
   // Sessions spawned from the app during the demo.
   final isCodex = key.startsWith('codex:');
   lines[0] = isCodex ? '\x1b[1m Codex CLI\x1b[0m  gpt-5-codex' : '\x1b[1m Claude Code\x1b[0m  v2.4';
@@ -892,6 +981,20 @@ Map<String, dynamic> accounts([String machine = demoDaemonId]) {
               {'model': 'coder-32b', 'today': _tokens(0, 0, 0), 'd7': _tokens(1800000, 41, 2), 'd30': _tokens(6400000, 150, 6)},
             ],
             'cost': {'today': 0.0, 'd7': 0.41, 'd30': 1.46},
+          },
+        // OpenCode keeps its own record of what each reply cost, and its
+        // models belong to the services it fronts.
+        if (!bb)
+          'opencode': {
+            'today': {..._tokens(1340000, 38, 1), 'cost': 0.21},
+            'd7': {..._tokens(9800000, 262, 6), 'cost': 1.48},
+            'd30': {..._tokens(31000000, 840, 19), 'cost': 4.62},
+            'models': [
+              {'model': 'hosted/atlas-large', 'group': 'Hosted', 'label': 'atlas-large', 'today': {..._tokens(1340000, 38, 1), 'cost': 0.21}, 'd7': {..._tokens(7900000, 205, 4), 'cost': 1.39}, 'd30': {..._tokens(24000000, 610, 12), 'cost': 4.31}},
+              {'model': 'hosted/atlas-flash', 'group': 'Hosted', 'label': 'atlas-flash', 'today': _tokens(0, 0, 0), 'd7': {..._tokens(600000, 22, 1), 'cost': 0.09}, 'd30': {..._tokens(2200000, 80, 3), 'cost': 0.31}},
+              {'model': 'workstation/coder-32b', 'group': 'Workstation', 'label': 'coder-32b', 'today': _tokens(0, 0, 0), 'd7': _tokens(1300000, 35, 1), 'd30': _tokens(4800000, 150, 4)},
+            ],
+            'cost': {'today': 0.21, 'd7': 1.48, 'd30': 4.62, 'source': 'recorded'},
           },
       },
     },

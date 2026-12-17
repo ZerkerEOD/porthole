@@ -393,7 +393,7 @@ class DemoDaemonClient extends DaemonClient {
           'pane_id': '${(p['terminal'] as String? ?? (_primary ? 'crabitty' : 'tmux')) == 'crabitty' ? 'c' : ''}%${20 + _spawned}',
           'tmux_session': 'ph-$id',
           'terminal': (p['terminal'] as String?) ?? (_primary ? 'crabitty' : 'tmux'),
-          'model': (p['model'] as String?) ?? switch (provider) { 'claude' => 'claude-opus-5-5', 'antigravity' => 'gemini-4-neon-high', 'copilot' => 'mai-code-2-flash', _ => 'gpt-5-codex' },
+          'model': (p['model'] as String?) ?? switch (provider) { 'claude' => 'claude-opus-5-5', 'antigravity' => 'gemini-4-neon-high', 'copilot' => 'mai-code-2-flash', 'opencode' => 'hosted/atlas-large', _ => 'gpt-5-codex' },
           'account': 'dev@example.com',
           'last_prompt': prompt,
           'started_at': DateTime.now().toUtc().toIso8601String(),
