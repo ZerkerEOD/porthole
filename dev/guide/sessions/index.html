@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1807,6 +1807,18 @@ that needs the terminal:</p>
 </ul>
 <p>How the server is found and what is sent to it is in
 <a href="../../reference/security/#opencodes-local-server">Security</a>.</p>
+<p><strong>The mode and the model are the session's own.</strong> The app shows the agent
+(Build, Plan) and the model OpenCode has recorded for the session, and a
+change made in the app is reported only once that record shows it; if it
+does not, the app says OpenCode did not switch. A change takes effect from
+the model's next reply, also in the middle of a turn. OpenCode's own window
+follows a change made in the app. It also keeps a selection of its own: a
+model picked there is used for what you type there and is written to the
+session with that prompt, not before. So the window can show a model the
+session has not used yet, while a prompt sent from the app runs on the
+recorded one. The line under the title in the app is the recorded one.</p>
+<p>A session OpenCode moved to a worktree stays the session of the window it
+was started in, and is asked about in the folder it moved to.</p>
 <p><strong>It fronts other services.</strong> A model is named <code>service/model</code>
 (<code>venice/…</code>, <code>openrouter/…</code>, or a provider of your own from
 <code>opencode.jsonc</code>), and the app lists models under the service that runs
@@ -2185,8 +2197,12 @@ starts and every six hours; the app gets them when it connects.</p>
 <p>A name the agent does not know is the agent's to refuse: the session opens
 and shows its error in the terminal view.</p>
 <h3 id="changing-them-in-a-running-session">Changing them in a running session<a class="headerlink" href="#changing-them-in-a-running-session" title="Permanent link">&para;</a></h3>
+<p>The session's model is on a line of its own under the title: the service
+that runs it (for an agent with several), the model and, where the agent
+records it, the effort. Where it can be changed, tapping that line opens
+the sheet that does.</p>
 <p>For a controllable Claude Code session, the session menu (⋮) has <strong>Model and
-effort…</strong>; tapping the status line under the title opens the same sheet. It
+effort…</strong>; tapping the model line opens the same sheet. It
 lists the models with the current one marked, takes another name by hand,
 and has a button for each effort. The daemon types <code>/model &lt;name&gt;</code> or
 <code>/effort &lt;level&gt;</code> into the session, as you would at the keyboard, and the
@@ -2201,6 +2217,8 @@ app shows Claude Code's own answer ("Model set to Fable 5.2").</p>
   Picking a model or effort under <strong>New session</strong> does not: that applies
   to the one session.</li>
 </ul>
+<p>An OpenCode session is switched through its own server, with nothing typed:
+see <a href="#opencode">OpenCode</a>. It can be switched while a turn runs.</p>
 <p>Codex, Antigravity CLI and Copilot CLI sessions cannot be switched from
 the app yet; use the terminal view and the agent's own <code>/model</code> command.</p>
 <h2 id="where-a-chat-opens">Where a chat opens<a class="headerlink" href="#where-a-chat-opens" title="Permanent link">&para;</a></h2>

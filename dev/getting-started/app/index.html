@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1392,8 +1392,11 @@ at the keyboard.</p>
 <li>The <strong>mode chip</strong> in the header (Manual, Edits, Plan, Auto) shows the
   session's permission mode. Tap it to change it; see
   <a href="../../guide/sessions/#permission-mode">Permission mode</a>.</li>
-<li><strong>Model and effort…</strong> in the session menu changes the model or the
-  reasoning effort of a running Claude Code session; see
+<li>The <strong>model line</strong> under the title names the session's model, the
+  service that runs it for an agent with several, and its effort where the
+  agent records one. Tap it, or <strong>Model and effort…</strong> in the session menu,
+  to change the model or the reasoning effort of a running Claude Code or
+  OpenCode session; see
   <a href="../../guide/sessions/#model-and-effort">Model and effort</a>.</li>
 <li>A shell command in one of Claude's replies has <strong>Copy</strong>, <strong>Run with !</strong>
   and <strong>Run in a window</strong> under it. Either run path shows you the command
@@ -1413,8 +1416,8 @@ at the keyboard.</p>
   their count, how many are still working and their tokens. Tap it for the
   list; see <a href="../../guide/sessions/#subagents">Subagents</a>.</li>
 </ul>
-<p>The header shows the machine, session status, repository, model and the
-account doing the work. A session that is not running in tmux or a Crabitty
+<p>The header shows the machine, session status, repository and the account
+doing the work, and the model on the line below. A session that is not running in tmux or a Crabitty
 window shows a read-only notice, and a question it asks opens to read, not to
 answer; see <a href="../../guide/sessions/#controllable-or-read-only">Sessions</a>.</p>
 <h3 id="new-session">New session<a class="headerlink" href="#new-session" title="Permanent link">&para;</a></h3>
