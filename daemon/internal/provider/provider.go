@@ -173,6 +173,9 @@ type Live struct {
 	// Mode is the permission mode the session is in, when the provider
 	// knows it without a hook or the screen.
 	Mode string
+	// Effort is the reasoning effort the session is set to, when the
+	// provider's own records say.
+	Effort string
 }
 
 // SpawnRequest is what the app may ask for when starting a session.

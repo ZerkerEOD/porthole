@@ -623,7 +623,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
 		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Table: procs, Debug: r.log.Debug}
 		for _, l := range p.Live(ctx, env) {
-			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt, PermissionMode: l.Mode}
+			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt, PermissionMode: l.Mode, Effort: l.Effort}
 			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
 				s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
 				s.Terminal = lp.pane.Backend

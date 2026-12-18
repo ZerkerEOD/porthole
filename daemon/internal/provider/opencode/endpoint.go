@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +40,28 @@ var (
 // shown maps a terminal interface to the session it shows: as the last scan
 // worked it out, or as the daemon set it up when it started the interface.
 var shown = map[int]string{}
+
+// where maps a terminal interface to the folder its session is in, or its
+// own folder while it shows none.
+var where = map[int]string{}
+
+func noteWhere(tui int, dir string) {
+	epMu.Lock()
+	if dir == "" {
+		delete(where, tui)
+	} else {
+		where[tui] = dir
+	}
+	epMu.Unlock()
+}
+
+// windowDir is the folder a terminal interface runs in.
+func windowDir(tui int) string {
+	if tui <= 0 {
+		return ""
+	}
+	return proc.Cwd(tui)
+}
 
 func noteShown(tui int, session string) {
 	epMu.Lock()
@@ -82,6 +105,11 @@ func forgetServers(alive map[int]bool) {
 			delete(shown, tui)
 		}
 	}
+	for tui := range where {
+		if !alive[tui] {
+			delete(where, tui)
+		}
+	}
 	for srv := range endpoints {
 		if !used[srv] {
 			delete(endpoints, srv)
@@ -89,18 +117,26 @@ func forgetServers(alive map[int]bool) {
 	}
 }
 
-// knownServers lists the server processes of the interfaces running now.
-func knownServers() []int {
+// knownPlaces lists the folders the interfaces running now have a session
+// in (or run in, with none), each with the server that serves it.
+func knownPlaces() []place {
 	epMu.Lock()
 	defer epMu.Unlock()
-	seen := map[int]bool{}
-	var out []int
-	for _, srv := range servers {
-		if srv > 0 && !seen[srv] {
-			seen[srv] = true
-			out = append(out, srv)
+	seen := map[place]bool{}
+	var out []place
+	for tui, srv := range servers {
+		at := place{srv, where[tui]}
+		if srv > 0 && at.dir != "" && !seen[at] {
+			seen[at] = true
+			out = append(out, at)
 		}
 	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].pid != out[j].pid {
+			return out[i].pid < out[j].pid
+		}
+		return out[i].dir < out[j].dir
+	})
 	return out
 }
 

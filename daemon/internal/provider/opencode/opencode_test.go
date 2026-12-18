@@ -405,10 +405,15 @@ func TestLive(t *testing.T) {
 	if l.SessionID != fxSession || l.Path != ref(path, fxSession) || l.ProfileDir != dir || l.PID != tui.Process.Pid || l.Cwd != cwd || l.Status != transcript.StatusIdle {
 		t.Errorf("live %+v", l)
 	}
-	// A turn in progress.
-	run(t, w, `update session_v2 set time_busy = ?, time_updated = time_updated + 1 where id = ?`, now+3000, fxSession)
-	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].Status != transcript.StatusBusy {
+	// A turn in progress, on a variant of the model: that is its effort.
+	// A model left on its default has none to name.
+	run(t, w, `update session_v2 set time_busy = ?, model = '{"id":"glm","providerID":"venice","variant":"high"}', time_updated = time_updated + 1 where id = ?`, now+3000, fxSession)
+	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].Status != transcript.StatusBusy || live[0].Effort != "high" {
 		t.Errorf("busy session: %+v", live)
+	}
+	run(t, w, `update session_v2 set model = '{"id":"glm","providerID":"venice","variant":"default"}', time_updated = time_updated + 1 where id = ?`, fxSession)
+	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].Effort != "" {
+		t.Errorf("a model on its default variant: %+v", live)
 	}
 	// What an interface showed it goes on showing, however long ago the
 	// session was active.
@@ -428,9 +433,32 @@ func TestLive(t *testing.T) {
 	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].SessionID != fxSession {
 		t.Errorf("a session named on the command line: %+v", live)
 	}
+	// A session that left the interface's directory (for a worktree) is
+	// still that interface's, also to a daemon that has just started: its
+	// record says where it came from. It is asked about in its new folder.
+	table[tui.Process.Pid] = proc.Process{PID: tui.Process.Pid, PPID: 1, Name: "opencode", Args: "/usr/bin/opencode --standalone"}
+	forgetShown(tui.Process.Pid)
+	moved := filepath.Join(home, "worktrees", "job-1")
+	later := time.Now().Add(time.Minute).UnixMilli()
+	run(t, w, `update session_v2 set directory = ?, time_busy = ?, time_idle = ?, time_updated = time_updated + 1 where id = ?`, moved, later, later+1, fxSession)
+	if live := p.Live(context.Background(), env); len(live) != 0 {
+		t.Errorf("a session of another directory is taken for the one on screen: %+v", live)
+	}
+	run(t, w, `insert into session_message values ('msg_mv', ?, 'location-switched', 900, ?, ?, ?)`, fxSession, later, later,
+		`{"location":{"directory":"`+moved+`"},"previous":{"location":{"directory":"`+cwd+`"}}}`)
+	if live := p.Live(context.Background(), env); len(live) != 1 || live[0].SessionID != fxSession || live[0].Cwd != moved {
+		t.Errorf("a session that moved to a worktree: %+v", live)
+	}
+	if got := knownPlaces(); len(got) != 1 || got[0] != (place{os.Getpid(), moved}) {
+		t.Errorf("known places %v, want the folder the session moved to", got)
+	}
+	run(t, w, `update session_v2 set directory = ?, time_updated = time_updated + 1 where id = ?`, cwd, fxSession)
+	if live := p.Live(context.Background(), env); len(live) != 1 {
+		t.Fatalf("live %+v", live)
+	}
 	// The server of a session that is shown is known, to be asked later.
-	if got := knownServers(); len(got) != 1 || got[0] != os.Getpid() {
-		t.Errorf("known servers %v, want the one of the session shown", got)
+	if got := knownPlaces(); len(got) != 1 || got[0] != (place{os.Getpid(), cwd}) {
+		t.Errorf("known servers %v, want the one of the session shown, in its folder", got)
 	}
 	// With the data folder not listed, the session is not shown, and its
 	// server is forgotten: nothing is ever asked of a server whose sessions
@@ -439,7 +467,7 @@ func TestLive(t *testing.T) {
 	if live := p.Live(context.Background(), env); len(live) != 0 {
 		t.Errorf("a session of a folder that is not watched: %+v", live)
 	}
-	if got := knownServers(); len(got) != 0 {
+	if got := knownPlaces(); len(got) != 0 {
 		t.Errorf("the server of a session that is not watched is kept: %v", got)
 	}
 	if _, err := endpointOf(tui.Process.Pid); !errors.Is(err, provider.ErrUnreachable) {

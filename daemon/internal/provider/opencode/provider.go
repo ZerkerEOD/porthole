@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -72,9 +73,10 @@ type tui struct {
 }
 
 // candidate reports whether r could be a session t shows that it was not
-// told to open: a session of its directory that somebody prompted.
+// told to open: a session somebody prompted, of its directory or one that
+// was there and has moved (to a worktree, say) since.
 func (t *tui) candidate(r *row) bool {
-	return r.ParentID == "" && r.Dir == t.cwd && r.Prompts > 0
+	return r.ParentID == "" && r.Prompts > 0 && (r.Dir == t.cwd || slices.Contains(r.From, t.cwd))
 }
 
 // Live maps each terminal interface to the session it shows. The interface
@@ -187,14 +189,16 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 		r := chosen[t.pr.PID]
 		if r == nil {
 			forgetShown(t.pr.PID)
+			noteWhere(t.pr.PID, t.cwd)
 			continue
 		}
 		noteShown(t.pr.PID, r.ID)
+		noteWhere(t.pr.PID, firstNonEmpty(r.Dir, t.cwd))
 		status := transcript.StatusIdle
 		if r.busy() {
 			status = transcript.StatusBusy
 		}
-		out = append(out, provider.Live{SessionID: r.ID, Cwd: r.Dir, ProfileDir: t.prof.Dir, Path: ref(t.prof.db(), r.ID), PID: t.pr.PID, Kind: "interactive", Title: r.Title, Status: status, Detail: "session row", StartedAt: ms(r.Created), Mode: r.Agent})
+		out = append(out, provider.Live{SessionID: r.ID, Cwd: r.Dir, ProfileDir: t.prof.Dir, Path: ref(t.prof.db(), r.ID), PID: t.pr.PID, Kind: "interactive", Title: r.Title, Status: status, Detail: "session row", StartedAt: ms(r.Created), Mode: r.Agent, Effort: r.effort()})
 	}
 	return out
 }

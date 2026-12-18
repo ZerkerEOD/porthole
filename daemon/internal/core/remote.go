@@ -262,6 +262,10 @@ func (r *Registry) setSettingRemote(ctx context.Context, s Session, setting, val
 	if gotModel != "" {
 		r.modelChanged(s.Key, gotModel)
 	}
+	if cur, ok := r.Get(s.Key); ok && setting == provider.SettingEffort && cur.Effort != gotEffort {
+		cur.Effort = gotEffort
+		r.upsert(cur)
+	}
 	if setting == provider.SettingEffort {
 		return gotEffort, true, nil
 	}

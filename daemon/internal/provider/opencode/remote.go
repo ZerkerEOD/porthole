@@ -288,15 +288,31 @@ func (Provider) Interrupt(ctx context.Context, t provider.Target) (bool, error) 
 
 // SetMode implements provider.Remote. A mode is one of the CLI's primary
 // agents. The server takes any name it is given and would set an agent
-// that does not exist, so the name is checked against its own list first.
+// that does not exist, so the name is checked against its own list first:
+// the list of the folder the session is in.
 func (Provider) SetMode(ctx context.Context, t provider.Target, mode string) (string, error) {
 	ep, err := endpointOf(t.PID)
 	if err != nil {
 		return "", err
 	}
-	agents, err := ep.agents(ctx)
+	dir, err := folderOf(t)
 	if err != nil {
 		return "", err
+	}
+	agents, err := ep.agents(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if !agents[mode] && mode != "" {
+		// A folder the server has only just loaded may not list all of
+		// its agents yet: it is asked once more before the name is refused.
+		if !pause(ctx, listAgain) {
+			return "", ctx.Err()
+		}
+		ep.forgetLists()
+		if agents, err = ep.agents(ctx, dir); err != nil {
+			return "", err
+		}
 	}
 	if !agents[mode] {
 		return "", errors.New("OpenCode has no agent called " + mode + " to switch to")
@@ -308,7 +324,64 @@ func (Provider) SetMode(ctx context.Context, t provider.Target, mode string) (st
 	if err := ep.call(ctx, http.MethodPost, path, map[string]string{"agent": mode}, nil); err != nil {
 		return "", err
 	}
+	if !recorded(ctx, t, func(r *row) bool { return r.Agent == mode }) {
+		return "", errors.New("OpenCode did not switch the session to " + mode)
+	}
 	return mode, nil
+}
+
+// listAgain is how long a list that lacks what was asked for is left before
+// it is read once more, confirmWait how long a change is given to show in
+// the session's own record.
+var (
+	listAgain   = 400 * time.Millisecond
+	confirmWait = 2 * time.Second
+)
+
+// pause waits for d, and reports false when ctx ended first.
+func pause(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// folderOf returns the folder a session is in, as its record has it: a
+// session may have moved away from the folder its terminal interface was
+// started in. A session that has no record yet is in the interface's own
+// folder.
+func folderOf(t provider.Target) (string, error) {
+	if db, id, ok := parseRef(t.Ref); ok {
+		if r, err := storeFor(db).session(id); err == nil && r.Dir != "" {
+			return r.Dir, nil
+		}
+	}
+	if dir := windowDir(t.PID); dir != "" {
+		return dir, nil
+	}
+	return "", errors.New("the session's folder is not known")
+}
+
+// recorded reports whether the session's record shows a change that was
+// just asked for. The server answers a switch with success whatever became
+// of it; what the app is told is what the record says. A session without a
+// record to read (one being set up) is taken at the server's word.
+func recorded(ctx context.Context, t provider.Target, done func(*row) bool) bool {
+	db, id, ok := parseRef(t.Ref)
+	if !ok {
+		return true
+	}
+	deadline := time.Now().Add(confirmWait)
+	for {
+		if r, err := storeFor(db).session(id); err == nil && done(r) {
+			return true
+		}
+		if time.Now().After(deadline) || !pause(ctx, 50*time.Millisecond) {
+			return false
+		}
+	}
 }
 
 // SetModel implements provider.Remote. An effort is a variant of the
@@ -335,14 +408,34 @@ func (Provider) SetModel(ctx context.Context, t provider.Target, model, effort s
 	if !ok || !provider.SafeModelID(model) {
 		return "", "", errors.New("bad model")
 	}
-	list, err := ep.models(ctx)
+	dir, err := folderOf(t)
 	if err != nil {
 		return "", "", err
 	}
-	var found *apiModel
-	for i := range list {
-		if list[i].ProviderID == service && list[i].ID == name {
-			found = &list[i]
+	find := func() (*apiModel, error) {
+		list, err := ep.models(ctx, dir)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			if list[i].ProviderID == service && list[i].ID == name {
+				return &list[i], nil
+			}
+		}
+		return nil, nil
+	}
+	found, err := find()
+	if err != nil {
+		return "", "", err
+	}
+	if found == nil {
+		// As for an agent: a list that was read too early is read again.
+		if !pause(ctx, listAgain) {
+			return "", "", ctx.Err()
+		}
+		ep.forgetLists()
+		if found, err = find(); err != nil {
+			return "", "", err
 		}
 	}
 	if found == nil {
@@ -365,6 +458,11 @@ func (Provider) SetModel(ctx context.Context, t provider.Target, model, effort s
 	}
 	if err := ep.call(ctx, http.MethodPost, path, map[string]any{"model": ref}, nil); err != nil {
 		return "", "", err
+	}
+	if !recorded(ctx, t, func(r *row) bool {
+		return r.ProviderID == service && r.ModelID == name && (effort == "" || r.Variant == effort)
+	}) {
+		return "", "", errors.New("OpenCode did not switch the session to " + model)
 	}
 	return model, effort, nil
 }
@@ -391,26 +489,34 @@ type lists struct {
 	names  map[string]string // service id to its name
 }
 
+// place is a folder as one server has it: its agents, models and services
+// are those of the folder.
+type place struct {
+	pid int // the server process
+	dir string
+}
+
 var (
 	listMu sync.Mutex
-	listOf = map[int]*lists{} // by server process
+	listOf = map[place]*lists{}
 )
 
-func (ep *endpoint) cached() *lists {
+func (ep *endpoint) cached(dir string) *lists {
 	listMu.Lock()
 	defer listMu.Unlock()
-	l := listOf[ep.pid]
+	at := place{ep.pid, dir}
+	l := listOf[at]
 	if l == nil || time.Since(l.at) > listKeep {
 		l = &lists{at: time.Now()}
-		listOf[ep.pid] = l
+		listOf[at] = l
 	}
 	return l
 }
 
-// agents returns the agents a session can be switched to: the primary ones
-// that are not hidden.
-func (ep *endpoint) agents(ctx context.Context) (map[string]bool, error) {
-	l := ep.cached()
+// agents returns the agents a session in dir can be switched to: the
+// primary ones that are not hidden.
+func (ep *endpoint) agents(ctx context.Context, dir string) (map[string]bool, error) {
+	l := ep.cached(dir)
 	listMu.Lock()
 	have := l.agents
 	listMu.Unlock()
@@ -424,7 +530,7 @@ func (ep *endpoint) agents(ctx context.Context) (map[string]bool, error) {
 			Hidden bool   `json:"hidden"`
 		} `json:"data"`
 	}
-	if err := ep.call(ctx, http.MethodGet, "/api/agent", nil, &got); err != nil {
+	if err := ep.callAt(ctx, dir, "/api/agent", &got); err != nil {
 		return nil, err
 	}
 	out := map[string]bool{}
@@ -433,16 +539,20 @@ func (ep *endpoint) agents(ctx context.Context) (map[string]bool, error) {
 			out[a.ID] = true
 		}
 	}
+	if len(out) == 0 {
+		// As with the models: an empty list is one read too early.
+		return out, nil
+	}
 	listMu.Lock()
 	l.agents = out
 	listMu.Unlock()
 	return out, nil
 }
 
-// models returns the models a server offers, and learns the names of the
-// services behind them.
-func (ep *endpoint) models(ctx context.Context) ([]apiModel, error) {
-	l := ep.cached()
+// models returns the models a server offers in dir, and learns the names
+// of the services behind them.
+func (ep *endpoint) models(ctx context.Context, dir string) ([]apiModel, error) {
+	l := ep.cached(dir)
 	listMu.Lock()
 	have := l.models
 	listMu.Unlock()
@@ -452,7 +562,7 @@ func (ep *endpoint) models(ctx context.Context) ([]apiModel, error) {
 	var got struct {
 		Data []apiModel `json:"data"`
 	}
-	if err := ep.call(ctx, http.MethodGet, "/api/model", nil, &got); err != nil {
+	if err := ep.callAt(ctx, dir, "/api/model", &got); err != nil {
 		return nil, err
 	}
 	var out []apiModel
@@ -469,7 +579,7 @@ func (ep *endpoint) models(ctx context.Context) ([]apiModel, error) {
 			Name string `json:"name"`
 		} `json:"data"`
 	}
-	if err := ep.call(ctx, http.MethodGet, "/api/provider", nil, &provs); err == nil {
+	if err := ep.callAt(ctx, dir, "/api/provider", &provs); err == nil {
 		for _, p := range provs.Data {
 			names[p.ID] = p.Name
 		}
@@ -510,28 +620,33 @@ func serviceName(id string) string {
 // question is put to the server again.
 func (ep *endpoint) forgetLists() {
 	listMu.Lock()
-	delete(listOf, ep.pid)
+	for at := range listOf {
+		if at.pid == ep.pid {
+			delete(listOf, at)
+		}
+	}
 	listMu.Unlock()
 }
 
 // liveModels lists the models of every server running now, each once. A
 // server lists the services it has a key for, so two of them (one in a
 // sandbox that is given keys, the background service that is not) may list
-// different ones.
+// different ones. Each is asked about the folders its sessions are in, and
+// about no other.
 func liveModels(ctx context.Context) []provider.Model {
 	var out []provider.Model
 	have := map[string]bool{}
-	for _, srv := range knownServers() {
-		ep, err := endpointOfServer(srv)
+	for _, at := range knownPlaces() {
+		ep, err := endpointOfServer(at.pid)
 		if err != nil {
 			continue
 		}
-		list, err := ep.models(ctx)
+		list, err := ep.models(ctx, at.dir)
 		if err != nil {
 			continue
 		}
 		listMu.Lock()
-		names := ep.cachedNamesLocked()
+		names := cachedNamesLocked(at)
 		listMu.Unlock()
 		for _, m := range list {
 			id := modelName(m.ProviderID, m.ID)
@@ -551,8 +666,8 @@ func liveModels(ctx context.Context) []provider.Model {
 	return out
 }
 
-func (ep *endpoint) cachedNamesLocked() map[string]string {
-	if l := listOf[ep.pid]; l != nil && l.names != nil {
+func cachedNamesLocked(at place) map[string]string {
+	if l := listOf[at]; l != nil && l.names != nil {
 		return l.names
 	}
 	return map[string]string{}

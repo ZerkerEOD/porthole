@@ -67,9 +67,11 @@ func (Provider) Start(ctx context.Context, env provider.StartEnv, req provider.S
 		return nil
 	}
 
+	// A new session is made in the folder the interface runs in.
+	dir := firstNonEmpty(windowDir(env.PID), env.Dir)
 	body := map[string]any{}
 	if req.PermissionMode != "" {
-		agents, err := ep.agents(ctx)
+		agents, err := ep.agents(ctx, dir)
 		if err != nil {
 			return err
 		}
@@ -82,11 +84,11 @@ func (Provider) Start(ctx context.Context, env provider.StartEnv, req provider.S
 		// A server that has only just come up lists its models a moment
 		// later than it answers, a service at a time: a model that is not
 		// there yet is asked for again before it is given up.
-		m, err := ep.modelRef(ctx, req.Model, req.Effort)
+		m, err := ep.modelRef(ctx, dir, req.Model, req.Effort)
 		for wait := time.Now().Add(startModelsWait); err != nil && time.Now().Before(wait) && ctx.Err() == nil; {
 			time.Sleep(700 * time.Millisecond)
 			ep.forgetLists()
-			m, err = ep.modelRef(ctx, req.Model, req.Effort)
+			m, err = ep.modelRef(ctx, dir, req.Model, req.Effort)
 		}
 		if err != nil {
 			return err
@@ -133,12 +135,12 @@ func (Provider) Start(ctx context.Context, env provider.StartEnv, req provider.S
 
 // modelRef checks a model and a variant against what the server lists and
 // returns the object that names them to it.
-func (ep *endpoint) modelRef(ctx context.Context, model, variant string) (map[string]string, error) {
+func (ep *endpoint) modelRef(ctx context.Context, dir, model, variant string) (map[string]string, error) {
 	service, name, ok := strings.Cut(model, "/")
 	if !ok || !provider.SafeModelID(model) {
 		return nil, errors.New("bad model")
 	}
-	list, err := ep.models(ctx)
+	list, err := ep.models(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +177,11 @@ func waitServer(ctx context.Context, tui int) (*endpoint, error) {
 				noteServer(tui, srv)
 				ep, err := endpointOfServer(srv)
 				if err == nil {
-					if _, err = ep.agents(ctx); err == nil {
+					// It answers once it lists the agents of the folder
+					// the interface runs in.
+					if dir := windowDir(tui); dir == "" {
+						err = unreachable("its folder is not known yet")
+					} else if _, err = ep.agents(ctx, dir); err == nil {
 						return ep, nil
 					}
 				}

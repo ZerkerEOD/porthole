@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	osexec "os/exec"
 	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
@@ -31,6 +33,13 @@ type fakeServer struct {
 	calls []string
 	perms []permissionRequest
 	forms []map[string]any
+	// w writes the database of the session the server is asked about, as
+	// the real server records a switch; deaf makes it answer a switch
+	// with success and record nothing. early is how many times its lists
+	// come back empty first, as from a folder that has only just loaded.
+	w     *sql_DB
+	deaf  bool
+	early int
 }
 
 const fxForm = `{"id":"frm_1","sessionID":"SES","title":"Questions","metadata":{"kind":"question"},"fields":[
@@ -40,20 +49,42 @@ const fxForm = `{"id":"frm_1","sessionID":"SES","title":"Questions","metadata":{
 func newFakeServer(t *testing.T) *fakeServer {
 	f := &fakeServer{t: t}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", func(rw http.ResponseWriter, r *http.Request) {
 		user, pass, ok := r.BasicAuth()
 		if !ok || user != "opencode" || pass != fakePass {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Secure Area"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			rw.Header().Set("WWW-Authenticate", `Basic realm="Secure Area"`)
+			http.Error(rw, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
+		// A list is that of a folder; the real server answers for the
+		// folder it was started in when none is named, which is the
+		// mistake this stands guard against.
+		folder := r.URL.Query().Get("location[directory]")
+		call := r.Method + " " + r.URL.Path + " " + string(body)
+		if folder != "" {
+			call = r.Method + " " + r.URL.Path + " in " + folder
+		}
 		f.mu.Lock()
-		f.calls = append(f.calls, strings.TrimSpace(r.Method+" "+r.URL.Path+" "+string(body)))
+		f.calls = append(f.calls, strings.TrimSpace(call))
 		perms, forms := f.perms, f.forms
+		early := false
+		if listed[r.URL.Path] && f.early > 0 {
+			f.early--
+			early = true
+		}
+		w, deaf := f.w, f.deaf
 		f.mu.Unlock()
+		if listed[r.URL.Path] && folder == "" {
+			http.Error(rw, `{"error":"no folder"}`, http.StatusBadRequest)
+			return
+		}
+		if early {
+			_ = json.NewEncoder(rw).Encode(map[string]any{"data": []any{}})
+			return
+		}
 		base := "/api/session/" + fxSession
-		write := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		write := func(v any) { _ = json.NewEncoder(rw).Encode(v) }
 		switch r.Method + " " + r.URL.Path {
 		case "GET " + base + "/permission":
 			write(map[string]any{"data": perms})
@@ -61,12 +92,27 @@ func newFakeServer(t *testing.T) *fakeServer {
 			write(map[string]any{"data": forms})
 		case "GET " + base + "/form/frm_1":
 			if len(forms) == 0 {
-				http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+				http.Error(rw, `{"error":"not found"}`, http.StatusNotFound)
 				return
 			}
 			write(map[string]any{"data": forms[0]})
-		case "POST " + base + "/permission/per_1/reply", "POST " + base + "/form/frm_1/reply", "POST " + base + "/agent", "POST " + base + "/model":
-			w.WriteHeader(http.StatusNoContent)
+		case "POST " + base + "/permission/per_1/reply", "POST " + base + "/form/frm_1/reply":
+			rw.WriteHeader(http.StatusNoContent)
+		case "POST " + base + "/agent", "POST " + base + "/model":
+			var in struct {
+				Agent string          `json:"agent"`
+				Model json.RawMessage `json:"model"`
+			}
+			_ = json.Unmarshal(body, &in)
+			if w != nil && !deaf {
+				if in.Agent != "" {
+					_, _ = w.Exec(`update session_v2 set agent = ?, time_updated = time_updated + 1 where id = ?`, in.Agent, fxSession)
+				}
+				if len(in.Model) > 0 {
+					_, _ = w.Exec(`update session_v2 set model = ?, time_updated = time_updated + 1 where id = ?`, string(in.Model), fxSession)
+				}
+			}
+			rw.WriteHeader(http.StatusNoContent)
 		case "POST " + base + "/prompt":
 			write(map[string]any{"data": map[string]any{"id": "msg_x"}})
 		case "POST " + base + "/interrupt":
@@ -82,7 +128,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 		case "GET /api/provider":
 			write(map[string]any{"data": []map[string]any{{"id": "venice", "name": "Venice"}, {"id": "local", "name": "Workstation"}}})
 		default:
-			http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+			http.Error(rw, `{"error":"not found"}`, http.StatusNotFound)
 		}
 	})
 	f.ts = httptest.NewServer(mux)
@@ -114,16 +160,20 @@ func (f *fakeServer) serve(t *testing.T, tui int, pass string) provider.Target {
 	servers[tui] = srv
 	endpoints[srv] = &endpoint{pid: srv, ident: proc.Identity(srv), port: f.port(), pass: pass}
 	epMu.Unlock()
-	listMu.Lock()
-	delete(listOf, srv)
-	listMu.Unlock()
+	(&endpoint{pid: srv}).forgetLists()
 	t.Cleanup(func() {
 		epMu.Lock()
 		delete(servers, tui)
 		delete(endpoints, srv)
+		delete(where, tui)
 		epMu.Unlock()
 	})
-	_, path, _ := tempStore(t)
+	_, path, w := tempStore(t)
+	f.mu.Lock()
+	f.w = w
+	f.mu.Unlock()
+	// The interface shows the fixture session, which is in fxCwd.
+	noteWhere(tui, fxCwd)
 	return provider.Target{SessionID: fxSession, Ref: ref(path, fxSession), PID: tui}
 }
 
@@ -258,7 +308,9 @@ func TestRemotePromptInterruptAndSwitches(t *testing.T) {
 			t.Errorf("SetMode(%q) accepted", bad)
 		}
 	}
-	if got := f.took(); !reflect.DeepEqual(got, []string{"GET /api/agent", `POST ` + base + `/agent {"agent":"plan"}`}) {
+	// The list is asked for again once, for a name that is not in it.
+	if got := f.took(); !reflect.DeepEqual(got, []string{"GET /api/agent in " + fxCwd, `POST ` + base + `/agent {"agent":"plan"}`,
+		"GET /api/agent in " + fxCwd, "GET /api/agent in " + fxCwd, "GET /api/agent in " + fxCwd}) {
 		t.Errorf("requests %v", got)
 	}
 
@@ -269,7 +321,7 @@ func TestRemotePromptInterruptAndSwitches(t *testing.T) {
 		t.Fatalf("SetModel without an effort: %q %q %v", m, e, err)
 	}
 	got := f.took()
-	want := []string{"GET /api/model", "GET /api/provider",
+	want := []string{"GET /api/model in " + fxCwd, "GET /api/provider in " + fxCwd,
 		`POST ` + base + `/model {"model":{"id":"glm-5","providerID":"venice","variant":"high"}}`,
 		`POST ` + base + `/model {"model":{"id":"qwen3.8:27b","providerID":"local"}}`}
 	if !reflect.DeepEqual(got, want) {
@@ -291,8 +343,10 @@ func TestRemotePromptInterruptAndSwitches(t *testing.T) {
 	if _, _, err := p.SetModel(t.Context(), tg, "", "high"); err == nil {
 		t.Error("an effort for a model without variants was accepted")
 	}
-	if got := f.took(); len(got) != 0 {
-		t.Errorf("refused requests reached the server: %v", got)
+	for _, c := range f.took() {
+		if strings.HasPrefix(c, "POST ") {
+			t.Errorf("a refused request reached the server: %v", c)
+		}
 	}
 
 	models := liveModels(t.Context())
@@ -300,6 +354,143 @@ func TestRemotePromptInterruptAndSwitches(t *testing.T) {
 	wantModels := `[{"id":"venice/glm-5","label":"GLM 5","group":"Venice","efforts":["low","high"]},{"id":"local/qwen3.8:27b","label":"Qwen (local)","group":"Workstation"}]`
 	if string(b) != wantModels {
 		t.Errorf("models:\n got %s\nwant %s", b, wantModels)
+	}
+}
+
+// quick shortens the waits of a switch for a test.
+func quick(t *testing.T) {
+	t.Helper()
+	again, confirm := listAgain, confirmWait
+	listAgain, confirmWait = 10*time.Millisecond, 150*time.Millisecond
+	t.Cleanup(func() { listAgain, confirmWait = again, confirm })
+}
+
+// A session may have left the folder its terminal interface was started
+// in. The lists are those of the folder the session is in now, and no list
+// is asked for without naming one: the server would answer for the folder
+// it was started in, and load it.
+func TestRemoteListsAreThoseOfTheSessionsFolder(t *testing.T) {
+	quick(t)
+	f := newFakeServer(t)
+	// The number of a process that has ended stands for the interface, so
+	// that no folder can be read for it from the system.
+	gone := osexec.Command("true")
+	if err := gone.Run(); err != nil {
+		t.Skip("cannot start a process:", err)
+	}
+	tg := f.serve(t, gone.Process.Pid, fakePass)
+	p := Provider{}
+	base := "/api/session/" + fxSession
+	const moved = "/home/dev/worktrees/job-1"
+	if _, err := p.SetMode(t.Context(), tg, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	run(t, f.w, `update session_v2 set directory = ?, time_updated = time_updated + 1 where id = ?`, moved, fxSession)
+	if _, err := p.SetMode(t.Context(), tg, "build"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.SetModel(t.Context(), tg, "venice/glm-5", "low"); err != nil {
+		t.Fatal(err)
+	}
+	// Each folder's list is read once and kept apart from the other's.
+	if _, err := p.SetMode(t.Context(), tg, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"GET /api/agent in " + fxCwd, `POST ` + base + `/agent {"agent":"plan"}`,
+		"GET /api/agent in " + moved, `POST ` + base + `/agent {"agent":"build"}`,
+		"GET /api/model in " + moved, "GET /api/provider in " + moved, `POST ` + base + `/model {"model":{"id":"glm-5","providerID":"venice","variant":"low"}}`,
+		`POST ` + base + `/agent {"agent":"plan"}`}
+	if got := f.took(); !reflect.DeepEqual(got, want) {
+		t.Errorf("requests:\n got %v\nwant %v", got, want)
+	}
+	// A list without a folder, or with something that is no folder, is
+	// not a request the daemon makes.
+	ep, err := endpointOf(tg.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out any
+	for _, path := range []string{"/api/agent", "/api/model", "/api/provider"} {
+		if err := ep.call(t.Context(), http.MethodGet, path, nil, &out); err == nil {
+			t.Errorf("%s was asked for without a folder", path)
+		}
+		for _, dir := range []string{"", "relative/folder", "/a\nb"} {
+			if err := ep.callAt(t.Context(), dir, path, &out); err == nil {
+				t.Errorf("%s was asked for in %q", path, dir)
+			}
+		}
+	}
+	if err := ep.callAt(t.Context(), moved, base+"/permission", &out); err == nil {
+		t.Error("a request about a session was sent as a list of a folder")
+	}
+	if got := f.took(); len(got) != 0 {
+		t.Errorf("refused requests reached the server: %v", got)
+	}
+	// A session with no record to read is in the folder its interface
+	// runs in; one whose folder cannot be told is not asked about at all.
+	if _, err := p.SetMode(t.Context(), provider.Target{SessionID: fxSession, PID: tg.PID}, "plan"); err == nil {
+		t.Error("a mode was set for a session whose folder is not known")
+	}
+	if got := f.took(); len(got) != 0 {
+		t.Errorf("requests for a session whose folder is not known: %v", got)
+	}
+}
+
+// The server answers a switch with success whatever became of it. What the
+// app is told is what the session's own record says afterwards.
+func TestRemoteSwitchIsConfirmed(t *testing.T) {
+	quick(t)
+	f := newFakeServer(t)
+	tg := f.serve(t, 7007, fakePass)
+	p := Provider{}
+	f.mu.Lock()
+	f.deaf = true
+	f.mu.Unlock()
+	if got, err := p.SetMode(t.Context(), tg, "plan"); err == nil || got != "" || !strings.Contains(err.Error(), "did not switch") {
+		t.Errorf("a switch that was not recorded: %q, %v", got, err)
+	}
+	if m, _, err := p.SetModel(t.Context(), tg, "venice/glm-5", "high"); err == nil || m != "" || !strings.Contains(err.Error(), "did not switch") {
+		t.Errorf("a model switch that was not recorded: %q, %v", m, err)
+	}
+	f.mu.Lock()
+	f.deaf = false
+	f.mu.Unlock()
+	if got, err := p.SetMode(t.Context(), tg, "plan"); err != nil || got != "plan" {
+		t.Errorf("a switch that was recorded: %q, %v", got, err)
+	}
+	if m, e, err := p.SetModel(t.Context(), tg, "venice/glm-5", "high"); err != nil || m != "venice/glm-5" || e != "high" {
+		t.Errorf("a model switch that was recorded: %q %q %v", m, e, err)
+	}
+}
+
+// A folder the server has only just loaded may answer with an empty list.
+// That list is not kept, and it is read once more before a name is refused.
+func TestRemoteListReadTooEarly(t *testing.T) {
+	quick(t)
+	f := newFakeServer(t)
+	tg := f.serve(t, 7008, fakePass)
+	p := Provider{}
+	base := "/api/session/" + fxSession
+	f.mu.Lock()
+	f.early = 1
+	f.mu.Unlock()
+	if got, err := p.SetMode(t.Context(), tg, "plan"); err != nil || got != "plan" {
+		t.Fatalf("SetMode after an empty list: %q, %v", got, err)
+	}
+	if got := f.took(); !reflect.DeepEqual(got, []string{"GET /api/agent in " + fxCwd, "GET /api/agent in " + fxCwd, `POST ` + base + `/agent {"agent":"plan"}`}) {
+		t.Errorf("requests %v", got)
+	}
+	// Two empty answers in a row: refused, nothing switched, nothing kept.
+	(&endpoint{pid: os.Getpid()}).forgetLists()
+	f.mu.Lock()
+	f.early = 2
+	f.mu.Unlock()
+	if _, err := p.SetMode(t.Context(), tg, "build"); err == nil {
+		t.Error("a mode was set from a list that never had it")
+	}
+	f.took()
+	if got, err := p.SetMode(t.Context(), tg, "build"); err != nil || got != "build" {
+		t.Errorf("SetMode once the list is there: %q, %v (an empty list was kept)", got, err)
 	}
 }
 

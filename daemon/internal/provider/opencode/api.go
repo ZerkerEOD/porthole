@@ -9,8 +9,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -41,6 +44,22 @@ var (
 	formID       = regexp.MustCompile(`^frm_[A-Za-z0-9]{1,64}$`)
 )
 
+// listed are the requests whose answer is that of one folder: the agents,
+// models and services there. The server answers for the folder it was
+// started in when none is named, and loads that folder to do so, though the
+// session asked about may have moved to another: these are never sent
+// without the folder they are about.
+var listed = map[string]bool{"/api/agent": true, "/api/model": true, "/api/provider": true}
+
+// folderQuery names a folder to the server, as it wants it. A folder is an
+// absolute path, taken from the CLI's own records.
+func folderQuery(dir string) (string, error) {
+	if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\x00\r\n") {
+		return "", errors.New("the session's folder is not known")
+	}
+	return url.Values{"location[directory]": {dir}}.Encode(), nil
+}
+
 func permitted(method, path string) bool {
 	for _, a := range allowed {
 		if a.method == method && a.path.MatchString(path) {
@@ -69,10 +88,30 @@ func (e *errStatus) Error() string {
 	return fmt.Sprintf("OpenCode answered %d", e.code)
 }
 
-// call sends one request to the server at ep. Whatever the URL would
-// resolve to, the connection goes to 127.0.0.1 and the port that server
-// process listens on; no proxy is used and no redirect followed.
+// call sends one request about a session to the server at ep.
 func (ep *endpoint) call(ctx context.Context, method, path string, body, out any) error {
+	if listed[path] {
+		return fmt.Errorf("request %s %s names no folder", method, path)
+	}
+	return ep.send(ctx, method, path, "", body, out)
+}
+
+// callAt asks the server at ep for one of its lists, as they are in dir.
+func (ep *endpoint) callAt(ctx context.Context, dir, path string, out any) error {
+	if !listed[path] {
+		return fmt.Errorf("request %s is not a list of a folder", path)
+	}
+	query, err := folderQuery(dir)
+	if err != nil {
+		return err
+	}
+	return ep.send(ctx, http.MethodGet, path, query, nil, out)
+}
+
+// send makes one request. Whatever the URL would resolve to, the
+// connection goes to 127.0.0.1 and the port that server process listens
+// on; no proxy is used and no redirect followed.
+func (ep *endpoint) send(ctx context.Context, method, path, query string, body, out any) error {
 	if !permitted(method, path) {
 		return fmt.Errorf("request %s %s is not one the daemon makes", method, path)
 	}
@@ -87,7 +126,11 @@ func (ep *endpoint) call(ctx context.Context, method, path string, body, out any
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(ep.port))
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+addr+path, rd)
+	target := "http://" + addr + path
+	if query != "" {
+		target += "?" + query
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, rd)
 	if err != nil {
 		return err
 	}

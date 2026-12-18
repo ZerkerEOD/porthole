@@ -13,11 +13,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
 	_ "modernc.org/sqlite" // the "sqlite" database/sql driver, in Go
 )
 
@@ -74,6 +76,8 @@ type row struct {
 	// Bytes is the size of the session's messages, Prompts how many of
 	// them a person wrote.
 	Bytes, Prompts int64
+	// From are the folders the session was in before it moved to Dir.
+	From []string
 }
 
 // busy reports whether a turn is in progress: one began and none ended
@@ -82,6 +86,15 @@ func (r *row) busy() bool { return r.Busy > 0 && r.Busy > r.Idle }
 
 // model names the session's model as "service/model".
 func (r *row) model() string { return modelName(r.ProviderID, r.ModelID) }
+
+// effort is the variant of the model the session is set to. A model that
+// was given none is on its default, which is not an effort to name.
+func (r *row) effort() string {
+	if r.Variant == "default" || !provider.SafeArg(r.Variant) {
+		return ""
+	}
+	return r.Variant
+}
 
 // lastActive is when the session last did work: the start or the end of
 // its latest turn, or its creation when it never had one.
@@ -303,6 +316,21 @@ func (s *store) snapshot() (map[string]*row, []*row, error) {
 		}
 	}
 	if err := sizes.Close(); err != nil {
+		return nil, nil, err
+	}
+	moves, err := s.db.QueryContext(ctx, `select session_id, coalesce(json_extract(data, '$.previous.location.directory'), '') from session_message where type = 'location-switched'`)
+	if err != nil {
+		return nil, nil, err
+	}
+	for moves.Next() {
+		var id, from string
+		if err := moves.Scan(&id, &from); err == nil && from != "" {
+			if r := sessions[id]; r != nil && !slices.Contains(r.From, from) {
+				r.From = append(r.From, from)
+			}
+		}
+	}
+	if err := moves.Close(); err != nil {
 		return nil, nil, err
 	}
 	sort.SliceStable(order, func(i, j int) bool { return order[i].lastActive().After(order[j].lastActive()) })

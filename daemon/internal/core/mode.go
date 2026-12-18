@@ -139,6 +139,11 @@ func (r *Registry) SetMode(ctx context.Context, key, target string) (string, err
 	if reached, handled, err := r.setModeRemote(ctx, s, target); handled {
 		return reached, err
 	}
+	if r.isRemote(s.Provider) {
+		// Its mode is set through its own service only: Shift+Tab and the
+		// status bar read below are another CLI's.
+		return "", errors.New("the session is not running, so its mode cannot be changed")
+	}
 	if !r.modeKnown(s.Provider, target) {
 		return "", errors.New("unknown permission mode")
 	}

@@ -809,9 +809,13 @@ func (c *conn) handle(ctx context.Context, m Message) {
 		c.log.Info("mode request", "session", r.Key, "mode", r.Mode)
 		got, err := reg.SetMode(ctx, r.Key, r.Mode)
 		if err != nil {
+			// The reason is what the person is shown; it is kept so that
+			// a switch that did not happen can be told from one that did.
+			c.log.Info("mode not changed", "session", r.Key, "mode", r.Mode, "reached", got, "reason", err.Error())
 			c.reply(m.ID, false, err.Error(), ModeMsg{Key: r.Key, Mode: got})
 			return
 		}
+		c.log.Info("mode changed", "session", r.Key, "mode", got)
 		c.reply(m.ID, true, "", ModeMsg{Key: r.Key, Mode: got})
 	case "session.model", "session.effort":
 		var r SettingReq
@@ -830,10 +834,13 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			c.log.Info("effort request", "session", r.Key, "effort", r.Effort)
 			got, err = reg.SetEffort(ctx, r.Key, r.Effort)
 		}
+		what := strings.TrimPrefix(m.Type, "session.")
 		if err != nil {
+			c.log.Info(what+" not changed", "session", r.Key, "reason", err.Error())
 			c.reply(m.ID, false, err.Error(), nil)
 			return
 		}
+		c.log.Info(what+" changed", "session", r.Key, "reached", got)
 		c.reply(m.ID, true, "", SettingMsg{Key: r.Key, Reached: got})
 	case "question.answer":
 		var r QuestionAnswerReq

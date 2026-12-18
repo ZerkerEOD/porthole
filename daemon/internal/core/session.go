@@ -29,18 +29,21 @@ type Session struct {
 	// TmuxSession is the name of the terminal session the pane is in, of
 	// whichever terminal: the field kept the name apps already read.
 	// Terminal names that terminal ("tmux", "crabitty").
-	TmuxSession string    `json:"tmux_session,omitempty"`
-	Terminal    string    `json:"terminal,omitempty"`
-	PID         int       `json:"pid,omitempty"`
-	Kind        string    `json:"kind,omitempty"` // interactive|background
-	Model       string    `json:"model,omitempty"`
-	Account     string    `json:"account,omitempty"`
-	LastPrompt  string    `json:"last_prompt,omitempty"`
-	StartedAt   time.Time `json:"started_at,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at,omitempty"`
-	Size        int64     `json:"size,omitempty"`
-	Spawned     bool      `json:"spawned,omitempty"`
-	Sidechain   bool      `json:"sidechain,omitempty"`
+	TmuxSession string `json:"tmux_session,omitempty"`
+	Terminal    string `json:"terminal,omitempty"`
+	PID         int    `json:"pid,omitempty"`
+	Kind        string `json:"kind,omitempty"` // interactive|background
+	Model       string `json:"model,omitempty"`
+	// Effort is the reasoning effort the session is set to, for an agent
+	// whose own records say it.
+	Effort     string    `json:"effort,omitempty"`
+	Account    string    `json:"account,omitempty"`
+	LastPrompt string    `json:"last_prompt,omitempty"`
+	StartedAt  time.Time `json:"started_at,omitempty"`
+	UpdatedAt  time.Time `json:"updated_at,omitempty"`
+	Size       int64     `json:"size,omitempty"`
+	Spawned    bool      `json:"spawned,omitempty"`
+	Sidechain  bool      `json:"sidechain,omitempty"`
 	// Pending is set on a placeholder created by Spawn before the CLI has
 	// written its transcript; the key is then "<provider>:pending:<pane>".
 	Pending bool `json:"pending,omitempty"`
