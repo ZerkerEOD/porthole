@@ -111,6 +111,7 @@ class Session {
         tmuxSession = j['tmux_session'] as String?,
         terminal = j['terminal'] as String? ?? '',
         model = j['model'] as String? ?? '',
+        effort = j['effort'] as String? ?? '',
         account = j['account'] as String? ?? '',
         lastPrompt = j['last_prompt'] as String? ?? '',
         startedAt = DateTime.tryParse(j['started_at'] as String? ?? ''),
@@ -127,6 +128,10 @@ class Session {
         stale = j['_stale'] as bool? ?? false;
 
   final String key, id, provider, title, cwd, repo, branch, status, model, account, lastPrompt;
+
+  /// The reasoning effort the session is set to, where the agent's own
+  /// records say it (OpenCode: the variant of its model); empty otherwise.
+  final String effort;
   /// Claude Code permission mode (default, acceptEdits, plan, auto, dontAsk,
   /// bypassPermissions) from the daemon; empty when unknown.
   final String permissionMode;

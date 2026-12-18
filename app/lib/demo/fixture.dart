@@ -459,6 +459,7 @@ List<Map<String, dynamic>> sessions([String machine = demoDaemonId]) {
       'tmux_session': 'ph-opencode-1',
       'terminal': 'tmux',
       'model': 'hosted/atlas-large',
+      'effort': 'high',
       'last_prompt': 'Add a --json flag to porthole sessions so scripts can read the list',
       'started_at': _iso(const Duration(minutes: 48)),
       'updated_at': _iso(const Duration(minutes: 20)),

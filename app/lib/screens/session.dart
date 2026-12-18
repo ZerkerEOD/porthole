@@ -1166,14 +1166,14 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
             const SizedBox(width: 6),
             StatusGlyph(s, size: 12),
             const SizedBox(width: 4),
-            // The line names the model; where it can be changed, tapping it
-            // opens the sheet that does.
+            // Where the model can be changed, tapping the line opens the
+            // sheet that does, as the model line below does.
             Flexible(
               child: GestureDetector(
                 key: const ValueKey('session-subtitle'),
                 behavior: HitTestBehavior.opaque,
                 onTap: controllable && _canSwitchSettings(s) ? _pickModel : null,
-                child: Text('${s == null ? 'unknown' : sessionStateLabel(context, s)} · ${widget.client.info.displayName} · ${s?.repo ?? ''}${(s?.model ?? '').isNotEmpty ? ' · ${_shortModel(s!.model)}' : ''}${(s?.account ?? '').isNotEmpty ? ' · ${s!.account}' : ''}${(s?.totalTokens ?? 0) > 0 ? ' · ${compactTokens(s!.totalTokens)} tokens' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                child: Text('${s == null ? 'unknown' : sessionStateLabel(context, s)} · ${widget.client.info.displayName} · ${s?.repo ?? ''}${(s?.account ?? '').isNotEmpty ? ' · ${s!.account}' : ''}${(s?.totalTokens ?? 0) > 0 ? ' · ${compactTokens(s!.totalTokens)} tokens' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
               ),
             ),
           ]),
@@ -1213,6 +1213,16 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
             ],
           ),
         ],
+        // The model has a line of its own: a model's name is long, and with
+        // an agent that fronts several services it is the thing to check.
+        bottom: s == null || s.model.isEmpty
+            ? null
+            : _ModelLine(
+                service: _serviceOf(s),
+                model: _shortModel(s.model),
+                effort: s.running ? s.effort : '',
+                onTap: controllable && _canSwitchSettings(s) ? _pickModel : null,
+              ),
       ),
       body: GestureDetector(
         // A tap outside a field puts the keyboard away, in both views.
@@ -1316,7 +1326,25 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   /// known, the first built-in one, which is what this screen always said.
   String _agentLabel(Session? s) => s == null ? builtinProviders.first.label : widget.client.provider(s.provider).label;
 
-  String _shortModel(String m) => m.replaceFirst('claude-', '').replaceAll(RegExp(r'-\d{8}$'), '');
+  /// A model as the line under the title names it: without the service an
+  /// agent with several puts in front (that is named beside it), and
+  /// without Claude's prefix and date.
+  String _shortModel(String m) {
+    final slash = m.indexOf('/');
+    final name = slash > 0 && slash < m.length - 1 ? m.substring(slash + 1) : m;
+    return name.replaceFirst('claude-', '').replaceAll(RegExp(r'-\d{8}$'), '');
+  }
+
+  /// The service that runs the session's model, for an agent that fronts
+  /// several: its name as the machine lists it, else its id. Empty for an
+  /// agent with one service.
+  String _serviceOf(Session s) {
+    for (final m in widget.client.provider(s.provider).models) {
+      if (m.id == s.model && m.group.isNotEmpty) return m.group;
+    }
+    final slash = s.model.indexOf('/');
+    return slash > 0 && slash < s.model.length - 1 ? s.model.substring(0, slash) : '';
+  }
 
   Widget _terminalBody() => _runPane != null
       ? TerminalView(screen: _screen, error: _paneError, onRetry: _subscribePane, onKeys: (_) => _viewOnly(), onText: (_, _) => _viewOnly())
@@ -1617,6 +1645,44 @@ class _ModeButton extends StatelessWidget {
         onPressed: onTap,
         style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 36), foregroundColor: enabled ? cs.onSurface : cs.outline),
         child: Text(m == null ? 'Mode' : '${m.glyph} ${m.short}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+}
+
+/// The session's model, on a line of its own under the title: the service
+/// that runs it (when the agent has several), the model and the effort.
+/// Where the model can be changed the line opens the sheet that does.
+class _ModelLine extends StatelessWidget implements PreferredSizeWidget {
+  const _ModelLine({required this.service, required this.model, required this.effort, required this.onTap});
+  final String service, model, effort;
+  final VoidCallback? onTap;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(30);
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final text = [if (service.isNotEmpty) service, model, if (effort.isNotEmpty) effortLabel(effort)].join(' · ');
+    return Semantics(
+      button: onTap != null,
+      label: 'Model: $text${onTap != null ? '. Tap to change.' : ''}',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const ValueKey('session-model-line'),
+        onTap: onTap,
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)))),
+          child: Row(children: [
+            Icon(Icons.memory, size: 14, color: cs.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: cs.onSurface))),
+            if (onTap != null) Icon(Icons.expand_more, size: 18, color: cs.onSurfaceVariant),
+          ]),
+        ),
       ),
     );
   }

@@ -96,6 +96,45 @@ void main() {
     await finish(tester, c);
   });
 
+  testWidgets('the model has a line of its own under the title: service, model and effort, and a tap changes it', (tester) async {
+    final c = await open(tester, over: {'effort': 'high'});
+    final line = find.byKey(const ValueKey('session-model-line'));
+    expect(find.descendant(of: line, matching: find.text('Venice · glm-5 · High')), findsOneWidget);
+    expect(find.descendant(of: line, matching: find.byIcon(Icons.expand_more)), findsOneWidget);
+    // The crowded line above no longer carries it.
+    final subtitle = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('session-subtitle')), matching: find.byType(Text)));
+    expect(subtitle.data, isNot(contains('glm-5')));
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(find.text('Model and effort'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('model-local/qwen')));
+    await tester.pumpAndSettle();
+    expect(c.sent('session.model').single, {'key': key, 'model': 'local/qwen'});
+    // The session as the machine reports it afterwards: another service,
+    // a model with no effort.
+    c.inject('session.upsert', {...session(key, status: 'idle'), 'provider': 'opencode', 'model': 'local/qwen', 'permission_mode': 'build'});
+    await tester.pump();
+    expect(find.descendant(of: line, matching: find.text('Workstation · qwen')), findsOneWidget);
+    await finish(tester, c);
+  });
+
+  testWidgets('a model the machine does not list is named by its service id, and a read-only session only shows it', (tester) async {
+    final c = await open(tester, model: 'lab/qwen-next', over: {'controllable': false, 'effort': 'low'});
+    final line = find.byKey(const ValueKey('session-model-line'));
+    expect(find.descendant(of: line, matching: find.text('lab · qwen-next · Low')), findsOneWidget);
+    expect(find.descendant(of: line, matching: find.byIcon(Icons.expand_more)), findsNothing);
+    await tester.tap(line, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Model and effort'), findsNothing);
+    await finish(tester, c);
+  });
+
+  testWidgets('a session whose model is not known yet has no model line', (tester) async {
+    final c = await open(tester, model: '');
+    expect(find.byKey(const ValueKey('session-model-line')), findsNothing);
+    await finish(tester, c);
+  });
+
   testWidgets('a model without variants offers no effort', (tester) async {
     final c = await open(tester, model: 'local/qwen');
     await menu(tester, 'Model and effort…');
