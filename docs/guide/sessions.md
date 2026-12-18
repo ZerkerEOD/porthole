@@ -64,6 +64,20 @@ that needs the terminal:
 How the server is found and what is sent to it is in
 [Security](../reference/security.md#opencodes-local-server).
 
+**The mode and the model are the session's own.** The app shows the agent
+(Build, Plan) and the model OpenCode has recorded for the session, and a
+change made in the app is reported only once that record shows it; if it
+does not, the app says OpenCode did not switch. A change takes effect from
+the model's next reply, also in the middle of a turn. OpenCode's own window
+follows a change made in the app. It also keeps a selection of its own: a
+model picked there is used for what you type there and is written to the
+session with that prompt, not before. So the window can show a model the
+session has not used yet, while a prompt sent from the app runs on the
+recorded one. The line under the title in the app is the recorded one.
+
+A session OpenCode moved to a worktree stays the session of the window it
+was started in, and is asked about in the folder it moved to.
+
 **It fronts other services.** A model is named `service/model`
 (`venice/…`, `openrouter/…`, or a provider of your own from
 `opencode.jsonc`), and the app lists models under the service that runs
@@ -439,8 +453,13 @@ and shows its error in the terminal view.
 
 ### Changing them in a running session
 
+The session's model is on a line of its own under the title: the service
+that runs it (for an agent with several), the model and, where the agent
+records it, the effort. Where it can be changed, tapping that line opens
+the sheet that does.
+
 For a controllable Claude Code session, the session menu (⋮) has **Model and
-effort…**; tapping the status line under the title opens the same sheet. It
+effort…**; tapping the model line opens the same sheet. It
 lists the models with the current one marked, takes another name by hand,
 and has a button for each effort. The daemon types `/model <name>` or
 `/effort <level>` into the session, as you would at the keyboard, and the
@@ -455,6 +474,9 @@ Two things follow from it being the agent's own command:
   sessions on that machine as well. The sheet says so before you choose.
   Picking a model or effort under **New session** does not: that applies
   to the one session.
+
+An OpenCode session is switched through its own server, with nothing typed:
+see [OpenCode](#opencode). It can be switched while a turn runs.
 
 Codex, Antigravity CLI and Copilot CLI sessions cannot be switched from
 the app yet; use the terminal view and the agent's own `/model` command.

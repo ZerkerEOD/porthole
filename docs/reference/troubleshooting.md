@@ -90,7 +90,19 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     shown and typing still works. A model or variant is refused when the
     session's server does not list it: a server lists the services it has a
     key for, so one started without a key does not offer that service's
-    models. See [OpenCode](../guide/sessions.md#opencode).
+    models. "OpenCode did not switch the session" means its server took
+    the request and the session's record did not change; the daemon's log
+    has the reason for every mode, model and effort request
+    (`journalctl --user -u porthole | grep "not changed"`). See
+    [OpenCode](../guide/sessions.md#opencode).
+
+**OpenCode's window shows another model than the app**
+:   The app shows the model OpenCode recorded for the session, which is
+    what a prompt from the app runs on. The window keeps its own selection
+    and writes it to the session only with a prompt typed there, and it
+    opens on the `model` set in `opencode.jsonc`. Pick the model in the app
+    to set the session and the window together, or set the default you
+    want in `opencode.jsonc`.
 
 **A session of my own agent shows as Claude**
 :   Claude Code run from another home against your own server is plain

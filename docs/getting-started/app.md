@@ -99,8 +99,11 @@ at the keyboard.
 - The **mode chip** in the header (Manual, Edits, Plan, Auto) shows the
   session's permission mode. Tap it to change it; see
   [Permission mode](../guide/sessions.md#permission-mode).
-- **Model and effort…** in the session menu changes the model or the
-  reasoning effort of a running Claude Code session; see
+- The **model line** under the title names the session's model, the
+  service that runs it for an agent with several, and its effort where the
+  agent records one. Tap it, or **Model and effort…** in the session menu,
+  to change the model or the reasoning effort of a running Claude Code or
+  OpenCode session; see
   [Model and effort](../guide/sessions.md#model-and-effort).
 - A shell command in one of Claude's replies has **Copy**, **Run with !**
   and **Run in a window** under it. Either run path shows you the command
@@ -120,8 +123,8 @@ at the keyboard.
   their count, how many are still working and their tokens. Tap it for the
   list; see [Subagents](../guide/sessions.md#subagents).
 
-The header shows the machine, session status, repository, model and the
-account doing the work. A session that is not running in tmux or a Crabitty
+The header shows the machine, session status, repository and the account
+doing the work, and the model on the line below. A session that is not running in tmux or a Crabitty
 window shows a read-only notice, and a question it asks opens to read, not to
 answer; see [Sessions](../guide/sessions.md#controllable-or-read-only).
 

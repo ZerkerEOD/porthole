@@ -365,12 +365,14 @@ connection is made:
 | send a prompt, interrupt | the input bar and **Interrupt** |
 | set the session's agent, or its model and variant | the mode and model sheets |
 | create a session | starting one from the app with a model, a variant or an agent |
-| list agents, models and services | checking a name before it is sent, and the model list |
+| list agents, models and services, each time naming the session's folder | checking a name before it is sent, and the model list |
 
 Session and request ids are checked for their form before they become part
 of a path. The server accepts any agent or model name it is given and would
 set one that does not exist, so the daemon checks a name against the
-server's own lists first.
+server's own lists first. Those lists are asked for the folder the session
+is in, as OpenCode's own record has it, and never without one: the server
+would answer for the folder it was started in, and load it to do so.
 
 **What this adds to what a phone can do.** A paired phone could already
 type into an OpenCode session in a terminal. Through the server it can also

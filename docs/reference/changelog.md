@@ -70,6 +70,14 @@ Daemon:
   `profiles` for OpenCode run from a wrapper such as a sandbox. See
   [OpenCode](../guide/sessions.md#opencode) and
   [Security](security.md#opencodes-local-server).
+- **OpenCode: lists are those of the session's folder.** The daemon asked
+  OpenCode for its agents and models without naming a folder, so a session
+  that had moved to a worktree was checked against the folder its window
+  was started in, which OpenCode loaded for the purpose. Every such request
+  now names the session's folder. A change of mode, model or effort is
+  reported only once the session's record shows it, its outcome is in the
+  daemon's log, and a session that moved to a worktree is still matched to
+  its window after the daemon restarts.
 - The daemon binary is about 4 MB larger: it now reads SQLite, with a
   library in Go, so it is still one static file.
 - `session.interrupt` stops a turn the way the session's agent wants it
@@ -86,6 +94,9 @@ App, next build:
   card, and models under the service that runs them, in **New session**
   and in a running session's model sheet. A model's variants are offered as
   its efforts.
+- **The model has a line of its own** under a session's title, with the
+  service that runs it and, for OpenCode, the effort. Tapping it opens the
+  model sheet where the model can be changed.
 - **Usage** lists models under their service for an agent that fronts
   several, and says when a cost is the agent's own record and not an
   estimate.
