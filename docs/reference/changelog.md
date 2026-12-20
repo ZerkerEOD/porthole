@@ -4,7 +4,10 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
-## Unreleased
+## 0.4.0 (2026-12-20)
+
+Works with every app version. App 1.4 was sent to App Review on the same
+day; its changes are listed below and arrive with it.
 
 Daemon:
 
@@ -87,8 +90,27 @@ Daemon:
   question from a Claude Code session outside tmux or a Crabitty window is
   sent to the app marked read-only, and the mark follows the session if it
   later runs in a terminal.
+- From the security review before this release:
+    - A process that belongs to another user of the machine is never taken
+      for a session. One named like an agent could be, and could keep a
+      session of yours from being driven from the phone.
+    - A session is started only in a mode its agent offers. The app showed
+      only those; the daemon now refuses any other.
+    - A read of an OpenCode session that failed half way, for instance on a
+      busy database, could leave gaps in the transcript on the phone. Such
+      a read now delivers nothing and is done again.
+    - `install-statusline` knows its own command by the arguments it
+      writes. A binary under another name was wrapped once more by every
+      install, and a status line of your own with both words in its command
+      could be taken for Porthole's.
+    - The token counts leave out a record whose figures cannot be figures,
+      and read only plain files. A reset time that is no time no longer
+      stops the account figures from updating.
+    - The text of a permission request from OpenCode is cut at 16 KiB and
+      says so, like a transcript's.
 
-App, next build:
+App 1.4. It works with an older daemon; OpenCode, agents of your own,
+token counts and Claude Code's login need daemon 0.4.0:
 
 - **OpenCode** sessions: Build and Plan as modes, the three-way permission
   card, and models under the service that runs them, in **New session**
@@ -113,9 +135,6 @@ App, next build:
   **View** shows the questions and their options on one page with nothing to
   select, and the session list reads **question at the machine**. With an
   older daemon the app decides by whether the session is read-only.
-
-App 1.4, on TestFlight:
-
 - **Code blocks wrap.** Long lines in a code block break at the edge of the
   screen, so a changelog or a message an agent wrote in a block reads
   without scrolling sideways. A button on each block, and **Wrap code
@@ -138,8 +157,8 @@ App 1.4, on TestFlight:
 
 ## App 1.3
 
-Sent to App Review on 2026-12-13. On the App Store it follows 1.1 and has
-everything listed under App 1.2 below as well; 1.2 was on TestFlight only.
+On the App Store since 2026-12-14. It follows 1.1 there and has everything
+listed under App 1.2 below as well; 1.2 was on TestFlight only.
 
 - **A setup guide on the first screen.** Until a machine is paired, the app
   explains that it is one half of Porthole and walks through the three

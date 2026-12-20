@@ -126,7 +126,9 @@ a terminal). Finish or detach those first. Every later upgrade leaves them alone
 The app and the daemon move together. The app needs daemon 0.2.0 or newer,
 and daemon 0.3.0 for agents other than Claude Code and Codex, the model and
 effort choices, files and attachments, the accounts page, and (from app 1.1)
-closing sessions and the Terminals screen.
+closing sessions and the Terminals screen. OpenCode, agents of your own,
+token counts and Claude Code's login without claude-swap need daemon 0.4.0
+and app 1.4.
 `porthole status` prints the version you are running, and the
 [changelog](../reference/changelog.md) lists what each release added.
 
