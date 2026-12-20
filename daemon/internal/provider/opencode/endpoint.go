@@ -88,11 +88,13 @@ func noteServer(tui, srv int) {
 	epMu.Unlock()
 }
 
-// forgetServers drops what is known of interfaces that are gone.
+// forgetServers drops what is known of interfaces that are gone, and the
+// lists kept of servers that serve none any more.
 func forgetServers(alive map[int]bool) {
+	used := map[int]bool{}
+	defer func() { forgetListsExcept(used) }()
 	epMu.Lock()
 	defer epMu.Unlock()
-	used := map[int]bool{}
 	for tui, srv := range servers {
 		if !alive[tui] {
 			delete(servers, tui)

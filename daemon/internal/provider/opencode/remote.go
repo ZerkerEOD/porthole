@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
 var _ provider.Remote = Provider{}
@@ -115,6 +117,18 @@ func sessionPath(id, rest string) (string, error) {
 	return "/api/session/" + id + rest, nil
 }
 
+// clipAsk bounds a text of a permission request as a transcript's text is
+// bounded, and says so where it cut: a request is sent to every phone, and a
+// command of megabytes is not read on one anyway. What was cut is read at
+// the machine.
+func clipAsk(s string) string {
+	c, cut := transcript.Clip(s)
+	if !cut {
+		return s
+	}
+	return c + fmt.Sprintf("\n… cut here: %d more bytes. Read the rest at the machine before you allow it.", len(s)-len(c))
+}
+
 // Asks implements provider.Remote: the permission requests and the question
 // the session waits on, as its server lists them. Neither is in the
 // database while it is open.
@@ -143,7 +157,7 @@ func (Provider) Asks(ctx context.Context, t provider.Target) ([]provider.Ask, er
 			always += " " + strings.Join(p.Save, ", ") + " in this project"
 		}
 		detail := firstNonEmpty(p.command(t.Ref), strings.Join(p.Resources, "\n"))
-		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: p.Message, Detail: detail, Options: []string{"Allow once", always, "Reject"}, Allow: optionOnce, Deny: optionReject})
+		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: clipAsk(p.Message), Detail: clipAsk(detail), Options: []string{"Allow once", clipAsk(always), "Reject"}, Allow: optionOnce, Deny: optionReject})
 	}
 	path, _ = sessionPath(t.SessionID, "/form")
 	var forms struct {
@@ -622,6 +636,19 @@ func (ep *endpoint) forgetLists() {
 	listMu.Lock()
 	for at := range listOf {
 		if at.pid == ep.pid {
+			delete(listOf, at)
+		}
+	}
+	listMu.Unlock()
+}
+
+// forgetListsExcept drops the lists of every server that is not in used: a
+// server that is gone is never asked again, and its lists would stay for as
+// long as the daemon runs.
+func forgetListsExcept(used map[int]bool) {
+	listMu.Lock()
+	for at := range listOf {
+		if !used[at.pid] {
 			delete(listOf, at)
 		}
 	}

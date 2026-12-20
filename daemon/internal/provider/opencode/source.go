@@ -105,6 +105,24 @@ func (s *source) reset() {
 	s.msgs, s.parts = map[string]*msgState{}, map[partKey]int{}
 }
 
+// keep returns a function that puts the source back as it is now. A read
+// marks messages and parts as delivered while it collects them; one that
+// fails delivers nothing, so what it marked must be unmarked, or the next
+// read would pass those records over.
+func (s *source) keep() func() {
+	was := *s
+	was.msgs = make(map[string]*msgState, len(s.msgs))
+	for id, st := range s.msgs {
+		c := *st
+		was.msgs[id] = &c
+	}
+	was.parts = make(map[partKey]int, len(s.parts))
+	for k, v := range s.parts {
+		was.parts[k] = v
+	}
+	return func() { *s = was }
+}
+
 type msgRow struct {
 	id, typ          string
 	seq, created, up int64
@@ -117,6 +135,8 @@ type msgRow struct {
 // result.
 func (s *source) Read(onReset func(), fn func(line []byte) error) error {
 	var out []record
+	undo := s.keep()
+	restarted := false
 	err := s.st.query(func(ctx context.Context, db *sql.DB) error {
 		var count int64
 		var busy, idle int64
@@ -127,6 +147,7 @@ func (s *source) Read(onReset func(), fn func(line []byte) error) error {
 			// Messages that were delivered are gone (a revert, a
 			// compaction): everything is delivered again.
 			s.reset()
+			restarted = true
 			if onReset != nil {
 				onReset()
 			}
@@ -150,6 +171,12 @@ func (s *source) Read(onReset func(), fn func(line []byte) error) error {
 				rows = append(rows, m)
 			}
 		}
+		// A read cut short (the deadline, a busy database) is no read: half
+		// of the messages must not pass for all of them.
+		if err := q.Err(); err != nil {
+			q.Close()
+			return err
+		}
 		if err := q.Close(); err != nil {
 			return err
 		}
@@ -167,6 +194,10 @@ func (s *source) Read(onReset func(), fn func(line []byte) error) error {
 				if err := old.Scan(&id, &typ, &seq); err == nil {
 					s.msgs[id] = &msgState{seq: seq, typ: typ, sent: true, sentDone: true, done: true}
 				}
+			}
+			if err := old.Err(); err != nil {
+				old.Close()
+				return err
 			}
 			if err := old.Close(); err != nil {
 				return err
@@ -264,6 +295,13 @@ func (s *source) Read(onReset func(), fn func(line []byte) error) error {
 		return nil
 	})
 	if err != nil {
+		// Nothing of this read is delivered. After a restart the reader
+		// was already told to start over, so the source starts over too.
+		if restarted {
+			s.reset()
+		} else {
+			undo()
+		}
 		return err
 	}
 	for _, r := range out {

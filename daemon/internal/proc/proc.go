@@ -21,32 +21,45 @@ type Process struct {
 	PPID int
 	Args string
 	Name string // basename of argv[0]
+	// Foreign says the process belongs to another user. Such a process is
+	// in the table so that parents and children can be followed through
+	// it, and is never taken for a session.
+	Foreign bool
 }
 
-// Processes snapshots the process table for this user.
+// Processes snapshots the process table: every process, each marked when it
+// is not this user's.
 func Processes(ctx context.Context) (map[int]Process, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=,args=").Output()
+	out, err := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=,uid=,args=").Output()
 	if err != nil {
 		return nil, err
 	}
+	return parsePS(out, os.Getuid()), nil
+}
+
+// parsePS reads `ps -o pid=,ppid=,uid=,args=` output; self is the uid of
+// the user the daemon runs as.
+func parsePS(out []byte, self int) map[int]Process {
 	procs := map[int]Process{}
 	sc := bufio.NewScanner(bytes.NewReader(out))
+	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) < 3 {
+		if len(f) < 4 {
 			continue
 		}
 		pid, err1 := strconv.Atoi(f[0])
 		ppid, err2 := strconv.Atoi(f[1])
-		if err1 != nil || err2 != nil {
+		uid, err3 := strconv.Atoi(f[2])
+		if err1 != nil || err2 != nil || err3 != nil {
 			continue
 		}
-		args := strings.Join(f[2:], " ")
-		procs[pid] = Process{PID: pid, PPID: ppid, Args: args, Name: filepath.Base(f[2])}
+		args := strings.Join(f[3:], " ")
+		procs[pid] = Process{PID: pid, PPID: ppid, Args: args, Name: filepath.Base(f[3]), Foreign: uid != self}
 	}
-	return procs, nil
+	return procs
 }
 
 // Descendants returns every process below root (breadth-first), excluding

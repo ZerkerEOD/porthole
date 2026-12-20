@@ -193,6 +193,10 @@ func TestSpawnRefusals(t *testing.T) {
 		{"claude resume with a space", SpawnRequest{Provider: "claude", Resume: "abc def"}, nil},
 		{"claude resume with a shell character", SpawnRequest{Provider: "claude", Resume: "abc;id"}, nil},
 		{"claude mode with a flag", SpawnRequest{Provider: "claude", PermissionMode: "plan --dangerously-skip-permissions"}, nil},
+		// The CLI has these modes; the agent does not offer them.
+		{"claude mode it does not offer", SpawnRequest{Provider: "claude", PermissionMode: "bypassPermissions"}, nil},
+		{"claude mode that refuses every prompt", SpawnRequest{Provider: "claude", PermissionMode: "dontAsk"}, nil},
+		{"copilot mode of another agent", SpawnRequest{Provider: "copilot", PermissionMode: "acceptEdits"}, nil},
 		// A value that starts with a dash would be read as another flag.
 		{"claude resume that is a flag", SpawnRequest{Provider: "claude", Resume: "--dangerously-skip-permissions"}, nil},
 		{"claude model that is a flag", SpawnRequest{Provider: "claude", Model: "-p"}, nil},

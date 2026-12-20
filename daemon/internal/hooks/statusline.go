@@ -21,9 +21,13 @@ import (
 // statusLineArgs follow the binary in the command Porthole installs.
 const statusLineArgs = " statusline --provider claude"
 
-// isOurStatusLine recognises a status line command this package wrote.
+// isOurStatusLine recognises a status line command this package wrote: by
+// the arguments it writes after the binary, whatever the binary is called
+// and wherever it is. A command of the person's own that merely has both
+// words in it is theirs.
 func isOurStatusLine(cmd string) bool {
-	return strings.Contains(cmd, "porthole") && strings.Contains(cmd, " statusline")
+	_, rest, ok := strings.Cut(cmd, statusLineArgs)
+	return ok && (rest == "" || strings.HasPrefix(rest, " --wrap "))
 }
 
 // statusLineCommand is the command for binary that also runs wrapped, the

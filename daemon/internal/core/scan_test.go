@@ -48,3 +48,22 @@ func TestMapCLIProcsIgnoresDeadAndRunPanes(t *testing.T) {
 		}
 	}
 }
+
+// A process of another user is nobody's session here, in a pane or out of
+// one, whatever it is called and whatever it was started with.
+func TestMapCLIProcsLeavesAnotherUsersProcessOut(t *testing.T) {
+	procs := map[int]proc.Process{
+		1:   {PID: 1, PPID: 0, Name: "systemd", Foreign: true},
+		100: {PID: 100, PPID: 1, Name: "fish"},
+		101: {PID: 101, PPID: 100, Name: "sudo", Args: "sudo -u other claude", Foreign: true},
+		102: {PID: 102, PPID: 101, Name: "claude", Args: "claude", Foreign: true},
+		103: {PID: 103, PPID: 100, Name: "claude", Args: "claude"},
+		300: {PID: 300, PPID: 1, Name: "opencode", Args: "opencode -s ses_0123456789abcdefABCDEFGHIJ", Foreign: true},
+		301: {PID: 301, PPID: 1, Name: "claude", Args: "claude", Foreign: true},
+	}
+	panes := []term.Pane{{PaneID: "%1", PID: 100, SessionName: "main", WindowName: "main"}}
+	got := mapCLIProcs(panes, procs, provider.All())
+	if len(got) != 1 || got[103].pane.PaneID != "%1" {
+		t.Fatalf("mapped %+v", got)
+	}
+}

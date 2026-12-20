@@ -201,3 +201,84 @@ func mustReal(t *testing.T, p string) string {
 	}
 	return r
 }
+
+// Porthole's command is known by what it writes after the binary, not by
+// the binary's name.
+func TestIsOurStatusLine(t *testing.T) {
+	for cmd, want := range map[string]bool{
+		"/usr/local/bin/porthole statusline --provider claude":               true,
+		"'/opt/my tools/ph' statusline --provider claude":                    true,
+		"/home/dev/bin/ph statusline --provider claude --wrap 'mine.sh --x'": true,
+		statusLineCommand("/home/dev/bin/ph", "it's mine.sh"):                true,
+		"~/dotfiles/porthole/bar statusline":                                 false,
+		"porthole-prompt statusline --theme dark":                            false,
+		"/usr/local/bin/porthole statusline --provider claudette":            false,
+		"mine.sh": false,
+		"":        false,
+	} {
+		if got := isOurStatusLine(cmd); got != want {
+			t.Errorf("isOurStatusLine(%q) = %v", cmd, got)
+		}
+	}
+}
+
+// A binary that is not called porthole is wrapped once, however often it is
+// installed, and is taken out again.
+func TestStatusLineOfARenamedBinary(t *testing.T) {
+	home, state := t.TempDir(), t.TempDir()
+	path := filepath.Join(home, "settings.json")
+	if err := os.WriteFile(path, []byte(`{"statusLine":{"type":"command","command":"mine.sh"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, _, err := InstallClaudeStatusLine(home, "/home/dev/bin/ph", state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := os.ReadFile(path)
+	if n := strings.Count(string(b), "--wrap"); n != 1 {
+		t.Fatalf("wrapped %d times: %s", n, b)
+	}
+	if !ClaudeStatusLineInstalled(home) {
+		t.Error("not reported as installed")
+	}
+	if changed, err := UninstallClaudeStatusLine(home, state); err != nil || !changed {
+		t.Fatalf("uninstall: %v %v", changed, err)
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `"mine.sh"`) || strings.Contains(string(b), "statusline --provider") {
+		t.Errorf("after uninstall: %s", b)
+	}
+}
+
+// A command of the person's own with both words in it is theirs: it is
+// wrapped, not taken for Porthole's and replaced.
+func TestStatusLineKeepsALookalike(t *testing.T) {
+	home, state := t.TempDir(), t.TempDir()
+	path := filepath.Join(home, "settings.json")
+	const own = "~/dotfiles/porthole/bar statusline"
+	if err := os.WriteFile(path, []byte(`{"statusLine":{"type":"command","command":"`+own+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := UninstallClaudeStatusLine(home, state); err != nil || changed {
+		t.Fatalf("uninstall touched it: %v %v", changed, err)
+	}
+	if _, _, err := InstallClaudeStatusLine(home, "/usr/local/bin/porthole", state); err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		StatusLine struct{ Command string } `json:"statusLine"`
+	}
+	b, _ := os.ReadFile(path)
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := wrappedCommand(s.StatusLine.Command); got != own {
+		t.Fatalf("wrapped %q in %q", got, s.StatusLine.Command)
+	}
+	if _, err := UninstallClaudeStatusLine(home, state); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), own) {
+		t.Errorf("after uninstall: %s", b)
+	}
+}

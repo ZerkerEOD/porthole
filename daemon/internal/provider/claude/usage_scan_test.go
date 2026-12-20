@@ -1,11 +1,13 @@
 package claude
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -116,5 +118,98 @@ func TestUsageFiles(t *testing.T) {
 	}
 	if len((Provider{}).UsageFiles(filepath.Join(store, "nowhere"), time.Time{})) != 0 {
 		t.Error("a store that is not there has files")
+	}
+}
+
+// A record whose figures cannot be figures is not counted: it would stay in
+// the ledger and on every phone.
+func TestScanUsageLeavesOutWhatIsNoRecord(t *testing.T) {
+	const ts = "2026-12-13T15:00:00Z"
+	rec := func(id, model, at string, in int64) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"id":%q,"model":%q,"usage":{"input_tokens":%d,"output_tokens":1}}}`, at, id, model, in)
+	}
+	lines := []string{
+		rec("ok1", "local-model", ts, 10),
+		rec("negative", "local-model", ts, -9000000000000000000),
+		rec("huge", "local-model", ts, 9000000000000000000),
+		rec("longname", strings.Repeat("m", usageModelMax+1), ts, 10),
+		rec("tomorrow", "local-model", time.Now().Add(72*time.Hour).UTC().Format(time.RFC3339), 10),
+		rec("ok2", strings.Repeat("m", usageModelMax), ts, 10),
+	}
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := Provider{}.ScanUsage(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range got {
+		ids = append(ids, r.ID)
+	}
+	if strings.Join(ids, " ") != "ok1 ok2" {
+		t.Fatalf("counted %v", ids)
+	}
+}
+
+// Only a plain file is a session file. A link or a pipe with the name is
+// neither listed nor opened: a pipe would hold the reader for good.
+func TestUsageScanReadsPlainFilesOnly(t *testing.T) {
+	store := t.TempDir()
+	dir := filepath.Join(store, "-w")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "real.jsonl")
+	if err := os.WriteFile(real, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.jsonl")
+	if err := os.Symlink("/dev/zero", link); err != nil {
+		t.Skip(err)
+	}
+	pipe := filepath.Join(dir, "pipe.jsonl")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Skip(err)
+	}
+	files := Provider{}.UsageFiles(store, time.Now().Add(-time.Hour))
+	if len(files) != 1 || files[0].Path != real {
+		t.Fatalf("listed %+v", files)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := Provider{}.ScanUsage(link, 0)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a link to a device was read")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a link to a device did not return")
+	}
+}
+
+func TestStatusLineResetTimeThatIsNoTime(t *testing.T) {
+	for name, at := range map[string]string{
+		"beyond the year 9999":     `253402300800`,
+		"far beyond, milliseconds": `99999999999999999`,
+		"written as text":          `"253402300800"`,
+		"long before the CLI":      `86400`,
+	} {
+		feed, err := Provider{}.ParseStatusLine([]byte(`{"session_id":"s1","rate_limits":{"five_hour":{"used_percentage":9,"resets_at":` + at + `}}}`))
+		if err != nil || feed.RateLimits == nil || feed.RateLimits.Primary == nil {
+			t.Errorf("%s: %+v %v", name, feed, err)
+			continue
+		}
+		w := feed.RateLimits.Primary
+		if !w.ResetsAt.IsZero() || w.UsedPercent != 9 {
+			t.Errorf("%s: %+v", name, w)
+		}
+		if _, err := json.Marshal(w); err != nil {
+			t.Errorf("%s: cannot be written out: %v", name, err)
+		}
 	}
 }

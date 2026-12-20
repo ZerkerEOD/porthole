@@ -68,13 +68,21 @@ func (w *statusWindow) window(minutes int64) *transcript.RateWindow {
 			if n > 1e12 {
 				n /= 1000 // milliseconds
 			}
-			out.ResetsAt = time.Unix(int64(n), 0).UTC()
+			if n < 1e12 {
+				out.ResetsAt = time.Unix(int64(n), 0).UTC()
+			}
 		case json.Unmarshal(w.ResetsAt, &s) == nil && s != "":
 			if t, err := time.Parse(time.RFC3339, s); err == nil {
 				out.ResetsAt = t.UTC()
 			} else if sec, err := strconv.ParseInt(s, 10, 64); err == nil && sec > 0 {
 				out.ResetsAt = time.Unix(sec, 0).UTC()
 			}
+		}
+		// A number of any size is not a reset time. One beyond the year
+		// 9999 cannot even be written out, which would stop every account
+		// update that carries it; anything outside these years is left out.
+		if y := out.ResetsAt.Year(); !out.ResetsAt.IsZero() && (y < 2020 || y > 2200) {
+			out.ResetsAt = time.Time{}
 		}
 	}
 	return out

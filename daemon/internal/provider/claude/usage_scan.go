@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -26,8 +27,10 @@ func (Provider) UsageFiles(store string, since time.Time) []provider.UsageFile {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
+		// A session file is a plain file. A link, a pipe or a device with
+		// that name is never opened: one can hold the reader for good.
 		fi, err := d.Info()
-		if err != nil || fi.ModTime().Before(since) {
+		if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(since) {
 			return nil
 		}
 		out = append(out, provider.UsageFile{Path: path, Size: fi.Size(), ModTime: fi.ModTime()})
@@ -43,6 +46,25 @@ const (
 	usageScanBytes = 32 << 20
 	usageLineMax   = 8 << 20
 )
+
+// What a usage record may say and still be counted. The files are written
+// by the CLI, but anything that can write to the home can write one: a
+// count that is no count, a name of any length or a day that has not come
+// would stay in the ledger and on every phone.
+const (
+	usageTokensMax = 1 << 40 // far above any reply; sums of these cannot overflow
+	usageModelMax  = 128
+	usageAhead     = 24 * time.Hour
+)
+
+func usageCount(n ...int64) bool {
+	for _, v := range n {
+		if v < 0 || v > usageTokensMax {
+			return false
+		}
+	}
+	return true
+}
 
 // usageLine is the part of an assistant record that says what the reply used.
 type usageLine struct {
@@ -77,6 +99,9 @@ func (Provider) ScanUsage(path string, offset int64) ([]ledger.Reply, int64, err
 		return nil, offset, err
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, offset, errors.New("not a session file")
+	}
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return nil, offset, err
 	}
@@ -122,8 +147,13 @@ func (Provider) ScanUsage(path string, offset int64) ([]ledger.Reply, int64, err
 		if m.ID == "" || m.Usage == nil || m.Model == "" || m.Model == "<synthetic>" {
 			continue
 		}
+		at := parseTime(e.Timestamp)
+		if len(m.Model) > usageModelMax || at.After(time.Now().Add(usageAhead)) ||
+			!usageCount(m.Usage.Input, m.Usage.Output, m.Usage.CacheRead, m.Usage.CacheCreation) {
+			continue
+		}
 		out = append(out, ledger.Reply{
-			ID: m.ID, SessionID: firstNonEmptyStr(e.SessionID, session), Model: m.Model, At: parseTime(e.Timestamp),
+			ID: m.ID, SessionID: firstNonEmptyStr(e.SessionID, session), Model: m.Model, At: at,
 			Input: m.Usage.Input, Output: m.Usage.Output, CacheRead: m.Usage.CacheRead, CacheWrite: m.Usage.CacheCreation,
 		})
 	}

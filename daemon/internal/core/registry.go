@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -514,6 +515,11 @@ const usageWindowPrefix = provider.UsageWindowPrefix
 // Processes in no pane are listed without one.
 func mapCLIProcs(panes []term.Pane, procs map[int]proc.Process, provs []provider.Provider) map[int]liveProc {
 	match := func(p proc.Process) string {
+		if p.Foreign {
+			// Another user's process: its files cannot be read and it is
+			// nobody's session here, whatever it is called.
+			return ""
+		}
 		for _, pv := range provs {
 			if pv.Match(p) {
 				return pv.Name()
@@ -1550,6 +1556,11 @@ func (r *Registry) Spawn(ctx context.Context, req SpawnRequest) (Session, error)
 	}
 	if req.Model != "" && !provider.ValidModel(p, req.Model) {
 		return Session{}, errors.New("bad model")
+	}
+	// The modes an agent offers are the ones its home or its owner allows.
+	// The app shows only those; a request is held to them as well.
+	if modes := p.Caps().Modes; req.PermissionMode != "" && len(modes) > 0 && !slices.Contains(modes, req.PermissionMode) {
+		return Session{}, errors.New("this agent is not started in mode " + strconv.Quote(req.PermissionMode))
 	}
 	preq := provider.SpawnRequest{Resume: req.Resume, Prompt: req.Prompt, PermissionMode: req.PermissionMode, Model: req.Model, Effort: req.Effort}
 	argv, err := p.SpawnArgv(r.Binary(p), preq)

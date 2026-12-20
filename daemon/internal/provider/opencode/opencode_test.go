@@ -660,3 +660,32 @@ func TestLiveTwoInOneDirectory(t *testing.T) {
 		t.Fatalf("the new session is shown by %d interfaces: %v (the first showed %s)", moved, got, was)
 	}
 }
+
+// A read that fails delivers nothing and marks nothing as delivered: the
+// next one delivers what the session holds, with no gaps.
+func TestSourceReadThatFailsLosesNothing(t *testing.T) {
+	_, path, w := tempStore(t)
+	whole, _ := events(t, Provider{}.OpenSource(ref(path, fxSession), false), NewParser())
+	if len(whole) == 0 {
+		t.Fatal("nothing read")
+	}
+
+	src := Provider{}.OpenSource(ref(path, fxSession), false)
+	// The messages are read and the parts are not: the read fails half way.
+	run(t, w, `alter table session_part rename to session_part_away`)
+	delivered := 0
+	if err := src.Read(func() {}, func([]byte) error { delivered++; return nil }); err == nil {
+		t.Fatal("a read without the parts succeeded")
+	}
+	if delivered != 0 {
+		t.Fatalf("a failed read delivered %d lines", delivered)
+	}
+	run(t, w, `alter table session_part_away rename to session_part`)
+	got, resets := events(t, src, NewParser())
+	if resets != 0 || types(got) != types(whole) {
+		t.Fatalf("after a failed read: %d resets, %d events of %d\n got %s\nwant %s", resets, len(got), len(whole), types(got), types(whole))
+	}
+	if evs, _ := events(t, src, NewParser()); len(evs) != 0 {
+		t.Fatalf("an unchanged session delivered %s", types(evs))
+	}
+}

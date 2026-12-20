@@ -16,9 +16,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
+	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
 
 const fakePass = "s3cret-of-the-test-server"
@@ -575,5 +577,57 @@ func TestListenPort(t *testing.T) {
 	}
 	if got := listenPort(1); got != 0 {
 		t.Errorf("a port was found for a process whose files cannot be read: %d", got)
+	}
+}
+
+// The lists of a server that serves no interface any more go with it.
+func TestListsOfAServerThatIsGoneAreDropped(t *testing.T) {
+	listMu.Lock()
+	saved := listOf
+	listOf = map[place]*lists{
+		{pid: 4001, dir: "/w/a"}: {at: time.Now()},
+		{pid: 4001, dir: "/w/b"}: {at: time.Now()},
+		{pid: 4002, dir: "/w/a"}: {at: time.Now()},
+	}
+	listMu.Unlock()
+	epMu.Lock()
+	savedServers := servers
+	servers = map[int]int{11: 4001, 12: 4002}
+	epMu.Unlock()
+	t.Cleanup(func() {
+		listMu.Lock()
+		listOf = saved
+		listMu.Unlock()
+		epMu.Lock()
+		servers = savedServers
+		epMu.Unlock()
+	})
+
+	// Interface 12 is gone, and with it the only use of server 4002.
+	forgetServers(map[int]bool{11: true})
+	listMu.Lock()
+	defer listMu.Unlock()
+	if len(listOf) != 2 {
+		t.Fatalf("lists kept: %v", listOf)
+	}
+	for at := range listOf {
+		if at.pid != 4001 {
+			t.Errorf("kept the lists of server %d", at.pid)
+		}
+	}
+}
+
+// A request's text is bounded, and says where it was cut.
+func TestClipAsk(t *testing.T) {
+	if got := clipAsk("rm -r build"); got != "rm -r build" {
+		t.Errorf("a short command = %q", got)
+	}
+	long := strings.Repeat("é", transcript.MaxInlineText)
+	got := clipAsk(long)
+	if len(got) > transcript.MaxInlineText+200 || !utf8.ValidString(got) {
+		t.Fatalf("%d bytes, valid %v", len(got), utf8.ValidString(got))
+	}
+	if !strings.HasPrefix(got, "éé") || !strings.Contains(got, "more bytes") || !strings.Contains(got, "at the machine") {
+		t.Errorf("the cut is not said: %q", got[len(got)-120:])
 	}
 }

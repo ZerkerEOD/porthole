@@ -3,6 +3,7 @@ package proc
 import (
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -39,5 +40,46 @@ func TestIdentity(t *testing.T) {
 	_ = cmd.Wait()
 	if id := Identity(pid); id != "" {
 		t.Fatalf("identity of an ended process: %q", id)
+	}
+}
+
+// Every process is in the table, so that parents can be followed through
+// one of another user; such a process is marked.
+func TestParsePSMarksAnotherUsersProcess(t *testing.T) {
+	long := strings.Repeat("x", 200<<10)
+	out := "    1     0     0 /sbin/init splash\n" +
+		"  100     1  1000 /usr/bin/fish -l\n" +
+		"  101   100  1000 /usr/bin/agent --prompt=" + long + "\n" +
+		"  200     1  1001 /home/other/bin/agent -s ses_1\n" +
+		"  bad line\n" +
+		"  300     1  1000 tail -f a b\n"
+	got := parsePS([]byte(out), 1000)
+	if len(got) != 5 {
+		t.Fatalf("%d processes", len(got))
+	}
+	for pid, foreign := range map[int]bool{1: true, 100: false, 101: false, 200: true, 300: false} {
+		if got[pid].Foreign != foreign {
+			t.Errorf("pid %d: foreign = %v", pid, got[pid].Foreign)
+		}
+	}
+	if p := got[200]; p.PPID != 1 || p.Name != "agent" || p.Args != "/home/other/bin/agent -s ses_1" {
+		t.Errorf("pid 200 = %+v", p)
+	}
+	// A line longer than a scanner's default does not end the table.
+	if p := got[101]; p.Name != "agent" || len(p.Args) < len(long) {
+		t.Errorf("the long line: name %q, %d bytes of args", p.Name, len(p.Args))
+	}
+	if got[300].Args != "tail -f a b" {
+		t.Errorf("after the long line: %+v", got[300])
+	}
+}
+
+func TestProcessesMarksNoneOfOurOwn(t *testing.T) {
+	procs, err := Processes(t.Context())
+	if err != nil {
+		t.Skip(err)
+	}
+	if p, ok := procs[os.Getpid()]; !ok || p.Foreign {
+		t.Fatalf("this process: %+v (found %v)", p, ok)
 	}
 }

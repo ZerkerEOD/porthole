@@ -145,7 +145,7 @@ func match(p proc.Process) bool {
 // somewhere else.
 func serverOf(pid int, table map[int]proc.Process) int {
 	for cpid, c := range table {
-		if c.PPID == pid && c.Name == Name && isServe(c.Args) {
+		if c.PPID == pid && c.Name == Name && !c.Foreign && isServe(c.Args) {
 			return cpid
 		}
 	}
@@ -179,7 +179,7 @@ func servicePID(table map[int]proc.Process) int {
 	if json.Unmarshal(b, &s) != nil || s.PID <= 0 {
 		return 0
 	}
-	if p, ok := table[s.PID]; !ok || p.Name != Name || !isServe(p.Args) {
+	if p, ok := table[s.PID]; !ok || p.Foreign || p.Name != Name || !isServe(p.Args) {
 		return 0
 	}
 	return s.PID
