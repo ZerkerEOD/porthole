@@ -2,22 +2,24 @@ VPN: this app has no VPN functionality. It does not create, configure, install o
 
 The app opens an ordinary TLS WebSocket connection to an address the user enters on a private network (the same Wi-Fi, or a network the user already set up with a separate app) and has no part in providing or operating that network.
 
-Porthole is a free, open-source companion app for a program the user runs on their own computer (the Porthole daemon, https://github.com/ZerkerEOD/porthole). The app connects to that daemon over the user's own private or local network and shows and controls the coding-agent sessions (Claude Code, Codex CLI, Antigravity CLI, Copilot CLI) running there. There are no accounts, no purchases, no ads, and no login.
+Porthole is a free, open-source companion app for a program the user runs on their own computer (the Porthole daemon, https://github.com/ZerkerEOD/porthole). The app connects to that daemon over the user's own private network and shows and controls the coding-agent sessions (Claude Code, Codex CLI, Antigravity CLI, Copilot CLI, OpenCode) running there. No accounts, no purchases, no ads, no login.
 
-Because the app needs a daemon on a computer, it includes a built-in demo machine so you can see every feature without one:
+Because the app needs a daemon on a computer, it has a built-in demo machine that shows every feature without one:
 
 1. Open the app. The first screen is a setup guide; tap "Try the demo" at the bottom.
 2. A machine named "demo-box" appears with sample sessions. After a few seconds one session asks for permission to run a command; Allow or Deny it from the banner or from the session.
-3. Open a session to read the transcript, type a message, or switch to the terminal view.
-4. Use the + button to start a new session, and the machines icon to rename, mute or forget the demo machine.
-5. In an open session that is running, the menu at the top right has "Close…", which asks what to close (the pane, its tab or the whole terminal session) and ends that sample session. On the first screen, the menu beside a machine's name has "Terminals", a list of the sample terminal sessions on that machine; each can be closed from there.
-6. Background the app before the permission prompt appears (within about four seconds of adding the demo) to see a local notification; tapping it opens the session.
+3. Open a session to read it, type a message, or switch to the terminal view.
+4. Use the + button to start a session, and the machines icon to rename, mute or forget the demo machine.
+5. In a running session, the menu at the top right has "Close…", which asks what to close and ends that sample session. On the first screen, the menu beside a machine's name has "Terminals", a list of its sample terminal sessions; each can be closed from there.
+6. Background the app within about four seconds of adding the demo to see a local notification for the permission prompt; tapping it opens the session.
 
-Push notifications while the app is closed are optional. They require a relay server that the user runs themselves (documented in the repository) or whose URL they are given; the app takes the relay URL in Settings > Push relay and has no other configuration.
+Push notifications while the app is closed are optional. They need a relay server that the user runs themselves (documented in the repository) or whose URL they are given; the app takes its URL in Settings > Push relay.
 
-New in 1.3: until a computer is paired, the first screen explains that the app needs the daemon and lists the steps. "Send to my computer" opens the share sheet with a link to https://zerkersec.io/porthole. "Read the full guide", "How to install it" on the pairing screen and "Documentation" in Settings open https://zerkersec.io/porthole/docs/latest/ in the browser. They explain how to install the free daemon; nothing is sold there.
+Until a computer is paired, the first screen explains that the app needs the daemon. "Send to my computer" shares a link to https://zerkersec.io/porthole. "Read the full guide", "How to install it" and "Documentation" in Settings open https://zerkersec.io/porthole/docs/latest/ in the browser. They explain installing the free daemon; nothing is sold there.
 
-Also new: a notification service extension. A push is encrypted end to end between the user's computer and the phone, so the relay sends a generic alert ("A session needs your attention"). The extension decrypts it on the device and puts the session's name and what it needs into the alert. It makes no network requests and stores nothing. Settings > "Show session names in notifications" (on by default) turns the names off. Push needs the optional relay, so in the demo the same text and the same switch can be seen with the local notification of step 6.
+Notification service extension: a push is encrypted end to end between the user's computer and the phone, so the relay sends a generic alert. The extension decrypts it on the device and puts the session's name and what it needs into the alert. It makes no network requests and stores nothing. Settings > "Show session names in notifications" (on by default) turns the names off; the demo shows both with the notification of step 6.
+
+New in 1.4, all of it in the demo: sessions of one more tool (OpenCode) and of an agent the user set up on their own computer; a line under a session's title that shows its model and opens the model list; token counts under Accounts & usage (in the menu beside a machine's name); code blocks that wrap. No new permission, entitlement, purchase or network destination.
 
 Permissions: camera for scanning the daemon's pairing QR code and taking a photo to attach to a message; photo library for attaching a photo or video; notifications for prompts.
 

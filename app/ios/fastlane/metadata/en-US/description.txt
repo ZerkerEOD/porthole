@@ -1,13 +1,14 @@
 Porthole turns your phone into a remote for the coding-agent sessions running on your own computer. A small open-source daemon on the machine, this app on the phone, and your own private network in between. Nothing passes through anyone else's servers.
 
-- See every Claude Code, Codex CLI, Antigravity CLI and Copilot CLI session on your machines, grouped by machine, with the ones that need you first.
+- See every Claude Code, Codex CLI, Antigravity CLI, Copilot CLI and OpenCode session on your machines, grouped by machine, with the ones that need you first.
 - Read the conversation as rendered markdown, straight from the tools' own transcripts: tool calls, results and thinking included.
 - Approve or deny permission prompts from the phone.
 - Type prompts and slash commands into the real terminal session, or open the terminal view for menus and interactive prompts.
 - Start new sessions in any repository with the model and effort you choose, resume old ones, and switch between machines.
+- Add agents of your own: Claude Code run against your own model server is listed with its own name and colour.
 - Close a session from the phone, and see every terminal session on a machine in one list.
 - Attach photos, videos and files to a message, and open the images, videos and documents an agent produces.
-- Account usage at a glance for each tool.
+- Account usage and token counts at a glance for each tool.
 
 Security first: the daemon only listens on private network addresses, every phone is paired with a single-use code and pinned TLS certificate, and input is typed literally into the session, never run through a shell.
 

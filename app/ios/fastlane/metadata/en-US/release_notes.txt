@@ -1,5 +1,9 @@
-- New first screen: a setup guide. It explains that Porthole needs its daemon on your computer and walks through installing it, connecting and pairing. You can send the link to your computer from there. It is also in Settings as "Set up a computer".
-- A notification now says which session needs you, also while the app is closed. It is opened on your phone; the relay that delivers it cannot read it.
-- New switch in Settings: Show session names in notifications. Turn it off to keep session and machine names off the lock screen.
-- Tapping a notification opens the session it is about, and it loads by itself as soon as your computer is connected.
-- Settings shows the app's version.
+- OpenCode sessions: read them, answer their permission requests with OpenCode's own three choices, switch between Build and Plan, and pick a model under the service that runs it.
+- The model has a line of its own under a session's title. Tap it to change the model.
+- Agents of your own: Claude Code run from another home, for instance against your own model server, is listed as its own agent with its name, colour and history.
+- Accounts & usage shows who is signed in to Claude Code, token counts for each agent by day and by model, and a cost where one is known.
+- Code blocks wrap at the edge of the screen. A button on each block, and a switch in Settings, bring back lines that scroll sideways.
+- Working sessions keep their places, and Ready sessions are in the order they finished.
+- A question that can only be answered at the computer opens to read and says so.
+- Interrupt stops a turn through the computer where it can.
+- OpenCode, agents of your own and token counts need daemon 0.4.0 on your computer.
