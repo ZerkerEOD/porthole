@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +45,31 @@ func ValidMode(m string) bool {
 		return true
 	}
 	return false
+}
+
+// parseShells finds the number of background shell commands in the status
+// bar under the input box, which reads e.g. "⏵⏵ auto mode on · 2 shells ·
+// ↓ to manage". Only the lines under the box are read, and only a part that
+// is the count and nothing else: the conversation above says "2 shells still
+// running" long after they ended, and a subagent row under the bar says
+// "waiting on 2 shells". It returns 0 when no count is shown.
+func parseShells(raw []string) int {
+	for i := len(raw) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(strings.ReplaceAll(stripANSI(raw[i]), " ", " "))
+		if strings.HasPrefix(l, "─") {
+			return 0 // the input box: the bar is below it
+		}
+		for _, part := range strings.Split(l, "·") {
+			f := strings.Fields(part)
+			if len(f) != 2 || (f[1] != "shell" && f[1] != "shells") {
+				continue
+			}
+			if n, err := strconv.Atoi(f[0]); err == nil && n > 0 {
+				return n
+			}
+		}
+	}
+	return 0
 }
 
 // parseModeLine finds the permission-mode status bar in captured pane lines

@@ -150,6 +150,18 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     and the approval appears in the app, or tap **Open terminal** and answer
     it there.
 
+**A session says "working" although its agent has stopped**
+:   With daemon 0.4.0 and older this happens whenever the agent left a
+    command running in the background: Claude Code reports the session as
+    busy until that command ends. A newer daemon shows such a session as
+    "ready · 2 shells". It needs the record Claude Code keeps for each of its
+    processes (`sessions/<pid>.json` in its configuration directory); a
+    session without one still reads as working while the command lives. A
+    session whose subagent is still running is working, and says
+    "working · 1 agent". To end a command that is no longer needed, open the
+    terminal: the bar under the input box says "↓ to manage", which opens
+    the list of what is still running.
+
 **A session shows the wrong status**
 :   The daemon logs every status change with its cause. On Linux:
     `journalctl --user -u porthole | grep msg=status`. A line reads

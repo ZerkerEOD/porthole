@@ -23,6 +23,10 @@ void main() {
       ({'status': 'waiting_input'}, 'waiting for you', attentionAmber, true),
       ({'status': 'waiting_permission'}, 'needs approval', attentionAmber, true),
       ({'status': 'idle'}, 'ready', readyGreen, false),
+      // The turn is over; background commands still run. Ready, with a note.
+      ({'status': 'idle', 'shells': 2}, 'ready · 2 shells', readyGreen, false),
+      ({'status': 'idle', 'shells': 1}, 'ready · 1 shell', readyGreen, false),
+      ({'status': 'idle', 'shells': -1}, 'ready · shells', readyGreen, false),
       ({'status': 'exited', 'running': false}, 'ended', Theme.of(ctx).colorScheme.outline, false),
       ({'status': 'busy', 'pending': true}, 'starting', Theme.of(ctx).colorScheme.outline, false),
       // A CLI at its prompt with no conversation yet.

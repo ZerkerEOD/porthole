@@ -4,6 +4,30 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
+## Unreleased
+
+Daemon:
+
+- **A session whose agent has stopped no longer reads as working because a
+  background command is still running.** Claude Code reports a session as
+  busy for as long as a shell command the agent started in the background is
+  alive, and the daemon showed that as working: a poll loop or a watcher left
+  running kept a session under Working for days, and its "done" notice never
+  came. The daemon now reads Claude Code's own record of the session, which
+  tells a turn in progress from one that is over. Such a session is ready as
+  soon as the turn ends, and the row says how many commands are still
+  running ("ready · 2 shells"). A session whose subagent is still working
+  stays "working · 1 agent".
+- The "done" notice of such a turn is sent when the command ends, or after
+  30 minutes if it does not. It was never sent.
+
+App:
+
+- A ready session says when background commands its agent started are still
+  running: "ready · 2 shells". With a daemon that has the change above, the
+  app already lists those sessions under Ready; the note arrives with the
+  next app version.
+
 ## 0.4.0 (2026-12-20)
 
 Works with every app version. App 1.4 was sent to App Review on the same

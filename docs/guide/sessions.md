@@ -667,13 +667,13 @@ green is ready, grey is over, and crimson is reserved for errors.
 
 | Glyph | Label | Meaning |
 |---|---|---|
-| spinning ring | working | The CLI is busy. With subagents the label counts them. |
+| spinning ring | working | The agent is in a turn, or a subagent is working for it. With subagents the label counts them. |
 | filled question mark | needs your answer | A multiple-choice question is open. |
 | filled question mark | question at the machine | A multiple-choice question is open in a read-only session. The app shows it; the answer has to be given at the machine. |
 | shield | needs approval | A permission prompt is waiting. |
 | checklist | plan ready to approve | Plan mode has written a plan and asks how to proceed. |
 | speech bubble | waiting for you | The agent asks for something the app has no card for. Answer it in the terminal. |
-| check | ready | Idle, nothing pending. |
+| check | ready | The turn is over and nothing is asked. "ready · 2 shells" says that background commands the agent started are still running. |
 | stop | ended | The CLI exited. **Resume in tmux…** or **Resume in Crabitty…** restarts it. |
 | eye (trailing) | read-only | Not in tmux or a Crabitty window, so the app can watch but not type. |
 | crimson corner mark | blocked … | Auto mode refused an action in the last 15 minutes. |
@@ -697,15 +697,27 @@ the session at the top of Ready is the one that most recently stopped, even
 if it was started days ago. The time on each row is when its last turn
 ended.
 
+A session is working while its agent is in a turn, and while a subagent is
+working for it ("working · 1 agent"). A shell command the agent started in
+the background does not count: it is as often a watcher, a poll loop or a
+development server as it is work, and it can outlive the work by days. Once
+the turn is over the session is ready, and the row says how many such
+commands are still running: "ready · 2 shells". The number is read from the
+terminal; for a read-only session the row says "ready · shells". If the
+command reports back, the agent wakes by itself and the session is working
+again.
+
 Notifications follow three rules. They are sent only for sessions you opened
 from the phone in the last seven days (viewed in the app at least once), and
 for sessions started from the app with **New session**. They are sent only when the session needs you: a permission prompt, a
 question, or a turn that has finished and is waiting for your next message.
 Each of those sends one notice per wait; a new message from you starts the
 next wait. A turn that ends while subagents or background commands are still
-running is not finished: the notice waits until that work is done and the
+running is not finished for this purpose, even though the session already
+shows as ready: the notice waits until that work is done and the
 session has stayed idle for a moment, and if the work wakes Claude again
-nothing is sent. Sessions running in your own terminals that you never
+nothing is sent. A background command that is still running after 30 minutes
+is no longer waited for. Sessions running in your own terminals that you never
 opened in the app stay silent.
 
 With **Notify while connected** on, the app raises those notices itself while

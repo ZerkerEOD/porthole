@@ -158,9 +158,19 @@ func (p Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Liv
 			if a.StartedAt > 0 {
 				l.StartedAt = time.UnixMilli(a.StartedAt)
 			}
+			l.Detail = "claude says " + a.Status
 			switch a.Status {
 			case "busy":
 				l.Status = transcript.StatusBusy
+				// The list says busy for a turn that is over while a
+				// background shell command is still alive. The session's own
+				// file tells the two apart.
+				if sessionFileStatus(prof.Dir, a.PID, a.SessionID) == statusShell {
+					l.Status, l.Shells = transcript.StatusIdle, true
+					l.Detail += ", session file says " + statusShell
+				}
+			case statusShell:
+				l.Status, l.Shells = transcript.StatusIdle, true
 			case "idle":
 				l.Status = transcript.StatusIdle
 			case "waiting":
@@ -168,7 +178,6 @@ func (p Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Liv
 			default:
 				l.Status = transcript.StatusUnknown
 			}
-			l.Detail = "claude says " + a.Status
 			if a.WaitingFor != "" {
 				l.Detail += " (" + a.WaitingFor + ")"
 			}
@@ -380,14 +389,14 @@ func (Provider) ListAgents(transcriptPath string) ([]transcript.AgentInfo, error
 	return ListAgents(transcriptPath)
 }
 
-func (Provider) PendingTasks(transcriptPath string) ([]time.Time, error) {
+func (Provider) PendingTasks(transcriptPath string) ([]provider.PendingTask, error) {
 	tasks, err := PendingTasks(transcriptPath)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]time.Time, 0, len(tasks))
+	out := make([]provider.PendingTask, 0, len(tasks))
 	for _, t := range tasks {
-		out = append(out, t.LaunchedAt)
+		out = append(out, provider.PendingTask{LaunchedAt: t.LaunchedAt, Shell: t.Shell})
 	}
 	return out, nil
 }

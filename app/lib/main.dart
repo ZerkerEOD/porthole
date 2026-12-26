@@ -268,6 +268,9 @@ SessionState sessionState(BuildContext context, Session? s) {
           ? const SessionState('plan ready to approve', Icons.checklist, attentionAmber, attention: true)
           : const SessionState('needs approval', Icons.security, attentionAmber, attention: true);
     case 'idle':
+      // The turn is over. A background command still running is worth a
+      // note and no more: it does not make the session read as working.
+      if (s.shells != 0) return SessionState('ready · ${shellsLabel(s.shells)}', Icons.check_circle, readyGreen);
       return const SessionState('ready', Icons.check_circle, readyGreen);
     case 'exited':
       return SessionState('ended', Icons.stop_circle_outlined, cs.outline);
@@ -275,6 +278,10 @@ SessionState sessionState(BuildContext context, Session? s) {
       return SessionState(s.status, Icons.help_outline, cs.outlineVariant);
   }
 }
+
+/// "2 shells", "1 shell", or "shells" when the daemon could not read how
+/// many background commands are running.
+String shellsLabel(int n) => n < 0 ? 'shells' : (n == 1 ? '1 shell' : '$n shells');
 
 /// The state label with the extras a row should carry: read-only, a recent
 /// auto-mode block, last seen.
@@ -329,12 +336,12 @@ Future<void> showLegendSheet(BuildContext context) {
       initialChildSize: 0.7,
       builder: (context, ctl) => ListView(controller: ctl, children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('Sessions', style: Theme.of(context).textTheme.titleMedium)),
-        row(ring(workingBlue), 'Working', 'The agent is busy. With subagents the label counts them.'),
+        row(ring(workingBlue), 'Working', 'The agent is in a turn, or a subagent is working for it. With subagents the label counts them.'),
         row(const Icon(Icons.help, color: attentionAmber, size: 16), 'Needs your answer', 'A multiple-choice question is open. Tap Answer in the session.'),
         row(const Icon(Icons.security, color: attentionAmber, size: 16), 'Needs approval', 'A permission prompt is waiting. Answer it from the session.'),
         row(const Icon(Icons.checklist, color: attentionAmber, size: 16), 'Plan ready to approve', 'Plan mode finished a plan and asks how to proceed.'),
         row(const Icon(Icons.chat_bubble, color: attentionAmber, size: 16), 'Waiting for you', 'The agent asks for something the app has no card for. Open the terminal to answer it.'),
-        row(const Icon(Icons.check_circle, color: readyGreen, size: 16), 'Ready', 'Idle: nothing running, nothing pending.'),
+        row(const Icon(Icons.check_circle, color: readyGreen, size: 16), 'Ready', 'The turn is over and nothing is asked. "ready · 2 shells" means background commands the agent started are still running.'),
         row(Icon(Icons.stop_circle_outlined, color: cs.outline, size: 16), 'Ended', 'The CLI exited. Resume restarts it in a terminal on the machine.'),
         row(Icon(Icons.visibility_outlined, color: cs.outline, size: 16), 'Read-only', 'Not running in a terminal Porthole can type into (tmux, or a Crabitty window), so the app can watch but not type.'),
         row(Stack(clipBehavior: Clip.none, children: [const Icon(Icons.check_circle, color: readyGreen, size: 16), Positioned(right: -1, bottom: -1, child: Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: crimsonBright)))]), 'Auto mode blocked something', 'The corner mark means the classifier refused an action in the last 15 minutes.'),

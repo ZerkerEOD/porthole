@@ -40,6 +40,11 @@ func TestPendingTasks(t *testing.T) {
 	if got := ids(); len(got) != 2 || got[0] != "a1" || got[1] != "b2" {
 		t.Fatalf("pending %v", got)
 	}
+	// The kind is kept: a background agent is work, a background shell
+	// command may be a watcher that never ends.
+	if ps, _ := PendingTasks(path); ps[0].Shell || !ps[1].Shell {
+		t.Fatalf("kinds: agent shell=%v, bash shell=%v", ps[0].Shell, ps[1].Shell)
+	}
 	write(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-26T10:01:00Z","content":"<task-notification>\n<task-id>b2</task-id>\n<status>completed</status>\n</task-notification>"}`)
 	if got := ids(); len(got) != 1 || got[0] != "a1" {
 		t.Fatalf("after bash notice %v", got)

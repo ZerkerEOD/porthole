@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -94,6 +95,33 @@ func Agents(ctx context.Context, binary, profileDir string) ([]Agent, error) {
 		return nil, err
 	}
 	return agents, nil
+}
+
+// statusShell is what Claude Code records for a session whose turn is over
+// while a background shell command it started is still running.
+const statusShell = "shell"
+
+// sessionFileStatus reads the status Claude Code keeps for one of its
+// processes in <profile>/sessions/<pid>.json. That file is finer than
+// `claude agents --json`, which reports a session parked on a background
+// shell command as busy. It returns "" when the file is missing, unreadable
+// or belongs to another session (a reused pid).
+func sessionFileStatus(profileDir string, pid int, sessionID string) string {
+	if profileDir == "" || pid <= 0 {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(profileDir, "sessions", strconv.Itoa(pid)+".json"))
+	if err != nil {
+		return ""
+	}
+	var f struct {
+		SessionID string `json:"sessionId"`
+		Status    string `json:"status"`
+	}
+	if json.Unmarshal(b, &f) != nil || f.SessionID != sessionID {
+		return ""
+	}
+	return f.Status
 }
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)

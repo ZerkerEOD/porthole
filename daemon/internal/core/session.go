@@ -73,6 +73,18 @@ type Session struct {
 	// launched in the last pendingTaskMaxAge that have not reported
 	// completion. Kept off the wire; it feeds status and notices.
 	PendingTasks int `json:"-"`
+	// PendingAgents counts the background subagents among PendingTasks. Only
+	// these hold a session busy; see holdBusy.
+	PendingAgents int `json:"-"`
+	// Shells is set while the turn is over and background shell commands the
+	// session started are still running: their number as the terminal shows
+	// it, or -1 when the terminal cannot be read. The session is idle then; a
+	// background command is a watcher, a poll loop or a server as often as it
+	// is work, so it never makes a session read as working.
+	Shells int `json:"shells,omitempty"`
+	// footerShells is the number of background shell commands last read off
+	// the terminal's status bar, kept between scans like Queued.
+	footerShells int
 	// scanned is where the live scan read Status from, for the status log.
 	// finishLive clears it before the session is stored.
 	scanned string

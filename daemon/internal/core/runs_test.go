@@ -189,25 +189,34 @@ func TestRunCommandEndToEnd(t *testing.T) {
 	}
 }
 
-// A session that looks idle while a subagent or a background task runs is
-// reported busy; a permission prompt still shows.
+// A session that looks idle while a subagent works for it is reported busy;
+// a permission prompt still shows. A background shell command holds nothing:
+// it may be a poll loop or a server that outlives the work by days.
 func TestHoldBusyWithBackgroundWork(t *testing.T) {
-	s := Session{Running: true, Status: transcript.StatusIdle, PendingTasks: 1}
+	s := Session{Running: true, Status: transcript.StatusIdle, PendingTasks: 1, PendingAgents: 1}
 	holdBusy(&s)
 	if s.Status != transcript.StatusBusy {
-		t.Fatalf("pending task: %s", s.Status)
+		t.Fatalf("pending agent: %s", s.Status)
+	}
+	s = Session{Running: true, Status: transcript.StatusIdle, PendingTasks: 2}
+	holdBusy(&s)
+	if s.Status != transcript.StatusIdle {
+		t.Fatalf("pending shell commands only: %s", s.Status)
+	}
+	if !backgroundWork(s) {
+		t.Fatal("a pending shell command must still hold the done notice back")
 	}
 	s = Session{Running: true, Status: transcript.StatusWaitingInput, Agents: []transcript.AgentInfo{{ID: "a", Running: true}}}
 	holdBusy(&s)
 	if s.Status != transcript.StatusBusy {
 		t.Fatalf("running agent: %s", s.Status)
 	}
-	s = Session{Running: true, Status: transcript.StatusWaitingPermission, PendingTasks: 1}
+	s = Session{Running: true, Status: transcript.StatusWaitingPermission, PendingTasks: 1, PendingAgents: 1}
 	holdBusy(&s)
 	if s.Status != transcript.StatusWaitingPermission {
 		t.Fatalf("permission: %s", s.Status)
 	}
-	s = Session{Running: true, Status: transcript.StatusWaitingInput, PendingTasks: 1, Question: &Question{ID: "q"}}
+	s = Session{Running: true, Status: transcript.StatusWaitingInput, PendingTasks: 1, PendingAgents: 1, Question: &Question{ID: "q"}}
 	holdBusy(&s)
 	if s.Status != transcript.StatusWaitingInput {
 		t.Fatalf("question: %s", s.Status)
@@ -221,7 +230,8 @@ func TestHoldBusyWithBackgroundWork(t *testing.T) {
 
 // The registry no longer resets the notice gate when a Claude session turns
 // busy, so a resume without a prompt keeps the wait; SetStatus from the
-// Stop hook keeps a session with background work busy.
+// Stop hook keeps a session busy while a subagent works for it, and lets one
+// with only a background shell command go idle.
 func TestRegistryStopBusyStopOneDone(t *testing.T) {
 	r := New(config.Default(), slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	var mu sync.Mutex
@@ -245,11 +255,18 @@ func TestRegistryStopBusyStopOneDone(t *testing.T) {
 	}
 
 	s, _ := r.Get(key)
-	s.PendingTasks = 1
+	s.PendingTasks, s.PendingAgents = 1, 1
 	r.upsert(s)
 	r.SetStatus(key, transcript.StatusIdle)
 	if s, _ := r.Get(key); s.Status != transcript.StatusBusy {
-		t.Fatalf("status with a pending task: %s", s.Status)
+		t.Fatalf("status with a pending agent: %s", s.Status)
+	}
+	s, _ = r.Get(key)
+	s.PendingAgents = 0
+	r.upsert(s)
+	r.SetStatus(key, transcript.StatusIdle)
+	if s, _ := r.Get(key); s.Status != transcript.StatusIdle {
+		t.Fatalf("status with only a pending shell command: %s", s.Status)
 	}
 }
 

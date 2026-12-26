@@ -123,6 +123,7 @@ class Session {
         lastDenied = j['last_denied'] is Map ? DeniedTool.fromJson((j['last_denied'] as Map).cast<String, dynamic>()) : null,
         agents = [for (final a in (j['agents'] as List? ?? const [])) AgentInfo.fromJson((a as Map).cast<String, dynamic>())],
         agentsTotal = (j['agents_total'] as num?)?.toInt() ?? 0,
+        shells = (j['shells'] as num?)?.toInt() ?? 0,
         usage = j['usage'] is Map ? (j['usage'] as Map).cast<String, dynamic>() : null,
         queued = [for (final q in (j['queued'] as List? ?? const [])) if (q is String) q],
         stale = j['_stale'] as bool? ?? false;
@@ -141,6 +142,12 @@ class Session {
   /// most recent finished ones. [agentsTotal] counts them all.
   final List<AgentInfo> agents;
   final int agentsTotal;
+
+  /// Background shell commands still running after the session's turn has
+  /// ended: their number, or -1 when the daemon knows there are some but
+  /// could not read how many. The session is idle then; a background command
+  /// is as often a watcher or a server as it is work. 0 when there are none.
+  final int shells;
 
   /// Messages the CLI is holding to send when the current turn ends, in
   /// send order, as the daemon reads them off the terminal. Empty when

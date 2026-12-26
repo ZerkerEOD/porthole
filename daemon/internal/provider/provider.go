@@ -168,7 +168,10 @@ type Live struct {
 	Title      string
 	Status     string // a transcript.Status* value
 	// Detail is where Status came from, in the CLI's own words, for the log.
-	Detail    string
+	Detail string
+	// Shells is set when the turn is over and all that still runs is one or
+	// more background shell commands. Status is idle then.
+	Shells    bool
 	StartedAt time.Time
 	// Mode is the permission mode the session is in, when the provider
 	// knows it without a hook or the screen.
@@ -423,14 +426,24 @@ type LegacyHookRoute interface {
 	LegacyHookRoute() string
 }
 
+// PendingTask is a background task a session launched that has not reported
+// completion.
+type PendingTask struct {
+	LaunchedAt time.Time
+	// Shell is set for a background shell command, as opposed to a subagent
+	// run in the background. A shell command may be a watcher or a server
+	// that never ends, so it does not make a session count as working.
+	Shell bool
+}
+
 // SessionExtras is implemented by providers whose transcripts record
 // subagents, background tasks and token usage.
 type SessionExtras interface {
 	// ListAgents returns the subagent runs of a session, oldest first.
 	ListAgents(transcriptPath string) ([]transcript.AgentInfo, error)
-	// PendingTasks returns the launch times of the background tasks that
-	// have not reported completion.
-	PendingTasks(transcriptPath string) ([]time.Time, error)
+	// PendingTasks returns the background tasks that have not reported
+	// completion.
+	PendingTasks(transcriptPath string) ([]PendingTask, error)
 	// TranscriptUsage sums the session's own token usage.
 	TranscriptUsage(transcriptPath string) (transcript.Usage, error)
 }

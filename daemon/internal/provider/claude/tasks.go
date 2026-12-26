@@ -18,6 +18,14 @@ import (
 type PendingTask struct {
 	ID         string
 	LaunchedAt time.Time
+	// Shell is set for a background Bash call, unset for a background Agent.
+	Shell bool
+}
+
+// taskLaunch is what the scan keeps of a pending task.
+type taskLaunch struct {
+	at    time.Time
+	shell bool
 }
 
 // taskScan is the incremental pending-task view of one parent transcript.
@@ -27,7 +35,7 @@ type taskScan struct {
 	mtime    time.Time
 	offset   int64
 	lastUsed time.Time
-	pending  map[string]time.Time
+	pending  map[string]taskLaunch
 }
 
 var taskScans = struct {
@@ -65,7 +73,7 @@ func PendingTasks(path string) ([]PendingTask, error) {
 	}
 	st := taskScans.m[path]
 	if st == nil {
-		st = &taskScan{pending: map[string]time.Time{}}
+		st = &taskScan{pending: map[string]taskLaunch{}}
 		taskScans.m[path] = st
 	}
 	taskScans.Unlock()
@@ -76,8 +84,8 @@ func PendingTasks(path string) ([]PendingTask, error) {
 		return nil, err
 	}
 	out := make([]PendingTask, 0, len(st.pending))
-	for id, at := range st.pending {
-		out = append(out, PendingTask{ID: id, LaunchedAt: at})
+	for id, l := range st.pending {
+		out = append(out, PendingTask{ID: id, LaunchedAt: l.at, Shell: l.shell})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].LaunchedAt.Equal(out[j].LaunchedAt) {
@@ -103,7 +111,7 @@ func (s *taskScan) advance(path string) error {
 		return nil
 	}
 	if fi.Size() < s.offset {
-		s.offset, s.pending = 0, map[string]time.Time{}
+		s.offset, s.pending = 0, map[string]taskLaunch{}
 	}
 	if _, err := f.Seek(s.offset, io.SeekStart); err != nil {
 		return err
@@ -141,10 +149,10 @@ func (s *taskScan) line(line []byte) {
 		if json.Unmarshal(e.ToolUseResult, &r) == nil {
 			at := parseTime(e.Timestamp)
 			if (r.IsAsync || r.Status == "async_launched") && r.AgentID != "" {
-				s.pending[r.AgentID] = at
+				s.pending[r.AgentID] = taskLaunch{at: at}
 			}
 			if r.BackgroundTaskID != "" {
-				s.pending[r.BackgroundTaskID] = at
+				s.pending[r.BackgroundTaskID] = taskLaunch{at: at, shell: true}
 			}
 		}
 	}

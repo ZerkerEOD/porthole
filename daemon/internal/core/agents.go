@@ -39,17 +39,20 @@ func (r *Registry) sessionExtras(s *Session, prev *Session) {
 	} else if prev != nil {
 		s.Agents, s.AgentsTotal = prev.Agents, prev.AgentsTotal
 	}
-	s.PendingTasks = 0
+	s.PendingTasks, s.PendingAgents = 0, 0
 	if s.Running {
 		if tasks, err := x.PendingTasks(s.TranscriptPath); err == nil {
 			cutoff := time.Now().Add(-pendingTaskMaxAge)
-			for _, launched := range tasks {
-				if launched.IsZero() || launched.After(cutoff) {
+			for _, t := range tasks {
+				if t.LaunchedAt.IsZero() || t.LaunchedAt.After(cutoff) {
 					s.PendingTasks++
+					if !t.Shell {
+						s.PendingAgents++
+					}
 				}
 			}
 		} else if prev != nil {
-			s.PendingTasks = prev.PendingTasks
+			s.PendingTasks, s.PendingAgents = prev.PendingTasks, prev.PendingAgents
 		}
 	}
 	if u, err := x.TranscriptUsage(s.TranscriptPath); err == nil {
@@ -75,14 +78,22 @@ func (r *Registry) extras(name string) (provider.SessionExtras, bool) {
 }
 
 // pendingTaskMaxAge bounds how long a background task without a completion
-// notice keeps its session busy. A background Bash call can be a server that
-// never ends; past this age it no longer holds status or notices back.
+// notice counts. A background Bash call can be a server that never ends;
+// past this age it no longer holds a notice back, and a subagent that never
+// reported no longer holds the status.
 const pendingTaskMaxAge = 30 * time.Minute
 
 // backgroundWork reports whether a session has a running subagent or a
-// pending background task.
+// pending background task of either kind. A turn end is not news while it
+// has: the notice waits (see AttentionGate).
 func backgroundWork(s Session) bool {
-	if s.PendingTasks > 0 {
+	return s.PendingTasks > 0 || agentWork(s)
+}
+
+// agentWork reports whether a subagent of the session is running or was
+// launched in the background and has not reported back.
+func agentWork(s Session) bool {
+	if s.PendingAgents > 0 {
 		return true
 	}
 	for _, a := range s.Agents {
@@ -94,13 +105,17 @@ func backgroundWork(s Session) bool {
 }
 
 // holdBusy reports a running session that looks idle or waiting for input
-// as busy while it has background work: the model resumes when that work
-// reports back. A permission prompt or an open question still wins.
+// as busy while a subagent works for it: the model resumes when the
+// subagent reports back. A permission prompt or an open question still wins.
+//
+// A background shell command does not hold a session busy. It is as often a
+// poll loop, a watcher or a server as it is work, and one left running kept
+// a session reading as working for days after its agent had stopped.
 func holdBusy(s *Session) {
 	if !s.Running || s.Question != nil {
 		return
 	}
-	if (s.Status == transcript.StatusIdle || s.Status == transcript.StatusWaitingInput) && backgroundWork(*s) {
+	if (s.Status == transcript.StatusIdle || s.Status == transcript.StatusWaitingInput) && agentWork(*s) {
 		s.Status = transcript.StatusBusy
 	}
 }

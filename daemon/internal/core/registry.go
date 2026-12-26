@@ -630,6 +630,11 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Table: procs, Debug: r.log.Debug}
 		for _, l := range p.Live(ctx, env) {
 			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt, PermissionMode: l.Mode, Effort: l.Effort}
+			if l.Shells {
+				// Some; finishLive puts the number in when the terminal
+				// has shown one.
+				s.Shells = -1
+			}
 			if lp, ok := byPID[l.PID]; ok && lp.pane.PaneID != "" {
 				s.PaneID, s.TmuxSession, s.Controllable = lp.pane.PaneID, lp.pane.SessionName, true
 				s.Terminal = lp.pane.Backend
@@ -720,6 +725,10 @@ func (r *Registry) finishLive(s *Session, path string) {
 		if r.caps(s.Provider).Queue && s.Running && s.Controllable {
 			s.Queued = prev.Queued
 		}
+		// So is the number of background shell commands.
+		if s.Running && s.Controllable {
+			s.footerShells = prev.footerShells
+		}
 		// The dialog stays until a hook or the transcript says it closed;
 		// the CLI touches the file while one is open.
 		if q := prev.Question; q != nil {
@@ -794,6 +803,13 @@ func (r *Registry) finishLive(s *Session, path string) {
 		s.Model = fl.model
 	}
 	holdBusy(s)
+	// Parked on background shell commands only while the session is idle:
+	// a subagent, a dialog or a hook that knows better has the last word.
+	if s.Status != transcript.StatusIdle {
+		s.Shells = 0
+	} else if s.Shells != 0 && s.footerShells > 0 {
+		s.Shells = s.footerShells
+	}
 	via := "scan"
 	if s.scanned != "" {
 		via += ": " + s.scanned
@@ -1813,8 +1829,32 @@ func (r *Registry) SetStatusVia(key, status, via string) {
 		s.Question = nil
 	}
 	holdBusy(&s)
+	if s.Status != transcript.StatusIdle {
+		s.Shells = 0
+	}
 	r.touch(key)
 	r.upsertVia(s, via)
+}
+
+// setFooterShells records the number of background shell commands the
+// terminal's status bar shows. The bar is hidden while a dialog is open, so
+// only a number that was read is recorded; none read does not mean none.
+func (r *Registry) setFooterShells(key string, n int) {
+	if n <= 0 {
+		return
+	}
+	s, ok := r.Get(key)
+	if !ok || !s.Running || !s.Controllable {
+		return
+	}
+	if s.footerShells == n && (s.Shells == 0 || s.Shells == n) {
+		return
+	}
+	s.footerShells = n
+	if s.Shells != 0 {
+		s.Shells = n
+	}
+	r.upsert(s)
 }
 
 // SetDenied records an action auto mode refused.

@@ -37,6 +37,32 @@ func TestParseModeLine(t *testing.T) {
 	}
 }
 
+func TestParseShells(t *testing.T) {
+	box := []string{"● The build is staged. Waiting on the Windows run.", "✻ Churned for 55s · done 9:40 PM · 3 shells still running", "────", "❯ ", "──── fix-"}
+	cases := []struct {
+		name string
+		foot []string
+		want int
+	}{
+		{"two", []string{"  ⏵⏵ auto mode on · 2 shells · ↓ to manage"}, 2},
+		{"one, last on the bar", []string{"  ⏵⏵ auto mode on · 1 shell"}, 1},
+		{"none", []string{"  ⏵⏵ auto mode on (shift+tab to cycle) · PR #172"}, 0},
+		{"no mode shown", []string{"  2 shells · ↓ to manage", ""}, 2},
+		{"a subagent row says shells too", []string{"  ⏵⏵ auto mode on · ↓ to manage", "  ● main", "  ◯ general-purpose  waiting on 2 shells · macOS native window tests · since Sunday"}, 0},
+		{"bar and subagent row", []string{"  ⏵⏵ auto mode on · 1 shell · ↓ to manage", "  ● main", "  ◯ general-purpose  waiting on 2 shells · tests"}, 1},
+		{"colour and a hard space", []string{"  \x1b[2m⏵⏵ auto mode on ·\u00a04 shells · ↓ to manage\x1b[0m"}, 4},
+	}
+	for _, c := range cases {
+		if got := parseShells(append(append([]string(nil), box...), c.foot...)); got != c.want {
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+	// The conversation is not the bar: with no bar under the box, nothing.
+	if got := parseShells(box); got != 0 {
+		t.Errorf("no bar: got %d", got)
+	}
+}
+
 func TestWalkMode(t *testing.T) {
 	// default → acceptEdits → plan → auto → default, as on an account without bypass.
 	cycle := []string{ModeAcceptEdits, ModePlan, ModeAuto, ModeDefault}

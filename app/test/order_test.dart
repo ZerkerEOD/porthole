@@ -64,6 +64,13 @@ void main() {
     }
   });
 
+  test('a session parked on background commands is listed under Ready', () {
+    final parked = Session.fromJson({'key': 'claude:p', 'id': 'p', 'provider': 'claude', 'status': 'idle', 'running': true, 'shells': 2, 'updated_at': '2026-12-13T12:00:00Z'});
+    final groups = runningGroups([parked, sess('w', status: 'busy', updated: '2026-12-13T12:00:00Z')]);
+    expect([for (final g in groups) g.$1], ['Working', 'Ready']);
+    expect(ids(groups[1].$2), ['p']);
+  });
+
   test('a group with nothing in it is left out', () {
     final groups = runningGroups([sess('r', updated: '2026-12-13T12:00:00Z')]);
     expect([for (final g in groups) g.$1], ['Ready']);
