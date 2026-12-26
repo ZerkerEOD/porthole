@@ -126,3 +126,122 @@ func TestPlanFileFromFooterAndReadPlan(t *testing.T) {
 		t.Fatalf("traversal must not be read: %q", got)
 	}
 }
+
+// The dialogs as Claude Code 2.1.358 draws them: key hints in lower case
+// and another order, no bar in front of the detail.
+func TestParsePermissionDialog358(t *testing.T) {
+	d, ok := parsePermissionDialog(readLines(t, "perm_bash_358.txt"))
+	if !ok {
+		t.Fatal("Bash dialog not found")
+	}
+	if d.Tool != "Bash command" || d.Description != "Create empty probe1.txt file via touch" || d.Prompt != "Do you want to proceed?" {
+		t.Errorf("head: %+v", d)
+	}
+	if d.Detail != "touch /tmp/claude-1000/s/723630630906/scratchpad/probe/repo/probe1.txt" {
+		t.Errorf("detail: %q", d.Detail)
+	}
+	want := []string{"Yes", "Yes, and always allow access to /tmp/claude-1000/s/723630630906/scratchpad/probe/repo from this project", "Yes, and switch to auto mode", "No"}
+	if strings.Join(d.Options, "|") != strings.Join(want, "|") {
+		t.Errorf("options: %q", d.Options)
+	}
+
+	d, ok = parsePermissionDialog(readLines(t, "perm_write_358.txt"))
+	if !ok {
+		t.Fatal("Write dialog not found")
+	}
+	if d.Tool != "Create file" || d.Description != "note.txt" || d.Prompt != "Do you want to create note.txt?" || d.Detail != "1 hello" {
+		t.Errorf("%+v", d)
+	}
+	if len(d.Options) != 3 || d.Options[0] != "Yes" || d.Options[2] != "No" {
+		t.Errorf("options: %q", d.Options)
+	}
+}
+
+// A rule that makes auto mode ask is named under the command; the card says
+// so, without the hint that only works at the keyboard.
+func TestParsePermissionDialogReason(t *testing.T) {
+	d, ok := parsePermissionDialog(readLines(t, "perm_bash_rule_358.txt"))
+	if !ok {
+		t.Fatal("dialog not found")
+	}
+	if d.Tool != "Bash command" || d.Prompt != "Do you want to proceed?" || !strings.HasPrefix(d.Detail, "touch /tmp/") {
+		t.Errorf("%+v", d)
+	}
+	if want := "Create empty file probe2.txt at the given path\nRule Bash(touch:*) from command line arguments overrides auto mode."; d.Description != want {
+		t.Errorf("description %q", d.Description)
+	}
+	if strings.Join(d.Options, "|") != "Yes|No" {
+		t.Errorf("options: %q", d.Options)
+	}
+	// Rules further up the screen are not a reason.
+	lines := []string{"╌╌╌╌╌╌╌╌╌╌", " old detail", "╌╌╌╌╌╌╌╌╌╌", " a", " b", " c", " d", " e", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " esc to cancel"}
+	if d, ok := parsePermissionDialog(lines); !ok || d.Description != "" {
+		t.Errorf("ok %v description %q", ok, d.Description)
+	}
+}
+
+func TestParsePermissionDialogPlan358(t *testing.T) {
+	lines := readLines(t, "perm_plan_358.txt")
+	d, ok := parsePermissionDialog(lines)
+	if !ok {
+		t.Fatal("dialog not found")
+	}
+	if d.Tool != "Plan approval" || d.Description != "Here is Claude's plan:" || d.Prompt != "Would you like to proceed?" {
+		t.Errorf("head: %+v", d)
+	}
+	if !strings.HasPrefix(d.Detail, "Context: you asked for a README.md") || !strings.Contains(d.Detail, "\nVerify: ") {
+		t.Errorf("detail: %q", d.Detail)
+	}
+	want := []string{"Yes, and use auto mode", "Yes, manually approve edits", "Tell Claude what to change"}
+	if strings.Join(d.Options, "|") != strings.Join(want, "|") {
+		t.Errorf("options: %q", d.Options)
+	}
+	if got := planFile(lines); got != "~/.claude/plans/plan-adding-a-readme-md-sunny-mitten.md" {
+		t.Errorf("plan file %q", got)
+	}
+	for _, name := range []string{"perm_bash_358.txt", "perm_write_358.txt", "question_358.txt"} {
+		if got := planFile(readLines(t, name)); got != "" {
+			t.Errorf("%s names plan file %q", name, got)
+		}
+	}
+}
+
+func TestPermFooter(t *testing.T) {
+	yes := []string{
+		" Esc to cancel · Tab to amend",
+		"Esc to cancel",
+		" tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+		"   ctrl+g to edit in Vim · ~/.claude/plans/x.md",
+		"   ctrl+g to edit in Vim · ~/.claude/plans/x.md · esc to cancel",
+	}
+	for _, l := range yes {
+		if !permFooter(l) {
+			t.Errorf("%q is a permission footer", l)
+		}
+	}
+	// Dialogs to choose from offer "esc to cancel" too: a question whose
+	// first option says Yes must not read as an approval.
+	no := []string{
+		"",
+		"Enter to select · Tab/Arrow keys to navigate · Esc to cancel",
+		"  ↑/↓ to navigate · enter to select · esc to cancel",
+		"  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
+		" enter to confirm · esc to cancel",
+		"  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
+		"press esc to cancel the run",
+	}
+	for _, l := range no {
+		if permFooter(l) {
+			t.Errorf("%q is not a permission footer", l)
+		}
+	}
+	q := []string{"  Ask · Go", "", "  Go ahead?", "  ❯ 1. Yes", "    2. No", "    3. Type something else", "", "  ↑/↓ to navigate · enter to select · esc to cancel"}
+	if _, ok := parsePermissionDialog(q); ok {
+		t.Error("question dialog parsed as a permission dialog")
+	}
+	for _, name := range []string{"question_358.txt", "question_tabs_358.ansi", "question_multi_358.ansi"} {
+		if _, ok := parsePermissionDialog(readLines(t, name)); ok {
+			t.Errorf("%s parsed as a permission dialog", name)
+		}
+	}
+}

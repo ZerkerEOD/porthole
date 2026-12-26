@@ -205,3 +205,43 @@ func TestQuestionTextShown(t *testing.T) {
 		t.Fatal("questionShown ignores the header")
 	}
 }
+
+// The dialog as Claude Code 2.1.358 draws it: "Ask · Header" above one
+// question, no bar in front of the text, "Type something else".
+func TestParseDialog358(t *testing.T) {
+	item, remaining, ok := parseDialog(readLines(t, "question_358.txt"))
+	if !ok || item.Header != "Colour" || remaining != 0 || item.MultiSelect {
+		t.Fatalf("ok %v header %q remaining %d item %+v", ok, item.Header, remaining, item)
+	}
+	if item.Question != "Which colour do you prefer?" || len(item.Options) != 2 || item.Options[1] != (QuestionOption{Label: "Blue", Description: "Select Blue as your preferred colour."}) {
+		t.Fatalf("item %+v", item)
+	}
+	text := screenText(screenOf(readLines(t, "question_358.txt")))
+	if !questionShown(text, item) {
+		t.Fatal("the question read off the screen is not found on it")
+	}
+}
+
+// Several questions: the current tab is in inverse video and an answered one
+// carries a tick, which a multi select gets as soon as a box is ticked.
+func TestParseDialogTabs358(t *testing.T) {
+	item, remaining, ok := parseDialog(readLines(t, "question_tabs_358.ansi"))
+	if !ok || item.Header != "Colour" || remaining != 1 || item.MultiSelect {
+		t.Fatalf("first: ok %v header %q remaining %d item %+v", ok, item.Header, remaining, item)
+	}
+	if item.Question != "Which colour do I prefer?" || len(item.Options) != 2 || item.Options[0].Label != "Red" {
+		t.Fatalf("first: item %+v", item)
+	}
+	item, remaining, ok = parseDialog(readLines(t, "question_multi_358.ansi"))
+	if !ok || item.Header != "Toppings" || remaining != 0 || !item.MultiSelect {
+		t.Fatalf("second: ok %v header %q remaining %d item %+v", ok, item.Header, remaining, item)
+	}
+	if item.Question != "Which toppings do I want?" || len(item.Options) != 3 || item.Options[2] != (QuestionOption{Label: "Olives", Description: "Olives"}) {
+		t.Fatalf("second: item %+v", item)
+	}
+	// Without colours the first unanswered tab is the current one.
+	plain := []string{"  Ask  Colour ✔   Toppings   Submit", "", "  Which toppings do you want?", "  ❯ 1. [ ] Cheese", "    2. [ ] Ham", "    3. [ ] Type something else", "       Next"}
+	if item, remaining, ok := parseDialog(plain); !ok || item.Header != "Toppings" || remaining != 0 {
+		t.Fatalf("plain: ok %v header %q remaining %d", ok, item.Header, remaining)
+	}
+}

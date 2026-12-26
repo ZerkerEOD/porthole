@@ -35,8 +35,13 @@ const (
 	finalWait    = 3 * time.Second
 	reviewTitle  = "Review your answers"
 	reviewSubmit = "Submit answers"
-	answeredLine = "User answered Claude's questions"
-	dialogFooter = "Esc to cancel"
+	// answeredLine is what the transcript on screen says of an answered
+	// dialog, without its first word: "User answered Claude's questions",
+	// and since 2.1.358 "Answered Claude's questions:".
+	answeredLine = "nswered Claude's questions"
+	// dialogFooter is the key hint every dialog of the CLI shows, lower-cased
+	// (2.1.358 writes it so; older versions "Esc to cancel").
+	dialogFooter = "esc to cancel"
 )
 
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
@@ -266,7 +271,7 @@ func (r *Registry) AnswerQuestion(ctx context.Context, key, id string, answers [
 	answered := strings.Count(text, answeredLine)
 	r.log.Info("question answer", "session", key, "id", id, "questions", len(q.Questions), "recovered", q.Recovered)
 	done := func(text string) string {
-		if strings.Count(text, answeredLine) > answered || (d.cleared(id) && !strings.Contains(text, dialogFooter)) {
+		if strings.Count(text, answeredLine) > answered || (d.cleared(id) && !strings.Contains(strings.ToLower(text), dialogFooter)) {
 			return "done"
 		}
 		return ""

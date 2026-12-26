@@ -85,6 +85,10 @@ type Session struct {
 	// footerShells is the number of background shell commands last read off
 	// the terminal's status bar, kept between scans like Queued.
 	footerShells int
+	// listPermission is set while the provider's own list of sessions says
+	// this one waits on a permission dialog. A busy from that list then
+	// means the dialog has closed.
+	listPermission bool
 	// scanned is where the live scan read Status from, for the status log.
 	// finishLive clears it before the session is stored.
 	scanned string

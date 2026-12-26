@@ -453,6 +453,9 @@ func (r *Registry) upsertVia(s Session, via string) {
 		}
 		r.log.Info("status", "session", s.Key, "from", old.Status, "to", s.Status, "via", via)
 	}
+	if had && old.Status != s.Status && s.Status == transcript.StatusExited {
+		r.perm.dropSession(s.Key, "gone")
+	}
 	if had && old.Status != s.Status && s.Status == transcript.StatusBusy {
 		// A CLI without a prompt hook: its transcript turning busy is the
 		// only sign of a new prompt. Sessions with one reset on the hook
@@ -486,6 +489,7 @@ func (r *Registry) remove(key string) {
 	r.dropWatch(key)
 	r.gate.Forget(key)
 	r.forgetRuns(key)
+	r.perm.dropSession(key, "gone")
 	if had {
 		r.each(func(l Listener) { l.SessionRemoved(key) })
 	}
@@ -629,7 +633,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
 		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Table: procs, Debug: r.log.Debug}
 		for _, l := range p.Live(ctx, env) {
-			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, StartedAt: l.StartedAt, PermissionMode: l.Mode, Effort: l.Effort}
+			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, listPermission: l.Status == transcript.StatusWaitingPermission, StartedAt: l.StartedAt, PermissionMode: l.Mode, Effort: l.Effort}
 			if l.Shells {
 				// Some; finishLive puts the number in when the terminal
 				// has shown one.
@@ -703,8 +707,17 @@ func (r *Registry) finishLive(s *Session, path string) {
 	if prev != nil {
 		s.Account, s.Title = prev.Account, firstNonEmpty(s.Title, prev.Title)
 		s.Model, s.LastPrompt, s.Branch = prev.Model, prev.LastPrompt, prev.Branch
-		if prev.Status == transcript.StatusWaitingPermission && (s.Status == transcript.StatusBusy || r.perm.HasPending(s.Key)) {
-			s.Status = prev.Status
+		// A session waiting on an approval stays so while the request is
+		// held or its dialog is on screen, and while the list says busy
+		// without having seen the dialog: the hook raised it and the CLI
+		// has yet to draw it. Once the list itself has reported the dialog,
+		// its busy means the dialog was answered at the keyboard.
+		if prev.Status == transcript.StatusWaitingPermission && s.Status != transcript.StatusWaitingPermission {
+			pending := r.perm.HasPending(s.Key)
+			if pending || (s.Status == transcript.StatusBusy && !prev.listPermission) {
+				s.Status = prev.Status
+				s.listPermission = prev.listPermission && pending
+			}
 		}
 		// The scan could not tell what the session is doing. Where hooks
 		// report both the prompt and the end of the turn, what they last

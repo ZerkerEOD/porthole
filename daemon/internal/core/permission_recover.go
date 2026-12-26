@@ -41,6 +41,24 @@ import (
 // File edits say "Create file" / "Do you want to create x?" with the content
 // as detail. The plan approval dialog ("Ready to code?") keeps the plan in a
 // scrolling box and ends with "ctrl+g to edit in Vim · <plan file>".
+//
+// Claude Code 2.1.358 draws the same dialog with its key hints in lower case
+// and in another order, and says why it asks when a rule made it ask:
+//
+//	╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+//	 touch …/probe2.txt                  detail, without the bar
+//	╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+//
+//	 Rule Bash(touch:*) from … overrides auto mode.     reason
+//	 /permissions to let auto mode decide                skipped
+//
+//	 Do you want to proceed?
+//	 ❯ 1. Yes
+//	   2. No
+//
+//	 tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+//
+// Its plan dialog ends "ctrl+g to edit in Vim · <plan file> · esc to cancel".
 type permDialog struct {
 	Tool        string   // header text: "Bash command", "Create file", "Plan approval"
 	Description string   // lines between header and detail
@@ -51,25 +69,46 @@ type permDialog struct {
 
 var (
 	permOptionRe = regexp.MustCompile(`^\s*(?:❯\s*)?(\d+)\.\s+(.*\S)\s*$`)
-	fullRuleRe   = regexp.MustCompile(`^\s*─{8,}\s*$`)
+	fullRuleRe   = regexp.MustCompile(`^\s*(?:─{8,}|▔{8,})\s*$`)
 	detailRuleRe = regexp.MustCompile(`^\s*╌{8,}\s*$`)
 	// Hints the CLI appends to an option, not part of its meaning.
 	optionHintRe = regexp.MustCompile(`\s*·\s*auto mode handles these prompts for you$|\s*shift\+tab to approve with this feedback$`)
 )
 
-// planFileRe matches the plan dialog footer, which names the plan file.
-var planFileRe = regexp.MustCompile(`ctrl\+g to edit in Vim\s*·\s*(\S+\.md)\s*$`)
+// maxWhyLines bounds the reason read between a dialog's detail and its
+// question.
+const maxWhyLines = 4
 
-// planFile returns the plan file the dialog footer names, or "".
+// planHint is the key hint only the plan dialog's footer carries.
+const planHint = "ctrl+g to edit in vim"
+
+// hints splits a footer line into its key hints, lower-cased: the CLI joins
+// them with " · ", and has changed their case and their order.
+func hints(l string) []string {
+	parts := strings.Split(l, "·")
+	for i, p := range parts {
+		parts[i] = strings.ToLower(strings.TrimSpace(p))
+	}
+	return parts
+}
+
+// planFile returns the plan file the dialog footer names, or "". The file
+// is a hint of its own in that footer, last or followed by "esc to cancel".
 func planFile(raw []string) string {
 	for i := len(raw) - 1; i >= 0; i-- {
 		l := strings.TrimSpace(strings.ReplaceAll(stripANSI(raw[i]), "\u00a0", " "))
-		if m := planFileRe.FindStringSubmatch(l); m != nil {
-			return m[1]
+		if l == "" || !permFooter(l) {
+			continue
 		}
-		if l != "" && permFooter(l) {
+		if !strings.Contains(strings.ToLower(l), planHint) {
 			return ""
 		}
+		for _, p := range strings.Split(l, "·") {
+			if p = strings.TrimSpace(p); strings.HasSuffix(p, ".md") && !strings.ContainsAny(p, " \t") {
+				return p
+			}
+		}
+		return ""
 	}
 	return ""
 }
@@ -136,9 +175,29 @@ func (r *Registry) plansDirs(s Session) []string {
 	return out
 }
 
+// selectHints end the key hints of the CLI's other dialogs (a question, the
+// folder trust prompt), which also offer "esc to cancel".
+var selectHints = []string{" to navigate", " to select", " to confirm", " to toggle", " to switch"}
+
+// permFooter reports whether l is the line of key hints under a permission
+// dialog: it offers "esc to cancel" (the plan dialog its editor instead) and
+// none of the hints of a list to choose from.
 func permFooter(l string) bool {
-	t := strings.TrimSpace(l)
-	return strings.HasPrefix(t, "Esc to cancel") || strings.Contains(t, "ctrl+g to edit in Vim")
+	if strings.Contains(strings.ToLower(l), planHint) {
+		return true
+	}
+	cancel := false
+	for _, h := range hints(l) {
+		if h == "esc to cancel" {
+			cancel = true
+		}
+		for _, s := range selectHints {
+			if strings.HasSuffix(h, s) {
+				return false
+			}
+		}
+	}
+	return cancel
 }
 
 // parsePermissionDialog reads a permission prompt off captured pane lines
@@ -197,7 +256,10 @@ func parsePermissionDialog(raw []string) (d permDialog, ok bool) {
 		return d, false
 	}
 	d.Options = opts
-	if planOptions(opts) {
+	// The options name the plan dialog whatever is read above them: its
+	// header may have scrolled out of view.
+	plan := planOptions(opts)
+	if plan {
 		d.Tool = "Plan approval"
 	}
 	// The prompt is the text just above the options.
@@ -238,7 +300,7 @@ func parsePermissionDialog(raw []string) (d permDialog, ok bool) {
 				head = append(head, collapse(l))
 			}
 		}
-		if t, desc := splitHead(head); t != "" {
+		if t, desc := splitHead(head); t != "" && !plan {
 			d.Tool, d.Description = t, desc
 		}
 		return d, true
@@ -267,6 +329,27 @@ func parsePermissionDialog(raw []string) (d permDialog, ok bool) {
 	}
 	if t, desc := splitHead(head); t != "" {
 		d.Tool, d.Description = t, desc
+	}
+	if plan {
+		d.Tool = "Plan approval"
+	}
+	// Between the detail and the question the CLI says why it asks, when a
+	// rule or a check of its own made it ask.
+	var why []string
+	for _, l := range lines[close+1 : p] {
+		t := strings.TrimSpace(l)
+		if t == "" || fullRuleRe.MatchString(l) || strings.HasPrefix(t, "/permissions ") {
+			continue
+		}
+		why = append(why, collapse(l))
+	}
+	// More than a few lines is not a reason: the rules found belong to
+	// something further up the screen.
+	if len(why) > 0 && len(why) <= maxWhyLines {
+		if d.Description != "" {
+			d.Description += "\n"
+		}
+		d.Description += strings.Join(why, "\n")
 	}
 	return d, true
 }

@@ -124,6 +124,22 @@ func (b *permissionBroker) dropRecovered(id, why string) {
 	}
 }
 
+// dropSession withdraws every request read for a session that has ended:
+// its dialog went with it, and a card left behind answers nothing.
+func (b *permissionBroker) dropSession(key, why string) {
+	b.mu.Lock()
+	var ids []string
+	for id, p := range b.recovered {
+		if p.SessionKey == key {
+			ids = append(ids, id)
+		}
+	}
+	b.mu.Unlock()
+	for _, id := range ids {
+		b.dropRecovered(id, why)
+	}
+}
+
 // hasSubscribers reports whether any client is watching this session.
 func (b *permissionBroker) hasSubscribers(key string) bool {
 	b.r.mu.RLock()

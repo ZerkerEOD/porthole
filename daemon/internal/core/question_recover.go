@@ -28,15 +28,32 @@ import (
 //	  4. Chat about this
 //	Enter to select · Tab/Arrow keys to navigate · Esc to cancel
 //
+// Claude Code 2.1.358 draws it without the bars and the arrows:
+//
+//	Ask  Header ✔   Header   Submit      tab row, the current tab in inverse
+//	                                     video; one question says "Ask · Header"
+//	Question text
+//	❯ 1. Label
+//	     Description
+//	  2. Label
+//	  3. Type something else             free-text row; a multi select follows
+//	     Next                            it with an unnumbered Next row
+//	↑/↓ to navigate · enter to select · esc to cancel
+//
 // Only the current question is visible, so a recovered dialog is served one
 // question at a time: Question.Recovered is set and Remaining counts the
 // unanswered tabs that follow.
 
 var (
 	optionRowRe = regexp.MustCompile(`^\s*(?:❯\s*)?(\d+)\.\s+(?:\[([ ✔xX])\]\s+)?(.*)$`)
-	typeRowRe   = regexp.MustCompile(`^\s*(?:❯\s*)?(\d+)\.\s+(?:\[[ ✔xX]\]\s+)?Type something\.?\s*$`)
+	typeRowRe   = regexp.MustCompile(`^\s*(?:❯\s*)?(\d+)\.\s+(?:\[[ ✔xX]\]\s+)?Type something(?: else)?\.?\s*$`)
 	tabRe       = regexp.MustCompile(`([☐☒✔])\s*([^☐☒✔←→]*)`)
 	selectAllRe = regexp.MustCompile(`\s*\(Select all that apply\)\.?`)
+	// The row above the question since 2.1.358: "Ask · Header" for one
+	// question, "Ask  Header ✔   Header   Submit" for several.
+	askOneRe  = regexp.MustCompile(`^\s*Ask\s+·\s+(\S.*)$`)
+	askTabsRe = regexp.MustCompile(`^\s*Ask\s{2,}\S.*\s{2,}Submit\s*$`)
+	askTabRe  = regexp.MustCompile(`\S+(?: \S+)*`)
 )
 
 const submitTab = "Submit"
@@ -125,8 +142,15 @@ func parseDialog(raw []string) (item QuestionItem, remaining int, ok bool) {
 		if strings.TrimSpace(lines[i]) == "" {
 			continue
 		}
-		if tabRow(lines[i]) {
+		switch {
+		case tabRow(lines[i]):
 			item.Header, remaining = parseTabs(raw[i], lines[i])
+		case askTabsRe.MatchString(lines[i]):
+			item.Header, remaining = parseAskTabs(raw[i], lines[i])
+		default:
+			if m := askOneRe.FindStringSubmatch(lines[i]); m != nil {
+				item.Header = collapse(m[1])
+			}
 		}
 		break
 	}
@@ -137,7 +161,7 @@ func parseDialog(raw []string) (item QuestionItem, remaining int, ok bool) {
 // blank, not a rule, not the tab row, and not CLI chrome.
 func questionLine(l string) bool {
 	t := strings.TrimSpace(l)
-	if t == "" || tabRow(l) || strings.Trim(t, "─") == "" {
+	if t == "" || tabRow(l) || askTabsRe.MatchString(l) || askOneRe.MatchString(l) || strings.Trim(t, "─") == "" {
 		return false
 	}
 	for _, p := range []string{"●", "❯", "⎿", "✻", "⏵"} {
@@ -164,6 +188,58 @@ func parseTabs(raw, plain string) (header string, remaining int) {
 	var tabs []tab
 	for _, m := range tabRe.FindAllStringSubmatchIndex(plain, -1) {
 		tabs = append(tabs, tab{label: strings.TrimSpace(plain[m[4]:m[5]]), answered: plain[m[2]:m[3]] != "☐", pos: m[2]})
+	}
+	if n := len(tabs); n > 0 && strings.EqualFold(tabs[n-1].label, submitTab) {
+		tabs = tabs[:n-1]
+	}
+	if len(tabs) == 0 {
+		return "", 0
+	}
+	cur := -1
+	hl := highlighted(raw)
+	for i, t := range tabs {
+		if at := utf8Index(plain, t.pos); at < len(hl) && hl[at] {
+			if cur >= 0 {
+				cur = -1
+				break
+			}
+			cur = i
+		}
+	}
+	if cur < 0 {
+		cur = 0
+		for i, t := range tabs {
+			if !t.answered {
+				cur = i
+				break
+			}
+		}
+	}
+	for i, t := range tabs {
+		if i != cur && !t.answered {
+			remaining++
+		}
+	}
+	return tabs[cur].label, remaining
+}
+
+// parseAskTabs reads the tab row of 2.1.358: labels two or more spaces
+// apart after "Ask", an answered one followed by ✔, the current one in
+// inverse video. It returns what parseTabs does.
+func parseAskTabs(raw, plain string) (header string, remaining int) {
+	type tab struct {
+		label    string
+		answered bool
+		pos      int
+	}
+	var tabs []tab
+	for _, m := range askTabRe.FindAllStringIndex(plain, -1) {
+		label := plain[m[0]:m[1]]
+		answered := strings.HasSuffix(label, "✔")
+		tabs = append(tabs, tab{label: strings.TrimSpace(strings.TrimSuffix(label, "✔")), answered: answered, pos: m[0]})
+	}
+	if len(tabs) > 0 && tabs[0].label == "Ask" {
+		tabs = tabs[1:]
 	}
 	if n := len(tabs); n > 0 && strings.EqualFold(tabs[n-1].label, submitTab) {
 		tabs = tabs[:n-1]

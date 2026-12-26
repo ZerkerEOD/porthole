@@ -150,6 +150,11 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     and the approval appears in the app, or tap **Open terminal** and answer
     it there.
 
+    If it happens with every approval, compare versions: Claude Code 2.1.358
+    redrew its dialogs, and daemon 0.4.0 and older cannot read them. Update
+    the daemon. Until then, answer in the terminal view; approvals the hook
+    holds while the session is open in the app still arrive as cards.
+
 **A session says "working" although its agent has stopped**
 :   With daemon 0.4.0 and older this happens whenever the agent left a
     command running in the background: Claude Code reports the session as

@@ -20,6 +20,26 @@ Daemon:
   stays "working · 1 agent".
 - The "done" notice of such a turn is sent when the command ends, or after
   30 minutes if it does not. It was never sent.
+- **Approvals and questions are read off the terminal again with Claude Code
+  2.1.358 and newer.** That version redraws its dialogs: the key hints under
+  an approval are in lower case and in another order, the plan dialog names
+  its plan file elsewhere, and a question has a new header row and a "Type
+  something else" row. The daemon found none of them, so an approval the
+  hook did not hold (no hooks, a terminal attached to the session, or nobody
+  answering in time) never became a card: the app said "An approval is
+  waiting in the terminal" and it could only be answered there, a plan
+  approval came without its plan, and without hooks a question did not
+  arrive at all. Both layouts are read now.
+- An approval card says why Claude Code asked when a rule made it ask in
+  auto mode ("Rule Bash(touch:*) from user settings overrides auto
+  mode.").
+- A session waiting on an approval stays "needs approval". Claude Code's
+  list of sessions says what a waiting session waits for; the daemon took
+  every wait for a question, so the status went back and forth between
+  "needs approval" and "waiting for you" every few seconds until the dialog
+  was read, and a second, wrong notification could follow the first.
+- An approval card goes when its session ends. It stayed, and its buttons
+  did nothing.
 
 App:
 

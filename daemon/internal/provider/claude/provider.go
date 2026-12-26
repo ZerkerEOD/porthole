@@ -174,7 +174,10 @@ func (p Provider) Live(ctx context.Context, env provider.LiveEnv) []provider.Liv
 			case "idle":
 				l.Status = transcript.StatusIdle
 			case "waiting":
-				l.Status = transcript.StatusWaitingInput
+				// The list says what a session waits for. An approval is
+				// not a question: taken for one, the status went back and
+				// forth with the hook's on every scan.
+				l.Status = waitingStatus(a.WaitingFor)
 			default:
 				l.Status = transcript.StatusUnknown
 			}
@@ -403,4 +406,16 @@ func (Provider) PendingTasks(transcriptPath string) ([]provider.PendingTask, err
 
 func (Provider) TranscriptUsage(transcriptPath string) (transcript.Usage, error) {
 	return TranscriptUsage(transcriptPath)
+}
+
+// waitingPermission is what `claude agents --json` gives as waitingFor while
+// a permission dialog is open.
+const waitingPermission = "permission prompt"
+
+// waitingStatus maps what a waiting session waits for to its status.
+func waitingStatus(waitingFor string) string {
+	if strings.EqualFold(strings.TrimSpace(waitingFor), waitingPermission) {
+		return transcript.StatusWaitingPermission
+	}
+	return transcript.StatusWaitingInput
 }

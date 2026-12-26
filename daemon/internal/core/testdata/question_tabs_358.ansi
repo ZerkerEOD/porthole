@@ -1,0 +1,50 @@
+
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code [0m[38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;248mHaiku 5.5 with medium effort[39m
+[38;5;248m [38;5;174m▝▝   ▝▝   [38;5;248m/tmp/claude-1000/s/723630630906/scratchpad/probe/repo[39m
+
+
+[38;5;248m[48;5;236m❯ [38;5;231mUse the AskUserQuestion tool once, with two questions in the same call: first, header Colour, single select, which colour do I prefer, options Red and Blue; second, header Toppings, multiSelect [39m
+  [38;5;231mtrue, which toppings do I want, options Cheese, Ham and Olives. Do nothing else.[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [7m Colour [0m  Toppings   Submit
+
+  Which colour do I prefer?
+  [38;5;153m❯ [38;5;248m1. [38;5;153mRed[39m
+[38;5;153m       [38;5;248mRed[39m
+    [38;5;248m2. [39mBlue
+       [38;5;248mBlue[39m
+    [38;5;248m3. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[39m
