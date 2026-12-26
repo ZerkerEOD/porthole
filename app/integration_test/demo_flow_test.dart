@@ -9,7 +9,8 @@
 //
 // Screens, in order: 01-home, 02-session-chat (thinking shown),
 // 03-terminal-view, 04-permission-card, 05-new-session, 06-machines,
-// 07-accounts-usage, 08-settings, 09-terminals, 10-close-session.
+// 07-accounts-usage, 08-settings, 09-terminals, 10-close-session,
+// 11-opencode-session, 12-opencode-models, 13-opencode-modes.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -160,6 +161,32 @@ void main() {
     await shot(tester, '10-close-session');
     await dwell(tester);
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await pump(tester, 3);
+    await tester.pageBack();
+    await pump(tester, 3);
+
+    // An OpenCode session: the model line names the service that runs the
+    // model, the sheet lists the models under their service, and the modes
+    // are OpenCode's own agents.
+    await tester.tap(find.text('Add a --json flag to the sessions command'));
+    await waitFor(tester, find.byKey(const ValueKey('session-model-line')), reason: 'OpenCode model line');
+    await waitFor(tester, find.byType(EventTile), reason: 'OpenCode transcript');
+    await pump(tester, 3);
+    await shot(tester, '11-opencode-session');
+    await dwell(tester);
+    await tester.tap(find.byKey(const ValueKey('session-model-line')));
+    await waitFor(tester, find.byKey(const ValueKey('model-group-Hosted')), reason: 'model sheet');
+    await pump(tester, 2);
+    await shot(tester, '12-opencode-models');
+    await dwell(tester);
+    app.navigatorKey.currentState!.pop();
+    await pump(tester, 3);
+    await tester.tap(find.byKey(const ValueKey('mode-button')));
+    await waitFor(tester, find.text('⏸ Plan'), reason: 'mode sheet');
+    await pump(tester, 2);
+    await shot(tester, '13-opencode-modes');
+    await dwell(tester);
+    app.navigatorKey.currentState!.pop();
     await pump(tester, 3);
     await tester.pageBack();
     await pump(tester, 3);

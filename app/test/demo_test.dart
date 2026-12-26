@@ -183,6 +183,26 @@ void main() {
     await tester.pageBack();
     await frames(4);
 
+    // The OpenCode session: its model line, the models under their service,
+    // and Build and Plan as its modes.
+    await tester.tap(find.text('Add a --json flag to the sessions command'));
+    await frames(6);
+    final line = find.byKey(const ValueKey('session-model-line'));
+    expect(find.descendant(of: line, matching: find.text('Hosted · atlas-large · High')), findsOneWidget);
+    await tester.tap(line);
+    await frames(4);
+    expect(find.byKey(const ValueKey('model-group-Hosted')), findsOneWidget);
+    expect(find.byKey(const ValueKey('model-group-Workstation')), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await frames(4);
+    await tester.tap(find.byKey(const ValueKey('mode-button')));
+    await frames(4);
+    expect(find.text('⏸ Plan'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await frames(4);
+    await tester.pageBack();
+    await frames(4);
+
     // Accounts, by the title the flow waits for.
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await frames(3);
