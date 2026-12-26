@@ -1287,14 +1287,31 @@ the optional hooks, they apply only to sessions started after
 falls back to the terminal after <code>permission_timeout_s</code> (60 s) with no
 answer, so an old prompt may already have been answered at the keyboard.</dd>
 <dt><strong>A session says "needs approval" but there is no approval to answer</strong></dt>
-<dd>The app shows "An approval is waiting in the terminal". The prompt is
+<dd>
+<p>The app shows "An approval is waiting in the terminal". The prompt is
 open on the machine, and the daemon could not hand it to the phone: with
 hooks nobody answered within <code>permission_timeout_s</code>, and after that (or
 without hooks) the prompt is read off the terminal screen. A terminal
 window too small to show the prompt cannot be read; a panel squeezed to
 one or two rows is the usual case. Make that window taller on the machine
 and the approval appears in the app, or tap <strong>Open terminal</strong> and answer
-it there.</dd>
+it there.</p>
+<p>If it happens with every approval, compare versions: Claude Code 2.1.358
+redrew its dialogs, and daemon 0.4.0 and older cannot read them. Update
+the daemon. Until then, answer in the terminal view; approvals the hook
+holds while the session is open in the app still arrive as cards.</p>
+</dd>
+<dt><strong>A session says "working" although its agent has stopped</strong></dt>
+<dd>With daemon 0.4.0 and older this happens whenever the agent left a
+command running in the background: Claude Code reports the session as
+busy until that command ends. A newer daemon shows such a session as
+"ready · 2 shells". It needs the record Claude Code keeps for each of its
+processes (<code>sessions/&lt;pid&gt;.json</code> in its configuration directory); a
+session without one still reads as working while the command lives. A
+session whose subagent is still running is working, and says
+"working · 1 agent". To end a command that is no longer needed, open the
+terminal: the bar under the input box says "↓ to manage", which opens
+the list of what is still running.</dd>
 <dt><strong>A session shows the wrong status</strong></dt>
 <dd>The daemon logs every status change with its cause. On Linux:
 <code>journalctl --user -u porthole | grep msg=status</code>. A line reads

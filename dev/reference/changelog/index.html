@@ -958,6 +958,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#040-2026-12-20" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1120,6 +1131,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#040-2026-12-20" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1209,6 +1231,49 @@
 <p>Releases of the daemon are on <a href="https://github.com/ZerkerEOD/porthole/releases">GitHub</a>.
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<p>Daemon:</p>
+<ul>
+<li><strong>A session whose agent has stopped no longer reads as working because a
+  background command is still running.</strong> Claude Code reports a session as
+  busy for as long as a shell command the agent started in the background is
+  alive, and the daemon showed that as working: a poll loop or a watcher left
+  running kept a session under Working for days, and its "done" notice never
+  came. The daemon now reads Claude Code's own record of the session, which
+  tells a turn in progress from one that is over. Such a session is ready as
+  soon as the turn ends, and the row says how many commands are still
+  running ("ready · 2 shells"). A session whose subagent is still working
+  stays "working · 1 agent".</li>
+<li>The "done" notice of such a turn is sent when the command ends, or after
+  30 minutes if it does not. It was never sent.</li>
+<li><strong>Approvals and questions are read off the terminal again with Claude Code
+  2.1.358 and newer.</strong> That version redraws its dialogs: the key hints under
+  an approval are in lower case and in another order, the plan dialog names
+  its plan file elsewhere, and a question has a new header row and a "Type
+  something else" row. The daemon found none of them, so an approval the
+  hook did not hold (no hooks, a terminal attached to the session, or nobody
+  answering in time) never became a card: the app said "An approval is
+  waiting in the terminal" and it could only be answered there, a plan
+  approval came without its plan, and without hooks a question did not
+  arrive at all. Both layouts are read now.</li>
+<li>An approval card says why Claude Code asked when a rule made it ask in
+  auto mode ("Rule Bash(touch:*) from user settings overrides auto
+  mode.").</li>
+<li>A session waiting on an approval stays "needs approval". Claude Code's
+  list of sessions says what a waiting session waits for; the daemon took
+  every wait for a question, so the status went back and forth between
+  "needs approval" and "waiting for you" every few seconds until the dialog
+  was read, and a second, wrong notification could follow the first.</li>
+<li>An approval card goes when its session ends. It stayed, and its buttons
+  did nothing.</li>
+</ul>
+<p>App:</p>
+<ul>
+<li>A ready session says when background commands its agent started are still
+  running: "ready · 2 shells". With a daemon that has the change above, the
+  app already lists those sessions under Ready; the note arrives with the
+  next app version.</li>
+</ul>
 <h2 id="040-2026-12-20">0.4.0 (2026-12-20)<a class="headerlink" href="#040-2026-12-20" title="Permanent link">&para;</a></h2>
 <p>Works with every app version. App 1.4 was sent to App Review on the same
 day; its changes are listed below and arrive with it.</p>
