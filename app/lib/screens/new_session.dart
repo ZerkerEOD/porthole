@@ -21,11 +21,16 @@ class NewSessionScreen extends StatefulWidget {
 }
 
 class NewSessionScreenState extends State<NewSessionScreen> {
+  /// Puts the keyboard away. A selector's menu opens over the form, and
+  /// with the keyboard up it would open under it.
+  static void _dropKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
   Widget _machinePicker(BuildContext context) {
     final store = context.watch<AppStore>();
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: DropdownButtonFormField<String>(
+        onTap: _dropKeyboard,
         initialValue: _client.info.id,
         decoration: const InputDecoration(labelText: 'Machine'),
         items: [
@@ -338,8 +343,12 @@ class NewSessionScreenState extends State<NewSessionScreen> {
         _ => PermissionMode.byValue(mode)?.label ?? mode,
       };
 
+  /// A tap beside the fields puts the keyboard away, as on the session
+  /// screen.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GestureDetector(behavior: HitTestBehavior.translucent, onTap: _dropKeyboard, child: _screen(context));
+
+  Widget _screen(BuildContext context) {
     final can = _client.startableProviders;
     final modes = _modes;
     final models = _models;
@@ -349,6 +358,8 @@ class NewSessionScreenState extends State<NewSessionScreen> {
       body: _repos == null && _error == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
+              // Dragging the form puts the keyboard away.
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(16),
               children: [
                 if (widget.allowMachinePick && widget.resume == null) _machinePicker(context),
@@ -357,6 +368,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                 const SizedBox(height: 16),
                 if (_repos != null && _repos!.isEmpty) const Text('No repositories found. Set `workspaces` in the daemon config.'),
                 DropdownButtonFormField<Repo>(
+                  onTap: _dropKeyboard,
                   key: ValueKey('repo-${_client.info.id}'),
                   initialValue: _repo,
                   isExpanded: true,
@@ -368,6 +380,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                 const SizedBox(height: 16),
                 if (modes.isNotEmpty)
                   DropdownButtonFormField<String>(
+                    onTap: _dropKeyboard,
                     key: ValueKey('mode-$_provider'),
                     initialValue: modes.contains(_mode) ? _mode : modes.first,
                     decoration: const InputDecoration(labelText: 'Permission mode'),
@@ -377,6 +390,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                 if (models.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
+                    onTap: _dropKeyboard,
                     key: ValueKey('model-$_provider-$_choiceGen'),
                     initialValue: _model == _customModel || models.any((m) => m.id == _model) ? _model : '',
                     isExpanded: true,
@@ -421,6 +435,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                 if (efforts.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
+                    onTap: _dropKeyboard,
                     key: ValueKey('effort-$_provider-$_choiceGen'),
                     initialValue: efforts.contains(_effort) ? _effort : '',
                     decoration: const InputDecoration(labelText: 'Effort'),

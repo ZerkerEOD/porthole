@@ -982,9 +982,14 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
       messenger.showSnackBar(const SnackBar(content: Text('Answer the open prompt first, then change the mode.')));
       return;
     }
+    // The sheet sits where the keyboard is: put the keyboard away first.
+    // Unfocused here, the field does not take the keyboard back when the
+    // sheet closes.
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (_) => _ModeSheet(current: s.permissionMode, modes: _modesFor(s), claude: widget.client.provider(s.provider).family == 'claude'),
     );
     if (picked == null || picked == s.permissionMode || !mounted) return;

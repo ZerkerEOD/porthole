@@ -54,6 +54,11 @@ App:
   running: "ready · 2 shells". With a daemon that has the change above, the
   app already lists those sessions under Ready; the note arrives with the
   next app version.
+- The keyboard no longer covers the mode selector. In a session, the mode
+  sheet opens with the keyboard put away, and closing it does not bring the
+  keyboard back. In New session, opening Repository, Permission mode, Model
+  or Effort puts the keyboard away, and so does a tap beside the fields or
+  dragging the form; before, nothing there did.
 
 ## 0.4.0 (2026-12-20)
 

@@ -334,6 +334,30 @@ void main() {
   });
 
   group('new session', () {
+    testWidgets('opening a selector puts the keyboard away, and so does a tap beside the fields', (tester) async {
+      await _pumpNewSession(tester, {'features': {'claude': true, 'codex': true}});
+      final prompt = find.widgetWithText(TextField, 'First prompt (optional)');
+      await tester.scrollUntilVisible(prompt, 100, scrollable: find.byType(Scrollable).first);
+      await tester.showKeyboard(prompt);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+      // The menu would open under the keyboard.
+      await tester.tap(find.byKey(const ValueKey('mode-claude')));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse, reason: 'the mode menu opens with the keyboard down');
+      await tester.tap(find.text('Plan mode').last);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse, reason: 'choosing does not bring it back');
+
+      await tester.showKeyboard(prompt);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+      // The margin beside the form: nothing to tap there but the screen.
+      await tester.tapAt(Offset(4, tester.getCenter(prompt).dy));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isFalse, reason: 'a tap outside a field puts the keyboard away');
+    });
+
     testWidgets('an old daemon still offers Claude Code and Codex with the Claude modes', (tester) async {
       final c = await _pumpNewSession(tester, {'features': {'claude': true, 'codex': true}});
       expect(find.byType(SegmentedButton<String>), findsOneWidget);

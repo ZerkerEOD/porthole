@@ -26,6 +26,26 @@ void main() {
     await finish(tester, c);
   });
 
+  testWidgets('the mode sheet opens with the keyboard put away, and closing it does not bring the keyboard back', (tester) async {
+    final c = await pumpSession(tester, 'claude:m1', sessions: [
+      {...session('claude:m1', status: 'idle'), 'permission_mode': 'plan'},
+    ]);
+    await tester.showKeyboard(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.byKey(const ValueKey('mode-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Permission mode'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard would cover the sheet');
+    // Closed without a choice, by a tap above the sheet.
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('Permission mode'), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(c.sent('session.mode'), isEmpty);
+    await finish(tester, c);
+  });
+
   testWidgets('an agent built on Claude Code is offered the modes its home allows', (tester) async {
     Map<String, dynamic> prov(String id, String label, List<String> modes, {String? base}) => {
           'id': id,
