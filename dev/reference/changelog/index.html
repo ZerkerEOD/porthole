@@ -1266,6 +1266,13 @@ Settings, About.</p>
   was read, and a second, wrong notification could follow the first.</li>
 <li>An approval card goes when its session ends. It stayed, and its buttons
   did nothing.</li>
+<li><strong>A plan approval shows its plan for a session started in your home
+  folder.</strong> Claude Code names the plan file relative to the session's folder
+  when the file is under it (".claude/plans/…" rather than "~/.claude/plans/…"),
+  and the daemon could not find it: the card had its buttons and no plan. The
+  path is read from the session's folder now, and is still held to the plans
+  folders. When the file cannot be read at all, the card shows the start of
+  the plan as the terminal shows it, and says so.</li>
 </ul>
 <p>App:</p>
 <ul>
@@ -1273,6 +1280,11 @@ Settings, About.</p>
   running: "ready · 2 shells". With a daemon that has the change above, the
   app already lists those sessions under Ready; the note arrives with the
   next app version.</li>
+<li>The keyboard no longer covers the mode selector. In a session, the mode
+  sheet opens with the keyboard put away, and closing it does not bring the
+  keyboard back. In New session, opening Repository, Permission mode, Model
+  or Effort puts the keyboard away, and so does a tap beside the fields or
+  dragging the form; before, nothing there did.</li>
 </ul>
 <h2 id="040-2026-12-20">0.4.0 (2026-12-20)<a class="headerlink" href="#040-2026-12-20" title="Permanent link">&para;</a></h2>
 <p>Works with every app version. App 1.4 was sent to App Review on the same
