@@ -65,6 +65,9 @@ type permDialog struct {
 	Detail      string   // command, content or plan text
 	Prompt      string   // the question line above the options
 	Options     []string // as numbered on screen
+	// partial is set when Detail is only the start of a plan: the plan is
+	// longer than its box, whose lower rule is then not on screen.
+	partial bool
 }
 
 var (
@@ -116,10 +119,13 @@ func planFile(raw []string) string {
 // maxPlanBytes bounds what is read from a plan file into a request.
 const maxPlanBytes = 64 << 10
 
-// readPlan returns the plan text when path (as the CLI prints it, "~" for
-// home) resolves inside one of the allowed plans directories. Anything else
-// is left unread: the path came off a terminal screen.
-func readPlan(path string, allowedDirs []string) (string, error) {
+// readPlan returns the plan text when path (as the CLI prints it) resolves
+// inside one of the allowed plans directories. The CLI writes "~" for home,
+// and a path relative to the session's folder cwd when the file is under
+// it: a session started in the home folder shows ".claude/plans/x.md".
+// Anything that resolves elsewhere is left unread: the path came off a
+// terminal screen.
+func readPlan(path, cwd string, allowedDirs []string) (string, error) {
 	if path == "" {
 		return "", errors.New("no plan file on screen")
 	}
@@ -129,6 +135,12 @@ func readPlan(path string, allowedDirs []string) (string, error) {
 			return "", err
 		}
 		path = filepath.Join(home, path[2:])
+	}
+	if !filepath.IsAbs(path) {
+		if cwd == "" || !filepath.IsAbs(cwd) {
+			return "", fmt.Errorf("%s is relative and the session's folder is not known", path)
+		}
+		path = filepath.Join(cwd, path)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -272,8 +284,14 @@ func parsePermissionDialog(raw []string) (d permDialog, ok bool) {
 	}
 	// Detail sits between the two ╌ rules nearest above the prompt; header
 	// and description between the ─ rule above that and the first ╌ rule.
+	// A plan dialog owns the screen, and its box starts as far above the
+	// question as the pane is tall.
+	reach := 60
+	if plan {
+		reach = len(lines)
+	}
 	close, open := -1, -1
-	for i := p; i >= 0 && i > p-60; i-- {
+	for i := p; i >= 0 && i > p-reach; i-- {
 		if detailRuleRe.MatchString(lines[i]) {
 			if close < 0 {
 				close = i
@@ -302,6 +320,17 @@ func parsePermissionDialog(raw []string) (d permDialog, ok bool) {
 		}
 		if t, desc := splitHead(head); t != "" && !plan {
 			d.Tool, d.Description = t, desc
+		}
+		if plan && close >= 0 && close < open {
+			// One rule only: the plan runs past its box, and what shows
+			// between that rule and the one above the question is its start.
+			var start []string
+			for _, l := range lines[close+1 : open] {
+				if t := strings.TrimSpace(l); t != "" {
+					start = append(start, t)
+				}
+			}
+			d.Detail, d.partial = strings.Join(start, "\n"), len(start) > 0
 		}
 		return d, true
 	}
@@ -456,11 +485,14 @@ func (r *Registry) recoverPermission(key string, scr *term.Screen) {
 	req := PermissionRequest{ID: id, SessionKey: key, ToolName: d.Tool, Cwd: s.Cwd, CreatedAt: time.Now(), Recovered: true, Prompt: d.Prompt, Description: d.Description, Detail: d.Detail, Options: d.Options}
 	if d.Tool == "Plan approval" {
 		// The dialog shows a window onto the plan; the file has all of it.
-		if plan, err := readPlan(planFile(scr.Lines), r.plansDirs(s)); err == nil && plan != "" {
+		if plan, err := readPlan(planFile(scr.Lines), s.Cwd, r.plansDirs(s)); err == nil && plan != "" {
 			req.Detail = plan
 			req.Description = "The full plan, from the plan file."
 		} else {
 			r.log.Warn("plan file not read", "session", key, "err", err)
+			if d.partial {
+				req.Description = "The start of the plan, as the terminal shows it."
+			}
 		}
 	}
 	r.perm.addRecovered(req)

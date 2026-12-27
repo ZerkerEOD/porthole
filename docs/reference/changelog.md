@@ -40,6 +40,13 @@ Daemon:
   was read, and a second, wrong notification could follow the first.
 - An approval card goes when its session ends. It stayed, and its buttons
   did nothing.
+- **A plan approval shows its plan for a session started in your home
+  folder.** Claude Code names the plan file relative to the session's folder
+  when the file is under it (".claude/plans/…" rather than "~/.claude/plans/…"),
+  and the daemon could not find it: the card had its buttons and no plan. The
+  path is read from the session's folder now, and is still held to the plans
+  folders. When the file cannot be read at all, the card shows the start of
+  the plan as the terminal shows it, and says so.
 
 App:
 

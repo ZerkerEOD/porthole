@@ -116,14 +116,109 @@ func TestPlanFileFromFooterAndReadPlan(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "secret.md"), []byte("nope"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := readPlan("~/.claude/plans/x.md", []string{plans}); err != nil || got != "# Plan\n\n1. Do the thing" {
+	if got, err := readPlan("~/.claude/plans/x.md", "", []string{plans}); err != nil || got != "# Plan\n\n1. Do the thing" {
 		t.Fatalf("plan %q %v", got, err)
 	}
-	if got, err := readPlan("~/secret.md", []string{plans}); err == nil || got != "" {
+	if got, err := readPlan("~/secret.md", "", []string{plans}); err == nil || got != "" {
 		t.Fatalf("a file outside the plans directory must not be read: %q", got)
 	}
-	if got, err := readPlan("~/.claude/plans/../secret.md", []string{plans}); err == nil || got != "" {
+	if got, err := readPlan("~/.claude/plans/../secret.md", "", []string{plans}); err == nil || got != "" {
 		t.Fatalf("traversal must not be read: %q", got)
+	}
+}
+
+// A session started in the home folder shows its plan file relative to it:
+// ".claude/plans/x.md". The path is read from the session's folder and is
+// held to the plans directories like any other.
+func TestReadPlanRelativeToTheSessionFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	plans := filepath.Join(home, ".claude", "plans")
+	other := filepath.Join(home, "work")
+	for _, d := range []string{plans, filepath.Join(other, ".claude", "plans")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, text := range map[string]string{
+		filepath.Join(plans, "x.md"):                     "# Plan\n",
+		filepath.Join(home, "secret.md"):                 "nope",
+		filepath.Join(other, ".claude", "plans", "x.md"): "not a plan of this machine's agent",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allowed := []string{plans}
+	if got, err := readPlan(".claude/plans/x.md", home, allowed); err != nil || got != "# Plan" {
+		t.Fatalf("plan %q %v", got, err)
+	}
+	if got, err := readPlan("plans/x.md", filepath.Join(home, ".claude"), allowed); err != nil || got != "# Plan" {
+		t.Fatalf("from inside the home: %q %v", got, err)
+	}
+	refused := []struct{ path, cwd, why string }{
+		{"secret.md", home, "a file outside the plans directory"},
+		{".claude/plans/../../secret.md", home, "a path that climbs out"},
+		{"../secret.md", plans, "a path that climbs out of the plans directory"},
+		{".claude/plans/x.md", other, "a plans folder that is not the agent's"},
+		{".claude/plans/x.md", "", "a relative path with no folder to start from"},
+		{".claude/plans/x.md", "work", "a relative path from a relative folder"},
+	}
+	for _, c := range refused {
+		if got, err := readPlan(c.path, c.cwd, allowed); err == nil || got != "" {
+			t.Errorf("%s must not be read: %q", c.why, got)
+		}
+	}
+}
+
+// A plan longer than its box: only the upper rule is on screen. The card
+// gets what shows of the plan, for when its file cannot be read.
+func TestParsePermissionDialogLongPlan(t *testing.T) {
+	lines := []string{
+		"▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔",
+		"   Ready to code?",
+		"   Here is Claude's plan:",
+		"",
+		"  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+		"   Retire the remote copies",
+		"",
+		"   1. List what each machine holds.",
+		"   2. Compare against the archive.",
+	}
+	// A tall pane: the box starts further above the question than an
+	// ordinary dialog's detail ever does.
+	for i := 0; i < 70; i++ {
+		lines = append(lines, "   "+strings.Repeat("more of the plan ", 3))
+	}
+	lines = append(lines,
+		"  ────────────────────────────────",
+		"   Would you like to proceed?",
+		"",
+		"   ❯ 1. Yes, and use auto mode",
+		"     2. Yes, manually approve edits",
+		"     3. Tell Claude what to change",
+		"        shift+tab to approve with this feedback",
+		"",
+		"   ctrl+g to edit in Vim · .claude/plans/polymorphic-tinkering-bird.md · esc to cancel",
+		"──────────────────────────────────",
+	)
+	d, ok := parsePermissionDialog(lines)
+	if !ok || d.Tool != "Plan approval" || d.Prompt != "Would you like to proceed?" || len(d.Options) != 3 {
+		t.Fatalf("%+v ok=%v", d, ok)
+	}
+	if !d.partial || !strings.HasPrefix(d.Detail, "Retire the remote copies\n1. List what each machine holds.\n2. Compare") || strings.Contains(d.Detail, "╌") || strings.Contains(d.Detail, "Would you like") {
+		t.Errorf("partial %v detail %q", d.partial, d.Detail)
+	}
+	if got := planFile(lines); got != ".claude/plans/polymorphic-tinkering-bird.md" {
+		t.Errorf("plan file %q", got)
+	}
+	// A plan that fits its box is all there, and is not marked as a start.
+	if d, ok := parsePermissionDialog(readLines(t, "perm_plan_358.txt")); !ok || d.partial {
+		t.Errorf("whole plan marked partial: ok %v", ok)
+	}
+	// With the box scrolled away there is no start to show.
+	if d, ok := parsePermissionDialog(lines[40:]); !ok || d.partial || d.Detail != "" {
+		t.Errorf("no rule on screen: ok %v partial %v detail %q", ok, d.partial, d.Detail)
 	}
 }
 
