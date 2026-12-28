@@ -155,6 +155,12 @@ type LiveEnv struct {
 	Table map[int]proc.Process
 	// Debug logs a message that is only useful when investigating.
 	Debug func(msg string, args ...any)
+	// Screen returns the visible lines of the pane one of Procs runs in,
+	// top to bottom, with their escape sequences; nil when the process is
+	// in no pane the daemon reads. It is nil itself where nothing can be
+	// read. A provider asks only for the processes whose window tells it
+	// something its records do not.
+	Screen func(pid int) []string
 }
 
 // Live is one running session.
@@ -179,6 +185,11 @@ type Live struct {
 	// Effort is the reasoning effort the session is set to, when the
 	// provider's own records say.
 	Effort string
+	// Fresh is set, with no SessionID, for a process whose terminal
+	// interface has left the session it showed for one that does not exist
+	// yet: the next prompt typed there makes it. The session the process
+	// had is no longer running in its pane.
+	Fresh bool
 }
 
 // SpawnRequest is what the app may ask for when starting a session.
@@ -786,8 +797,11 @@ type StartEnv struct {
 	Keys   func(keys ...string) error
 	Type   func(text string) error
 	Screen func() ([]string, error)
-	// Debug logs a message that is only useful when investigating.
+	// Debug logs a message that is only useful when investigating, Warn
+	// one about a step that failed and left the session short of what was
+	// asked for.
 	Debug func(msg string, args ...any)
+	Warn  func(msg string, args ...any)
 }
 
 // ---- the owner's own agents ----

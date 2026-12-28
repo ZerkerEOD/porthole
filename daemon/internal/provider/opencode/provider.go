@@ -70,6 +70,10 @@ type tui struct {
 	hint    string
 	cwd     string
 	started time.Time
+	// win is what the interface's window shows, when it could be read;
+	// settled is set once that has decided the session.
+	win     window
+	settled bool
 }
 
 // candidate reports whether r could be a session t shows that it was not
@@ -82,7 +86,11 @@ func (t *tui) candidate(r *row) bool {
 // Live maps each terminal interface to the session it shows. The interface
 // is a client of a server process, and the server holds the database open:
 // that names the data folder, sandbox or not. Which session an interface
-// shows is not recorded anywhere, so it is worked out:
+// shows is not recorded anywhere. Where the window can be read it says so
+// itself: the tab in bold is the session, and a window on "New session"
+// shows none (see window.go). Such an interface is reported as fresh, so
+// that what is typed next goes to the session it is about to make and not
+// to the one it has left. Where the window cannot be read it is worked out:
 //
 //   - the one it showed at the last scan, the one the daemon set up for it
 //     when it started it, or the one its command line names, while that
@@ -131,6 +139,9 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 		if t.cwd = proc.Cwd(pr.PID); t.cwd == "" {
 			t.cwd = pr.PaneCwd
 		}
+		if env.Screen != nil {
+			t.win = readWindow(env.Screen(pr.PID))
+		}
 		tuis = append(tuis, t)
 	}
 
@@ -142,7 +153,35 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 		}
 		chosen[t.pr.PID], taken[r.ID] = r, true
 	}
+	// What a window says comes first.
 	for _, t := range tuis {
+		if !t.win.known {
+			if !wasFresh(t.pr.PID) {
+				continue
+			}
+			// Not readable now, and on a new session when it last was.
+			t.win = window{known: true, fresh: true, active: -1}
+		}
+		noteFresh(t.pr.PID, t.win.fresh)
+		if t.win.fresh {
+			t.settled = true
+			// A session the daemon has just made for this interface is
+			// its session while the window is still on its way to it.
+			if r := t.all[pinnedTo(t.pr.PID)]; r != nil && r.ParentID == "" && !taken[r.ID] {
+				take(t, r)
+			}
+			continue
+		}
+		dropPin(t.pr.PID)
+		if r := t.all[t.shownSession()]; r != nil && r.ParentID == "" && !taken[r.ID] {
+			take(t, r)
+			t.settled = true
+		}
+	}
+	for _, t := range tuis {
+		if t.settled {
+			continue
+		}
 		for _, id := range []string{shownBy(t.pr.PID), t.hint} {
 			if r := t.all[id]; r != nil && r.ParentID == "" && !taken[r.ID] {
 				take(t, r)
@@ -151,7 +190,12 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 		}
 	}
 	// The younger interface first.
-	rest := append([]*tui(nil), tuis...)
+	var rest []*tui
+	for _, t := range tuis {
+		if !t.settled {
+			rest = append(rest, t)
+		}
+	}
 	sort.SliceStable(rest, func(i, j int) bool { return rest[i].started.After(rest[j].started) })
 	for _, t := range rest {
 		if chosen[t.pr.PID] != nil || t.started.IsZero() {
@@ -190,6 +234,9 @@ func (Provider) Live(_ context.Context, env provider.LiveEnv) []provider.Live {
 		if r == nil {
 			forgetShown(t.pr.PID)
 			noteWhere(t.pr.PID, t.cwd)
+			if t.settled && t.win.fresh {
+				out = append(out, provider.Live{Fresh: true, Cwd: t.cwd, ProfileDir: t.prof.Dir, PID: t.pr.PID, Kind: "interactive", Status: transcript.StatusIdle, Detail: "window on a new session"})
+			}
 			continue
 		}
 		noteShown(t.pr.PID, r.ID)

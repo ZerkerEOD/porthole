@@ -235,7 +235,7 @@ func profileOf(pid int, profiles []Profile) (Profile, bool) {
 
 // Built-in slash commands of the terminal interface that make sense to
 // type from a phone.
-var builtin = []string{"init", "review", "goal", "models", "agents", "variants", "sessions", "compact", "new"}
+var builtin = []string{"init", "review", "goal", "models", "agents", "variants", "sessions", "compact", "new", "clear"}
 
 // Skills lists the slash commands a session can be given: the skills under
 // the folders the CLI reads, and its own commands.

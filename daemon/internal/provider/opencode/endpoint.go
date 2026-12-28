@@ -63,6 +63,50 @@ func windowDir(tui int) string {
 	return proc.Cwd(tui)
 }
 
+// pinned maps a terminal interface to the session the daemon made for it
+// when it started it. The window opens that session a moment later; until
+// it has shown a session, its being on "New session" says nothing.
+var pinned = map[int]string{}
+
+func pin(tui int, session string) {
+	epMu.Lock()
+	pinned[tui] = session
+	epMu.Unlock()
+}
+
+func dropPin(tui int) {
+	epMu.Lock()
+	delete(pinned, tui)
+	epMu.Unlock()
+}
+
+func pinnedTo(tui int) string {
+	epMu.Lock()
+	defer epMu.Unlock()
+	return pinned[tui]
+}
+
+// fresh holds the terminal interfaces whose window was last read on a
+// session that does not exist yet. A window that cannot be read for a
+// while (another view covers its tabs) is still where it was.
+var fresh = map[int]bool{}
+
+func noteFresh(tui int, is bool) {
+	epMu.Lock()
+	if is {
+		fresh[tui] = true
+	} else {
+		delete(fresh, tui)
+	}
+	epMu.Unlock()
+}
+
+func wasFresh(tui int) bool {
+	epMu.Lock()
+	defer epMu.Unlock()
+	return fresh[tui]
+}
+
 func noteShown(tui int, session string) {
 	epMu.Lock()
 	shown[tui] = session
@@ -105,6 +149,16 @@ func forgetServers(alive map[int]bool) {
 	for tui := range shown {
 		if !alive[tui] {
 			delete(shown, tui)
+		}
+	}
+	for tui := range pinned {
+		if !alive[tui] {
+			delete(pinned, tui)
+		}
+	}
+	for tui := range fresh {
+		if !alive[tui] {
+			delete(fresh, tui)
 		}
 	}
 	for tui := range where {

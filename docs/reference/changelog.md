@@ -4,6 +4,25 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
+## Unreleased
+
+Daemon:
+
+- **OpenCode: `/new` and `/clear` from the app start a new session.** The
+  command was typed into OpenCode's window and worked there, but the daemon
+  went on taking the window for the session it had shown: the app stayed on
+  it, and the next message was sent to the session you had just left. The
+  daemon now reads the window's row of tabs. A window on "New session" is
+  shown as a new OpenCode session, the app moves to it, and your next
+  message starts it. Changing tabs at the machine is followed the same way.
+- **OpenCode: a session started from the app with a model or a mode is
+  opened in its window again.** OpenCode 2.6 searches its session list by
+  title, and the session the daemon has just made has none: the window
+  stayed on "New session" while the session ran. It is now picked by its row
+  in the list. When that fails the daemon's log says so; it used to be
+  silent.
+- `/clear` is among the slash commands offered for an OpenCode session.
+
 ## 0.4.1 (2026-12-28)
 
 Works with every app version. Update to it if Claude Code on the machine is

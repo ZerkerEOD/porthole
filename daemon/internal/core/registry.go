@@ -142,6 +142,11 @@ type spawnInfo struct {
 	// start is what the provider still has to give the CLI once it runs
 	// (provider.Starter); nil when there is nothing, or once it was begun.
 	start *provider.SpawnRequest
+	// window is set when nothing was started: the terminal interface in
+	// the pane left the session it had for a new one (see freshWindow).
+	// fromApp is then whether the session it left had been started here.
+	window  bool
+	fromApp bool
 }
 
 type summaryEntry struct {
@@ -632,7 +637,29 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 		}
 		sort.Slice(own, func(i, j int) bool { return own[i].PID < own[j].PID })
 		env := provider.LiveEnv{Binary: r.cfg.Provider(name).Binary, Profiles: r.profilesOf(name), Procs: own, Table: procs, Debug: r.log.Debug}
+		// One reading of a pane serves the whole scan, and only the panes a
+		// provider asks about are read.
+		shots := map[int][]string{}
+		env.Screen = func(pid int) []string {
+			if lines, ok := shots[pid]; ok {
+				return lines
+			}
+			var lines []string
+			if lp, ok := byPID[pid]; ok && lp.pane.PaneID != "" {
+				if scr, err := r.tm.Capture(ctx, lp.pane.PaneID, 0); err == nil {
+					lines = scr.Lines
+				}
+			}
+			shots[pid] = lines
+			return lines
+		}
 		for _, l := range p.Live(ctx, env) {
+			if l.SessionID == "" {
+				if lp, ok := byPID[l.PID]; ok && l.Fresh && lp.pane.PaneID != "" {
+					r.freshWindow(name, lp, l)
+				}
+				continue
+			}
 			s := Session{Key: name + ":" + l.SessionID, ID: l.SessionID, Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, TranscriptPath: l.Path, Running: true, PID: l.PID, Kind: l.Kind, Title: l.Title, Status: l.Status, scanned: l.Detail, listPermission: l.Status == transcript.StatusWaitingPermission, StartedAt: l.StartedAt, PermissionMode: l.Mode, Effort: l.Effort}
 			if l.Shells {
 				// Some; finishLive puts the number in when the terminal
@@ -757,7 +784,7 @@ func (r *Registry) finishLive(s *Session, path string) {
 		if sp.Provider != s.Provider {
 			r.log.Warn("a session started as one agent runs as another", "asked", sp.Provider, "runs", s.Provider, "pane", s.PaneID)
 		}
-		s.Spawned = true
+		s.Spawned = !sp.window || sp.fromApp
 		placeholder = sp.Provider + ":pending:" + s.PaneID
 		r.mu.Lock()
 		delete(r.spawned, s.PaneID)
@@ -849,6 +876,63 @@ func (r *Registry) finishLive(s *Session, path string) {
 	}
 }
 
+// freshWindow stands a placeholder in for the session a terminal interface
+// is about to make. The interface has left the session it showed (its
+// "/new", say) and the next prompt typed into it makes another; until then
+// there is nothing to name. Whoever has the old session open is moved to
+// the placeholder, as when a session is started from the app, so that the
+// next message goes to the window and not to the session it left. The old
+// session is no longer running in the pane and the scan marks it so.
+func (r *Registry) freshWindow(name string, lp liveProc, l provider.Live) {
+	pane := lp.pane.PaneID
+	key := name + ":pending:" + pane
+	if _, ok := r.Get(key); ok {
+		return
+	}
+	p, ok := r.Provider(name)
+	if !ok {
+		return
+	}
+	var left *Session
+	r.mu.Lock()
+	if si, ok := r.spawned[pane]; ok && !si.window {
+		// A session is being started in this pane: its placeholder is on
+		// its way, or the real session about to take its place.
+		r.mu.Unlock()
+		return
+	}
+	for _, s := range r.sessions {
+		if s.PaneID == pane && s.Running && !s.Pending && r.family(s.Provider) == r.family(name) {
+			cp := *s
+			left = &cp
+			break
+		}
+	}
+	now := time.Now()
+	si := spawnInfo{Provider: name, TmuxSession: lp.pane.SessionName, Dir: l.Cwd, At: now, window: true}
+	ph := Session{Key: key, ID: "pending", Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, Status: transcript.StatusIdle, Running: true, Controllable: true, PID: l.PID, Kind: l.Kind, PaneID: pane, TmuxSession: lp.pane.SessionName, Terminal: lp.pane.Backend, StartedAt: now, UpdatedAt: now, Pending: true, Title: "New " + p.Label() + " session"}
+	if left != nil {
+		si.fromApp = left.Spawned
+		ph.Spawned, ph.Account, ph.PermissionMode = left.Spawned, left.Account, left.PermissionMode
+	}
+	if ph.PermissionMode == "" {
+		if modes := p.Caps().Modes; len(modes) > 0 {
+			ph.PermissionMode = modes[0]
+		}
+	}
+	r.spawned[pane] = si
+	r.mu.Unlock()
+	leftKey := ""
+	if left != nil {
+		leftKey = left.Key
+	}
+	r.log.Info("window on a new session", "provider", name, "pane", pane, "left", leftKey)
+	r.upsert(ph)
+	if left != nil {
+		r.each(func(l Listener) { l.SessionReplaced(left.Key, key) })
+	}
+}
+
 // movedKey returns the key a session is known under now. A session of a
 // home the owner has since defined an agent for was "<base>:<id>" and is
 // "<agent>:<id>"; what was saved under the old key belongs to the new one.
@@ -910,7 +994,7 @@ func (r *Registry) beginStarts(byPID map[int]liveProc) {
 		if !ok {
 			continue
 		}
-		env := provider.StartEnv{PID: pid, Dir: si.Dir, Profiles: r.profilesOf(si.Provider), Debug: r.log.Debug}
+		env := provider.StartEnv{PID: pid, Dir: si.Dir, Profiles: r.profilesOf(si.Provider), Debug: r.log.Debug, Warn: r.log.Warn}
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
 			defer cancel()
@@ -1515,6 +1599,10 @@ func (r *Registry) deliverPane(key string, scr *term.Screen, run bool) {
 
 // ---- control ----
 
+// windowSettle is how long a terminal interface is given to redraw after a
+// command was typed into it.
+const windowSettle = 900 * time.Millisecond
+
 // SendText types text into a session's pane.
 func (r *Registry) SendText(ctx context.Context, key, text string, enter bool) error {
 	s, ok := r.Get(key)
@@ -1535,6 +1623,11 @@ func (r *Registry) SendText(ctx context.Context, key, text string, enter bool) e
 	}
 	if enter && r.caps(s.Provider).Bang && strings.HasPrefix(text, "!") && len(text) > 1 && !strings.ContainsAny(text, "\n\r") {
 		return r.sendBang(ctx, key, s.PaneID, text[1:])
+	}
+	if enter && strings.HasPrefix(text, "/") && r.isRemote(s.Provider) {
+		// A command of the terminal interface may take its window to
+		// another session ("/new"): look again soon, not at the next scan.
+		defer time.AfterFunc(windowSettle, r.Kick)
 	}
 	return r.tm.SendText(ctx, s.PaneID, text, enter)
 }

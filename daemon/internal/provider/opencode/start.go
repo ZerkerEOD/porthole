@@ -28,8 +28,11 @@ func (Provider) NeedsStart(req provider.SpawnRequest) bool {
 const (
 	startServerWait = 30 * time.Second
 	startModelsWait = 12 * time.Second
-	startScreenWait = 4 * time.Second
 )
+
+// startScreenWait is how long the interface is given to draw what a key
+// asked for.
+var startScreenWait = 4 * time.Second
 
 // Start implements provider.Starter. A session that is resumed is set to
 // the agent and model asked for and then given the prompt. A new session
@@ -112,8 +115,10 @@ func (Provider) Start(ctx context.Context, env provider.StartEnv, req provider.S
 	}
 	t.SessionID = made.Data.ID
 	// This is the session of the interface the daemon started, whatever
-	// else runs in the same directory.
+	// else runs in the same directory, and whatever its window shows until
+	// it has opened it.
 	noteShown(env.PID, made.Data.ID)
+	pin(env.PID, made.Data.ID)
 	if req.Model == "" && req.Effort != "" {
 		// The effort alone: a variant of the model the session was given.
 		if m := made.Data.Model.name(); m != "" {
@@ -122,10 +127,10 @@ func (Provider) Start(ctx context.Context, env provider.StartEnv, req provider.S
 			}
 		}
 	}
-	if err := openInTUI(ctx, env, made.Data.Time.Created); err != nil && env.Debug != nil {
+	if err := openInTUI(ctx, env, made.Data.Time.Created); err != nil && env.Warn != nil {
 		// The session runs all the same; the terminal shows it once it is
 		// picked from the session list there.
-		env.Debug("opencode: the new session was not opened in the terminal interface", "session", made.Data.ID, "err", err)
+		env.Warn("opencode: the new session was not opened in the terminal interface", "session", made.Data.ID, "err", err)
 	}
 	if req.Prompt != "" {
 		return p.Prompt(ctx, t, req.Prompt)
@@ -203,24 +208,48 @@ func waitServer(ctx context.Context, tui int) (*endpoint, error) {
 }
 
 // The terminal interface's session list, by its default keys: the leader
-// key, then "l". A session with no title is listed under when it was made.
+// key, then "l". A session with no title is listed under when it was made
+// (newSessionLabel), and the row the list is on has a bar in front of it:
+//
+//	    Search sessions in work                              esc
+//	    Today
+//	┃   New session - 2026-12-28T21:36:42.247Z
+//	    Alpha probe session
 var (
 	keysSessionList = []string{"C-x", "l"}
 	sessionListMark = "Search sessions"
+	listRowMark     = "┃"
 )
 
-// newSessionLabel is how the session list names a session without a title.
-func newSessionLabel(createdMS int64) string {
-	return "New session - " + time.UnixMilli(createdMS).UTC().Format("2006-01-02T15:04:05.000Z")
+// maxListSteps is how far down the list the session is looked for. A
+// session that was just made is at its top.
+const maxListSteps = 12
+
+// listRow looks for a session's row in the session list on screen: there
+// when it is listed, on when the list is on that row.
+func listRow(lines []string, label string) (on, there bool) {
+	for _, l := range lines {
+		i := strings.Index(l, label)
+		if i < 0 {
+			continue
+		}
+		there = true
+		if strings.Contains(l[:i], listRowMark) {
+			return true, true
+		}
+	}
+	return false, there
 }
 
 // openInTUI makes the terminal interface show the session created at
-// createdMS: it opens the session list, types the session's name there and
-// confirms. Every step is checked on the screen before the next key, so
-// that nothing is typed into the prompt should the list not have opened
-// (other key bindings, another version).
+// createdMS: it opens the session list, moves to the session's row and
+// confirms. The list's own search is no help: from 2.6 it goes by title,
+// and this session has none yet. Every step is checked on the screen
+// before the next key, so that nothing is typed into the prompt should the
+// list not have opened (other key bindings, another version), and Enter is
+// only pressed on the row that names the session.
 func openInTUI(ctx context.Context, env provider.StartEnv, createdMS int64) error {
-	if env.Keys == nil || env.Type == nil || env.Screen == nil {
+	if env.Keys == nil || env.Screen == nil {
 		return errors.New("no terminal to type into")
 	}
 	shows := func(want string) bool {
@@ -245,24 +274,27 @@ func openInTUI(ctx context.Context, env provider.StartEnv, createdMS int64) erro
 		return errors.New("the session list did not open")
 	}
 	label := newSessionLabel(createdMS)
-	if err := env.Type(label); err != nil {
-		return err
-	}
-	// The label is on screen twice once the list has found it: in the
-	// search field and as the entry.
-	found := false
-	deadline := time.Now().Add(startScreenWait)
-	for !found && time.Now().Before(deadline) && ctx.Err() == nil {
-		if lines, err := env.Screen(); err == nil {
-			found = strings.Count(strings.Join(lines, "\n"), label) >= 2
-		}
-		if !found {
-			time.Sleep(150 * time.Millisecond)
-		}
-	}
-	if !found {
+	if !shows(label) {
 		_ = env.Keys("Escape")
 		return errors.New("the session list does not show the new session")
 	}
-	return env.Keys("Enter")
+	for step := 0; step <= maxListSteps && ctx.Err() == nil; step++ {
+		lines, err := env.Screen()
+		if err != nil {
+			break
+		}
+		on, there := listRow(lines, label)
+		if on {
+			return env.Keys("Enter")
+		}
+		if !there {
+			break
+		}
+		if err := env.Keys("Down"); err != nil {
+			return err
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	_ = env.Keys("Escape")
+	return errors.New("the new session's row was not reached in the session list")
 }

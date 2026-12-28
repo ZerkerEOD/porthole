@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/opencode/opencodetest"
 )
@@ -52,4 +53,12 @@ func forgetServiceNames(t *testing.T) {
 	listMu.Lock()
 	serviceNames = map[string]string{}
 	listMu.Unlock()
+}
+
+// startScreenWaitFor sets how long a screen is waited for and returns what
+// it was, for a test of a screen that never comes.
+func startScreenWaitFor(d time.Duration) time.Duration {
+	old := startScreenWait
+	startScreenWait = d
+	return old
 }

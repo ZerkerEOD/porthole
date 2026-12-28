@@ -78,6 +78,18 @@ recorded one. The line under the title in the app is the recorded one.
 A session OpenCode moved to a worktree stays the session of the window it
 was started in, and is asked about in the folder it moved to.
 
+**The session is the one its window shows.** OpenCode keeps several
+sessions open as tabs in one window, and the daemon reads the row of tabs
+to know which one that window is on. A slash command is typed into the
+window, so it does there what it does at the keyboard. `/new` and `/clear`
+leave the session for one that does not exist yet: the app moves to a "New
+OpenCode session" with you, the session you left goes to the history, and
+your next message starts the new one. Switch to another tab at the machine
+and the app's session for that window follows. A window whose tabs cannot
+be read (another view covers them) is taken to be where it was. The row is
+read as OpenCode 2.6 draws it; where the daemon cannot read it at all, it
+works out the session from when each was last active, as before.
+
 **It fronts other services.** A model is named `service/model`
 (`venice/…`, `openrouter/…`, or a provider of your own from
 `opencode.jsonc`), and the app lists models under the service that runs
