@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider/providertest"
 )
@@ -170,6 +172,30 @@ func TestReadPlanRelativeToTheSessionFolder(t *testing.T) {
 		if got, err := readPlan(c.path, c.cwd, allowed); err == nil || got != "" {
 			t.Errorf("%s must not be read: %q", c.why, got)
 		}
+	}
+	// Something that is not a file is not opened: a pipe would hold the
+	// scan until a writer came.
+	if err := os.Mkdir(filepath.Join(plans, "dir.md"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readPlan(".claude/plans/dir.md", home, allowed); err == nil || got != "" {
+		t.Errorf("a folder was read as a plan: %q", got)
+	}
+	if err := syscall.Mkfifo(filepath.Join(plans, "pipe.md"), 0o600); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := readPlan(".claude/plans/pipe.md", home, allowed)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a pipe was read as a plan")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("reading a pipe named as a plan blocked")
 	}
 }
 

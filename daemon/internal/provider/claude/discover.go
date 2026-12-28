@@ -101,6 +101,9 @@ func Agents(ctx context.Context, binary, profileDir string) ([]Agent, error) {
 // while a background shell command it started is still running.
 const statusShell = "shell"
 
+// maxSessionFile bounds what is read of a process's session record.
+const maxSessionFile = 64 << 10
+
 // sessionFileStatus reads the status Claude Code keeps for one of its
 // processes in <profile>/sessions/<pid>.json. That file is finer than
 // `claude agents --json`, which reports a session parked on a background
@@ -110,7 +113,17 @@ func sessionFileStatus(profileDir string, pid int, sessionID string) string {
 	if profileDir == "" || pid <= 0 {
 		return ""
 	}
-	b, err := os.ReadFile(filepath.Join(profileDir, "sessions", strconv.Itoa(pid)+".json"))
+	// Read on every scan for every session: a record is a few hundred
+	// bytes, and no more than a bounded part of anything else is read.
+	fh, err := os.Open(filepath.Join(profileDir, "sessions", strconv.Itoa(pid)+".json"))
+	if err != nil {
+		return ""
+	}
+	defer fh.Close()
+	if st, err := fh.Stat(); err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
+	b, err := io.ReadAll(io.LimitReader(fh, maxSessionFile))
 	if err != nil {
 		return ""
 	}

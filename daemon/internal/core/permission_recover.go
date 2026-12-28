@@ -160,6 +160,13 @@ func readPlan(path, cwd string, allowedDirs []string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%s is outside the plans directories %v", real, allowedDirs)
 	}
+	// A plan is a file. A pipe or a device under that name would hold the
+	// scan at its open or its read for as long as nothing writes to it.
+	if st, err := os.Stat(real); err != nil {
+		return "", err
+	} else if !st.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a regular file", real)
+	}
 	f, err := os.Open(real)
 	if err != nil {
 		return "", err
