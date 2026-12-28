@@ -448,6 +448,17 @@ type SessionExtras interface {
 	TranscriptUsage(transcriptPath string) (transcript.Usage, error)
 }
 
+// PlanKeeper is implemented by providers whose CLI keeps the plan it asks
+// approval for as a file under the home its process runs from. That home
+// is the process's own, and need not be the profile its session is listed
+// under: an account switcher starts the CLI from a home of its own that
+// shares the profile's sessions.
+type PlanKeeper interface {
+	// PlansDir returns the folder a running process writes its plans to,
+	// or "" when that cannot be told.
+	PlansDir(pid int) string
+}
+
 // ScreenReader is implemented by providers whose terminal screen tells the
 // daemon what neither a hook nor the transcript does: a prompt that waits
 // for an answer, the permission mode, and whether the CLI is working. It is

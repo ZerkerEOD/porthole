@@ -153,3 +153,16 @@ var processHome = func(pid int) string {
 	}
 	return userHome()
 }
+
+// PlansDir is where a running Claude Code process keeps its plan files:
+// under the home it was started from.
+func (Provider) PlansDir(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	home := homeOf(pid)
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, "plans")
+}

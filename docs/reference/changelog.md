@@ -47,6 +47,10 @@ Daemon:
   path is read from the session's folder now, and is still held to the plans
   folders. When the file cannot be read at all, the card shows the start of
   the plan as the terminal shows it, and says so.
+- A plan approval also shows its plan for a session started through an
+  account switcher that gives Claude Code a home of its own (`cswap run`):
+  the plan is in that home, which is not the profile the session is listed
+  under, and the daemon looked in the profile only.
 
 App:
 

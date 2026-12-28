@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ZerkerEOD/porthole/daemon/internal/provider/providertest"
 )
 
 func readLines(t *testing.T, name string) []string {
@@ -338,5 +340,50 @@ func TestPermFooter(t *testing.T) {
 		if _, ok := parsePermissionDialog(readLines(t, name)); ok {
 			t.Errorf("%s parsed as a permission dialog", name)
 		}
+	}
+}
+
+// planFake is a provider whose processes keep their plans under a home of
+// their own.
+type planFake struct {
+	*providertest.Fake
+	dirs map[int]string
+}
+
+func (p planFake) PlansDir(pid int) string { return p.dirs[pid] }
+
+// A session started through an account switcher runs from a home that is
+// not the profile it is listed under; its plans are in that home.
+func TestPlansDirsIncludeTheProcessHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	swap := filepath.Join(home, ".local", "share", "swap", "sessions", "1", "plans")
+	if err := os.MkdirAll(swap, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(swap, "x.md"), []byte("# Plan\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	profile := filepath.Join(home, ".claude")
+	f := planFake{Fake: &providertest.Fake{ID: "fake", Home: t.TempDir()}, dirs: map[int]string{7: swap, 8: "relative/plans"}}
+	r, _ := fakeRegistry(t, f)
+	own := filepath.Join(profile, "plans")
+
+	dirs := r.plansDirs(Session{Provider: "fake", PID: 7, Profile: profile})
+	if len(dirs) != 2 || dirs[0] != swap || dirs[1] != own {
+		t.Fatalf("dirs %q", dirs)
+	}
+	if got, err := readPlan("~/.local/share/swap/sessions/1/plans/x.md", "", dirs); err != nil || got != "# Plan" {
+		t.Fatalf("plan %q %v", got, err)
+	}
+	// A process with no home of its own, one the provider cannot tell
+	// (relative, so not taken), and a session that no longer runs.
+	for _, s := range []Session{{Provider: "fake", PID: 9, Profile: profile}, {Provider: "fake", PID: 8, Profile: profile}, {Provider: "fake", Profile: profile}} {
+		if dirs := r.plansDirs(s); len(dirs) != 1 || dirs[0] != own {
+			t.Errorf("pid %d: dirs %q", s.PID, dirs)
+		}
+	}
+	if _, err := readPlan("~/.local/share/swap/sessions/1/plans/x.md", "", r.plansDirs(Session{Provider: "fake", PID: 9, Profile: profile})); err == nil {
+		t.Error("another process's plans were read")
 	}
 }

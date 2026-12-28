@@ -178,11 +178,28 @@ func readPlan(path, cwd string, allowedDirs []string) (string, error) {
 // plansDirs lists where the session's CLI keeps plan files.
 func (r *Registry) plansDirs(s Session) []string {
 	var out []string
+	add := func(dir string) {
+		for _, have := range out {
+			if have == dir {
+				return
+			}
+		}
+		out = append(out, dir)
+	}
+	// The home the process itself runs from comes first: started through an
+	// account switcher it is not the profile the session is listed under.
+	if p, ok := r.Provider(s.Provider); ok && s.PID > 0 {
+		if pk, ok := p.(provider.PlanKeeper); ok {
+			if dir := pk.PlansDir(s.PID); dir != "" && filepath.IsAbs(dir) {
+				add(filepath.Clean(dir))
+			}
+		}
+	}
 	if s.Profile != "" {
-		out = append(out, filepath.Join(s.Profile, "plans"))
+		add(filepath.Join(s.Profile, "plans"))
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		out = append(out, filepath.Join(home, ".claude", "plans"))
+		add(filepath.Join(home, ".claude", "plans"))
 	}
 	return out
 }
