@@ -1711,8 +1711,7 @@ requires platform attestation (<code>ATTEST_MODE</code>; <code>android</code> ve
 Integrity, iOS verification is not implemented, so <code>all</code> refuses iOS), and
 asks the entitlement service (an HTTPS endpoint sharing <code>ENTITLEMENT_SECRET</code>)
 or, on a self-hosted relay, a static list of credential SHA-256 hashes whether
-the credential is active. The grant is the JSON payload <code>{v, d, t, p, iat,
-exp}</code> base64url encoded, a dot, and an Ed25519 signature over that encoding
+the credential is active. The grant is the JSON payload <code>{v, d, t, p, iat, exp}</code> base64url encoded, a dot, and an Ed25519 signature over that encoding
 made with a key held as a Worker secret; <code>GET /v1/pubkey</code> returns the
 verification key. It expires at the end of the entitlement period or after 30
 days, whichever is sooner. The app registers the grant with each daemon over

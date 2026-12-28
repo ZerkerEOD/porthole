@@ -1655,8 +1655,7 @@ the agent CLIs unless you pass <code>--hooks</code>; see
 <a href="../../getting-started/install/#hooks-optional">Hooks (optional)</a>.</p>
 <ul>
 <li>Linux: writes <code>~/.config/systemd/user/porthole.service</code>, runs
-  <code>systemctl --user daemon-reload</code> and <code>systemctl --user enable --now
-  porthole</code>, and tries <code>loginctl enable-linger</code> so the daemon runs while you
+  <code>systemctl --user daemon-reload</code> and <code>systemctl --user enable --now porthole</code>, and tries <code>loginctl enable-linger</code> so the daemon runs while you
   are logged out (prints the <code>sudo</code> command if that fails).</li>
 <li>macOS: writes <code>~/Library/LaunchAgents/io.zerkersec.porthole.daemon.plist</code> and loads it.</li>
 </ul>
