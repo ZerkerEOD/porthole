@@ -4,7 +4,11 @@ Releases of the daemon are on [GitHub](https://github.com/ZerkerEOD/porthole/rel
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.
 
-## Unreleased
+## 0.4.1 (2026-12-28)
+
+Works with every app version. Update to it if Claude Code on the machine is
+2.1.358 or newer: with an older daemon its approvals do not reach the app as
+cards. The app changes below arrive with app 1.4.1.
 
 Daemon:
 
@@ -51,13 +55,17 @@ Daemon:
   account switcher that gives Claude Code a home of its own (`cswap run`):
   the plan is in that home, which is not the profile the session is listed
   under, and the daemon looked in the profile only.
+- From the security review before this release:
+    - A plan file is read only when it is a plain file. A pipe or a device
+      under a plan's name could hold up the daemon's reading of every
+      session's screen.
+    - The record Claude Code keeps of a process is read up to a fixed size.
 
-App:
+App 1.4.1:
 
 - A ready session says when background commands its agent started are still
-  running: "ready · 2 shells". With a daemon that has the change above, the
-  app already lists those sessions under Ready; the note arrives with the
-  next app version.
+  running: "ready · 2 shells". With this daemon, app 1.4 already lists those
+  sessions under Ready; the note arrives with 1.4.1.
 - The keyboard no longer covers the mode selector. In a session, the mode
   sheet opens with the keyboard put away, and closing it does not bring the
   keyboard back. In New session, opening Repository, Permission mode, Model

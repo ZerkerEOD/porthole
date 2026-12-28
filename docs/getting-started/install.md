@@ -128,7 +128,8 @@ and daemon 0.3.0 for agents other than Claude Code and Codex, the model and
 effort choices, files and attachments, the accounts page, and (from app 1.1)
 closing sessions and the Terminals screen. OpenCode, agents of your own,
 token counts and Claude Code's login without claude-swap need daemon 0.4.0
-and app 1.4.
+and app 1.4. With Claude Code 2.1.358 or newer on the machine, approvals
+reach the app as cards only from daemon 0.4.1 on.
 `porthole status` prints the version you are running, and the
 [changelog](../reference/changelog.md) lists what each release added.
 
