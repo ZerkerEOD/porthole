@@ -93,7 +93,7 @@ func (p *Parser) message(r record, base transcript.Event) []transcript.Event {
 		_ = json.Unmarshal(r.Data, &u)
 		ev := base
 		ev.Type = transcript.TypeUser
-		ev.Text, ev.Truncated = transcript.Clip(u.Text)
+		ev.Text, ev.Truncated = transcript.ClipMessage(u.Text)
 		// A prompt starts a turn. The row that says so is the session's
 		// own, which the scan reads; this is the same news for whoever
 		// only follows the messages.
@@ -206,11 +206,13 @@ func (p *Parser) part(r record, base transcript.Event) []transcript.Event {
 		if strings.TrimSpace(t.Text) == "" {
 			return nil
 		}
-		base.Type = transcript.TypeText
 		if r.Type == "reasoning" {
 			base.Type = transcript.TypeThinking
+			base.Text, base.Truncated = transcript.Clip(t.Text)
+			return []transcript.Event{base}
 		}
-		base.Text, base.Truncated = transcript.Clip(t.Text)
+		base.Type = transcript.TypeText
+		base.Text, base.Truncated = transcript.ClipMessage(t.Text)
 		return []transcript.Event{base}
 	case "tool":
 		var t toolData

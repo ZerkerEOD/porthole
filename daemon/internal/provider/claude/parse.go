@@ -246,7 +246,7 @@ func (p *Parser) parseUser(e entry, base transcript.Event) ([]transcript.Event, 
 		}
 		ev := base
 		ev.Type = transcript.TypeUser
-		ev.Text, ev.Truncated = transcript.Clip(t)
+		ev.Text, ev.Truncated = transcript.ClipMessage(t)
 		return []transcript.Event{ev}, nil
 	}
 	var blocks []block
@@ -288,7 +288,7 @@ func (p *Parser) parseUser(e entry, base transcript.Event) ([]transcript.Event, 
 	if t := unwrapPasted(text.String()); strings.TrimSpace(t) != "" && !isSystemInjected(t) {
 		ev := base
 		ev.Type = transcript.TypeUser
-		ev.Text, ev.Truncated = transcript.Clip(t)
+		ev.Text, ev.Truncated = transcript.ClipMessage(t)
 		ev.Images = imgs
 		out = append([]transcript.Event{ev}, out...)
 	}
@@ -362,7 +362,7 @@ func (p *Parser) parseAssistant(e entry, base transcript.Event) ([]transcript.Ev
 		if json.Unmarshal(m.Content, &s) == nil && s != "" {
 			ev := base
 			ev.Type = transcript.TypeText
-			ev.Text, ev.Truncated = transcript.Clip(s)
+			ev.Text, ev.Truncated = transcript.ClipMessage(s)
 			out = append(out, ev)
 		}
 		return out, nil
@@ -378,7 +378,7 @@ func (p *Parser) parseAssistant(e entry, base transcript.Event) ([]transcript.Ev
 				continue
 			}
 			ev.Type = transcript.TypeText
-			ev.Text, ev.Truncated = transcript.Clip(b.Text)
+			ev.Text, ev.Truncated = transcript.ClipMessage(b.Text)
 		case "thinking", "redacted_thinking":
 			ev.Type = transcript.TypeThinking
 			ev.Text, ev.Truncated = transcript.Clip(b.Thinking)

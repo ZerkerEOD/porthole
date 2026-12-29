@@ -22,6 +22,13 @@ Daemon:
   in the list. When that fails the daemon's log says so; it used to be
   silent.
 - `/clear` is among the slash commands offered for an OpenCode session.
+- **A long answer arrives whole.** Every block of text sent to the app was
+  cut at 16 KB, an answer like a tool's output: a file or a brief asked for
+  in one code block came with "(truncated; full text on the machine)" and
+  could not be copied in full. An answer and a prompt now have 256 KB each,
+  for every agent. A tool's output and a model's thinking keep the 16 KB
+  limit. A session that is open in the app shows the full text after
+  **Reload** in its menu, or when it is opened again.
 
 App, next build:
 

@@ -41,7 +41,7 @@ func queuedPrompt(e entry, base transcript.Event) (transcript.Event, bool) {
 	}
 	ev := base
 	ev.Type = transcript.TypeUser
-	ev.Text, ev.Truncated = transcript.Clip(text)
+	ev.Text, ev.Truncated = transcript.ClipMessage(text)
 	ev.Images = imgs
 	return ev, true
 }

@@ -170,7 +170,7 @@ func (p *Parser) parseEvent(pl payload, base transcript.Event) ([]transcript.Eve
 	switch pl.Type {
 	case "user_message":
 		base.Type = transcript.TypeUser
-		base.Text, base.Truncated = transcript.Clip(pl.Message)
+		base.Text, base.Truncated = transcript.ClipMessage(pl.Message)
 		return []transcript.Event{base}, nil
 	case "task_started":
 		base.Type = transcript.TypeStatus
@@ -233,7 +233,7 @@ func (p *Parser) parseItem(pl payload, base transcript.Event) ([]transcript.Even
 			return nil, nil
 		}
 		base.Type = transcript.TypeText
-		base.Text, base.Truncated = transcript.Clip(txt)
+		base.Text, base.Truncated = transcript.ClipMessage(txt)
 		if pl.Phase != "" {
 			base.Meta = map[string]any{"phase": pl.Phase}
 		}

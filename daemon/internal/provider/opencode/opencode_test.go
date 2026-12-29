@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/provider"
@@ -687,5 +688,60 @@ func TestSourceReadThatFailsLosesNothing(t *testing.T) {
 	}
 	if evs, _ := events(t, src, NewParser()); len(evs) != 0 {
 		t.Fatalf("an unchanged session delivered %s", types(evs))
+	}
+}
+
+// An answer is sent whole well past the size a tool's output is cut at: it
+// is asked for to be read and copied. Thinking and a tool's output keep the
+// smaller limit, and an answer has a limit of its own.
+func TestParserAnswersAreNotCutLikeToolOutput(t *testing.T) {
+	_, path, w := tempStore(t)
+	src := Provider{}.OpenSource(ref(path, fxSession), false)
+	ps := NewParser()
+	events(t, src, ps)
+	now := time.Now().UnixMilli()
+	answer := "```\n" + strings.Repeat("a line of the file the answer hands over\n", 800) + "```"
+	if len(answer) <= transcript.MaxInlineText || len(answer) >= transcript.MaxMessageText {
+		t.Fatalf("answer of %d bytes does not test the limits", len(answer))
+	}
+	huge := strings.Repeat("é", transcript.MaxMessageText)
+	js := func(s string) string {
+		b, _ := json.Marshal(s)
+		return string(b)
+	}
+	run(t, w, `insert into session_message values ('msg_big', ?, 'assistant', 300, ?, ?, '{"time":{"created":1,"completed":2},"model":{"id":"m","providerID":"p"},"finish":"stop"}')`, fxSession, now, now)
+	run(t, w, `insert into session_part values ('msg_big', ?, 0, 'reasoning', '', ?, ?, ?)`, fxSession, now, now, `{"type":"reasoning","text":`+js(answer)+`}`)
+	run(t, w, `insert into session_part values ('msg_big', ?, 1, 'text', '', ?, ?, ?)`, fxSession, now, now, `{"type":"text","text":`+js(answer)+`}`)
+	run(t, w, `insert into session_part values ('msg_big', ?, 2, 'text', '', ?, ?, ?)`, fxSession, now, now, `{"type":"text","text":`+js(huge)+`}`)
+	run(t, w, `insert into session_part values ('msg_big', ?, 3, 'tool', 'call_big', ?, ?, ?)`, fxSession, now, now, `{"type":"tool","id":"call_big","name":"shell","state":{"status":"completed","input":{"command":"cat f"},"content":[{"type":"text","text":`+js(answer)+`}]}}`)
+	evs, _ := events(t, src, ps)
+	var thinking, text, big, result *transcript.Event
+	for i := range evs {
+		e := &evs[i]
+		switch {
+		case e.Type == transcript.TypeThinking:
+			thinking = e
+		case e.Type == transcript.TypeText && text == nil:
+			text = e
+		case e.Type == transcript.TypeText:
+			big = e
+		case e.Type == transcript.TypeToolResult:
+			result = e
+		}
+	}
+	if thinking == nil || text == nil || big == nil || result == nil {
+		t.Fatalf("events %s", types(evs))
+	}
+	if text.Truncated || text.Text != answer {
+		t.Errorf("the answer: truncated %v, %d of %d bytes", text.Truncated, len(text.Text), len(answer))
+	}
+	if !thinking.Truncated || len(thinking.Text) != transcript.MaxInlineText {
+		t.Errorf("thinking: truncated %v, %d bytes", thinking.Truncated, len(thinking.Text))
+	}
+	if !result.Truncated || len(result.Text) != transcript.MaxInlineText {
+		t.Errorf("a tool's output: truncated %v, %d bytes", result.Truncated, len(result.Text))
+	}
+	if !big.Truncated || len(big.Text) > transcript.MaxMessageText || len(big.Text) < transcript.MaxMessageText-4 || !utf8.ValidString(big.Text) {
+		t.Errorf("an answer past its own limit: truncated %v, %d bytes", big.Truncated, len(big.Text))
 	}
 }

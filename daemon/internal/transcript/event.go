@@ -36,9 +36,16 @@ const (
 	StatusExited            = "exited"
 )
 
-// MaxInlineText caps the size of a single text/result payload sent to the app.
+// MaxInlineText caps the size of a single payload sent to the app that is
+// there to be looked at: a tool's result, a model's thinking, a notice.
 // Larger content is truncated and flagged; the full text stays on disk.
 const MaxInlineText = 16 * 1024
+
+// MaxMessageText caps what the conversation itself is made of: a prompt and
+// the model's answer. An answer is asked for to be read whole and copied (a
+// file, a brief for another agent), so it gets far more room than a tool's
+// output does; it is still bounded, as everything sent to the app is.
+const MaxMessageText = 256 * 1024
 
 // Event is one normalized transcript item.
 type Event struct {
@@ -138,12 +145,18 @@ type RateWindow struct {
 }
 
 // Clip truncates s to MaxInlineText and reports whether it did.
-func Clip(s string) (string, bool) {
-	if len(s) <= MaxInlineText {
+func Clip(s string) (string, bool) { return clipTo(s, MaxInlineText) }
+
+// ClipMessage truncates a prompt or an answer to MaxMessageText and reports
+// whether it did.
+func ClipMessage(s string) (string, bool) { return clipTo(s, MaxMessageText) }
+
+func clipTo(s string, max int) (string, bool) {
+	if len(s) <= max {
 		return s, false
 	}
 	// Cut on a rune boundary.
-	cut := MaxInlineText
+	cut := max
 	for cut > 0 && (s[cut]&0xC0) == 0x80 {
 		cut--
 	}

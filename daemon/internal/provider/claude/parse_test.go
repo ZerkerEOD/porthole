@@ -2,8 +2,11 @@ package claude
 
 import (
 	"bufio"
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -85,6 +88,45 @@ func TestClipLargeText(t *testing.T) {
 	s, trunc := transcript.Clip(string(big))
 	if !trunc || len(s) != transcript.MaxInlineText {
 		t.Fatalf("clip: trunc=%v len=%d", trunc, len(s))
+	}
+}
+
+// An answer and a prompt get far more room than a tool's output: they are
+// what is read whole and copied.
+func TestAnswersAreNotCutLikeToolOutput(t *testing.T) {
+	long := strings.Repeat("a line of the answer\n", 2000)
+	if len(long) <= transcript.MaxInlineText || len(long) >= transcript.MaxMessageText {
+		t.Fatalf("%d bytes do not test the limits", len(long))
+	}
+	q, _ := json.Marshal(long)
+	p := NewParser()
+	lines := []string{
+		`{"type":"user","uuid":"u1","timestamp":"2026-01-02T03:04:05Z","message":{"role":"user","content":` + string(q) + `}}`,
+		`{"type":"assistant","uuid":"a1","timestamp":"2026-01-02T03:04:06Z","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":` + string(q) + `},{"type":"text","text":` + string(q) + `},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cat f"}}]}}`,
+		`{"type":"user","uuid":"u2","timestamp":"2026-01-02T03:04:07Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":` + string(q) + `}]}}`,
+	}
+	got := map[string]transcript.Event{}
+	for _, l := range lines {
+		evs, err := p.ParseLine([]byte(l))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range evs {
+			got[e.Type] = e
+		}
+	}
+	for _, typ := range []string{transcript.TypeUser, transcript.TypeText} {
+		if e := got[typ]; e.Truncated || e.Text != long {
+			t.Errorf("%s: truncated %v, %d of %d bytes", typ, e.Truncated, len(e.Text), len(long))
+		}
+	}
+	for _, typ := range []string{transcript.TypeThinking, transcript.TypeToolResult} {
+		if e := got[typ]; !e.Truncated || len(e.Text) != transcript.MaxInlineText {
+			t.Errorf("%s: truncated %v, %d bytes", typ, e.Truncated, len(e.Text))
+		}
+	}
+	if s, cut := transcript.ClipMessage(strings.Repeat("é", transcript.MaxMessageText)); !cut || len(s) > transcript.MaxMessageText || !utf8.ValidString(s) {
+		t.Errorf("an answer past its limit: cut %v, %d bytes", cut, len(s))
 	}
 }
 

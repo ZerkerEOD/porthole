@@ -108,7 +108,7 @@ func (p *Parser) ParseLine(raw []byte) ([]transcript.Event, error) {
 
 	case "user.message":
 		base.Type, base.TurnID = transcript.TypeUser, d.TurnID
-		base.Text, base.Truncated = transcript.Clip(d.Content)
+		base.Text, base.Truncated = transcript.ClipMessage(d.Content)
 		return []transcript.Event{base, status(transcript.StatusBusy)}, nil
 
 	case "assistant.message":
@@ -133,7 +133,7 @@ func (p *Parser) ParseLine(raw []byte) ([]transcript.Event, error) {
 		if strings.TrimSpace(d.Content) != "" {
 			ev := base
 			ev.Type = transcript.TypeText
-			ev.Text, ev.Truncated = transcript.Clip(d.Content)
+			ev.Text, ev.Truncated = transcript.ClipMessage(d.Content)
 			out = append(out, ev)
 		}
 		for _, tr := range d.ToolRequests {

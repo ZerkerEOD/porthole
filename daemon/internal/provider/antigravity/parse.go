@@ -138,7 +138,7 @@ func (p *Parser) ParseLine(raw []byte) ([]transcript.Event, error) {
 		p.pending = nil
 		ev := base
 		ev.Type, ev.ID = transcript.TypeUser, "step-"+idx
-		ev.Text, ev.Truncated = transcript.Clip(userRequest(s.Content))
+		ev.Text, ev.Truncated = transcript.ClipMessage(userRequest(s.Content))
 		return []transcript.Event{ev, status(transcript.StatusBusy)}, nil
 
 	case stepSystem:
@@ -171,7 +171,7 @@ func (p *Parser) ParseLine(raw []byte) ([]transcript.Event, error) {
 		if strings.TrimSpace(s.Content) != "" {
 			ev := base
 			ev.Type = transcript.TypeText
-			ev.Text, ev.Truncated = transcript.Clip(s.Content)
+			ev.Text, ev.Truncated = transcript.ClipMessage(s.Content)
 			out = append(out, ev)
 		}
 		// Calls a turn ended on without running (a refused command) never
