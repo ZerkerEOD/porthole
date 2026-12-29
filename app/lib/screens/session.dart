@@ -241,7 +241,11 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
     final pane = _pendingPane;
     final tmux = _pendingTmux;
     if (pane == null && tmux == null) return null;
-    return widget.client.sessions.values.where((x) => !x.pending && x.key != _key && ((pane != null && x.paneId == pane) || (tmux != null && x.tmuxSession == tmux))).firstOrNull;
+    // By its pane when that is known. The terminal session's name says less:
+    // a terminal session of the owner's has several panes, each with an
+    // agent of its own, and the session in another of them is not this one.
+    if (pane != null) return widget.client.sessions.values.where((x) => !x.pending && x.key != _key && x.paneId == pane).firstOrNull;
+    return widget.client.sessions.values.where((x) => !x.pending && x.key != _key && x.tmuxSession == tmux).firstOrNull;
   }
 
   /// Moves the screen to [key] (the real session behind a placeholder):

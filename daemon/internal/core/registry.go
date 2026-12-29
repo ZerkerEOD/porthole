@@ -707,12 +707,7 @@ func (r *Registry) scanWith(ctx context.Context, procs map[int]proc.Process, pan
 	}
 	r.mu.RUnlock()
 	for _, s := range gone {
-		s.Running, s.Controllable, s.PaneID, s.PID, s.Status = false, false, "", 0, transcript.StatusExited
-		s.Terminal = ""
-		s.Question, s.Queued = nil, nil
-		s.Agents = stopAgents(s.Agents)
-		r.upsertVia(s, "scan: process gone")
-		r.dropWatch(s.Key)
+		r.endRun(s, "scan: process gone")
 	}
 	for _, k := range pendings {
 		r.remove(k)
@@ -876,13 +871,32 @@ func (r *Registry) finishLive(s *Session, path string) {
 	}
 }
 
+// endRun records that a session no longer runs: its process is gone, or
+// the terminal interface that showed it has left it. It stays in the
+// history.
+func (r *Registry) endRun(s Session, via string) {
+	s.Running, s.Controllable, s.PaneID, s.PID, s.Status = false, false, "", 0, transcript.StatusExited
+	s.Terminal = ""
+	s.Question, s.Queued = nil, nil
+	s.Agents = stopAgents(s.Agents)
+	r.upsertVia(s, via)
+	r.dropWatch(s.Key)
+}
+
 // freshWindow stands a placeholder in for the session a terminal interface
 // is about to make. The interface has left the session it showed (its
 // "/new", say) and the next prompt typed into it makes another; until then
 // there is nothing to name. Whoever has the old session open is moved to
 // the placeholder, as when a session is started from the app, so that the
-// next message goes to the window and not to the session it left. The old
-// session is no longer running in the pane and the scan marks it so.
+// next message goes to the window and not to the session it left.
+//
+// The session it left is marked as no longer running first, and the
+// placeholder does not name its terminal session. The app looks for the
+// real session behind a placeholder by pane and by terminal session: it
+// would take the session that was just left for it, or, in a terminal
+// session of the owner's with several panes, another agent's session
+// altogether. The name is kept with the pane's start record, and the
+// session the first prompt makes has it again.
 func (r *Registry) freshWindow(name string, lp liveProc, l provider.Live) {
 	pane := lp.pane.PaneID
 	key := name + ":pending:" + pane
@@ -910,7 +924,7 @@ func (r *Registry) freshWindow(name string, lp liveProc, l provider.Live) {
 	}
 	now := time.Now()
 	si := spawnInfo{Provider: name, TmuxSession: lp.pane.SessionName, Dir: l.Cwd, At: now, window: true}
-	ph := Session{Key: key, ID: "pending", Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, Status: transcript.StatusIdle, Running: true, Controllable: true, PID: l.PID, Kind: l.Kind, PaneID: pane, TmuxSession: lp.pane.SessionName, Terminal: lp.pane.Backend, StartedAt: now, UpdatedAt: now, Pending: true, Title: "New " + p.Label() + " session"}
+	ph := Session{Key: key, ID: "pending", Provider: name, Cwd: l.Cwd, Repo: filepath.Base(l.Cwd), Profile: l.ProfileDir, Status: transcript.StatusIdle, Running: true, Controllable: true, PID: l.PID, Kind: l.Kind, PaneID: pane, Terminal: lp.pane.Backend, StartedAt: now, UpdatedAt: now, Pending: true, Title: "New " + p.Label() + " session"}
 	if left != nil {
 		si.fromApp = left.Spawned
 		ph.Spawned, ph.Account, ph.PermissionMode = left.Spawned, left.Account, left.PermissionMode
@@ -927,6 +941,9 @@ func (r *Registry) freshWindow(name string, lp liveProc, l provider.Live) {
 		leftKey = left.Key
 	}
 	r.log.Info("window on a new session", "provider", name, "pane", pane, "left", leftKey)
+	if left != nil {
+		r.endRun(*left, "window left for a new session")
+	}
 	r.upsert(ph)
 	if left != nil {
 		r.each(func(l Listener) { l.SessionReplaced(left.Key, key) })

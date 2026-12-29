@@ -23,6 +23,16 @@ Daemon:
   silent.
 - `/clear` is among the slash commands offered for an OpenCode session.
 
+App, next build:
+
+- A session that is waiting for its first message is not taken for another
+  agent's session in the same terminal session. The app looked for the real
+  session behind such a placeholder by the terminal session's name as well
+  as by its pane, and in a terminal session with several panes it jumped to
+  the agent in another one. The daemon of this release keeps that name from
+  the placeholder of a new OpenCode session, so app 1.4 does not jump
+  either.
+
 ## 0.4.1 (2026-12-28)
 
 Works with every app version. Update to it if Claude Code on the machine is

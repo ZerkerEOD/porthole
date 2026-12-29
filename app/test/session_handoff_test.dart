@@ -392,6 +392,28 @@ void main() {
       await finish(tester, c);
     });
 
+    testWidgets('a placeholder is not taken for another agent\'s session in the same terminal session', (tester) async {
+      // A terminal session of the owner's with two panes: an agent in one,
+      // and in the other a window that has just gone to a new session.
+      const fresh = 'opencode:pending:%9';
+      final c = await pumpSession(tester, fresh, sessions: [
+        {...session(fresh, pending: true, pane: '%9', tmux: 'Work', title: 'New OpenCode session', status: 'idle'), 'provider': 'opencode'},
+        session('claude:other', pane: '%8', tmux: 'Work', title: 'Another agent', status: 'idle'),
+      ]);
+      c.inject('session.upsert', session('claude:other', pane: '%8', tmux: 'Work', title: 'Another agent', status: 'busy'));
+      await tester.pump();
+      await tester.pump();
+      expect(c.sent('session.subscribe').map((p) => p['key']), [fresh], reason: 'it stays on the placeholder');
+      expect(find.text('Another agent'), findsNothing);
+      // The session the first message made is on the placeholder's pane.
+      c.inject('session.upsert', {...session('opencode:real', pane: '%9', tmux: 'Work', title: 'Made here'), 'provider': 'opencode'});
+      await tester.pump();
+      await tester.pump();
+      expect(c.sent('session.subscribe').map((p) => p['key']), [fresh, 'opencode:real']);
+      expect(find.text('Made here'), findsOneWidget);
+      await finish(tester, c);
+    });
+
     testWidgets('a daemon that removes the placeholder first is matched by pane id', (tester) async {
       const old = 'claude:pending:%7';
       final c = await pumpSession(tester, old, sessions: [session(old, pending: true, pane: '%7', tmux: 'ph-y')]);

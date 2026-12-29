@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestWindowOnANewSession(t *testing.T) {
 	shows = ""
 	scan()
 	ph, ok := r.Get("fake:pending:%4")
-	if !ok || !ph.Pending || !ph.Running || !ph.Controllable || ph.PaneID != "%4" || ph.TmuxSession != "work" || ph.Terminal != "tmux" || ph.Cwd != "/work/repo" || ph.Status != transcript.StatusIdle || ph.Title != "New Fake session" || ph.PermissionMode != "build" {
+	if !ok || !ph.Pending || !ph.Running || !ph.Controllable || ph.PaneID != "%4" || ph.TmuxSession != "" || ph.Terminal != "tmux" || ph.Cwd != "/work/repo" || ph.Status != transcript.StatusIdle || ph.Title != "New Fake session" || ph.PermissionMode != "build" {
 		t.Fatalf("placeholder: %+v (found %v)", ph, ok)
 	}
 	if s, _ := r.Get("fake:s1"); s.Running || s.Status != transcript.StatusExited || s.PaneID != "" {
@@ -70,6 +71,50 @@ func TestWindowOnANewSession(t *testing.T) {
 	}
 	if got := replaced(); len(got) != 1 || got[0] != "replaced:fake:s1>fake:pending:%4" {
 		t.Fatalf("replaced %v", got)
+	}
+	// The app looks for the real session behind a placeholder by pane and
+	// by terminal session. So the session that was left is out of the pane
+	// before the placeholder is announced, and the placeholder does not
+	// name the terminal session, which another agent's session in another
+	// pane of it has too.
+	var order []string
+	for _, c := range rec.calls {
+		if c == "upsert:fake:s1" || c == "upsert:fake:pending:%4" || strings.HasPrefix(c, "replaced:") {
+			order = append(order, c)
+		}
+	}
+	if n := len(order); n < 3 || strings.Join(order[n-3:], " ") != "upsert:fake:s1 upsert:fake:pending:%4 replaced:fake:s1>fake:pending:%4" {
+		t.Fatalf("announced in the order %v", order)
+	}
+	wire, err := json.Marshal(ph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent map[string]any
+	if err := json.Unmarshal(wire, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, named := sent["tmux_session"]; named || sent["pane_id"] != "%4" || sent["pending"] != true || sent["key"] != "fake:pending:%4" {
+		t.Fatalf("the placeholder as the app gets it: %s", wire)
+	}
+	// So does the list a client is given when it connects.
+	list, _ := json.Marshal(r.Sessions())
+	var listed []map[string]any
+	if err := json.Unmarshal(list, &listed); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range listed {
+		if e["key"] != "fake:pending:%4" {
+			continue
+		}
+		found = true
+		if _, named := e["tmux_session"]; named {
+			t.Fatalf("the list names the terminal session of the placeholder: %s", list)
+		}
+	}
+	if !found {
+		t.Fatalf("the placeholder is not listed: %s", list)
 	}
 	// It stays as it is while the window does, and is announced once.
 	scan()
@@ -89,6 +134,9 @@ func TestWindowOnANewSession(t *testing.T) {
 	// The first prompt made the session.
 	shows = "s2"
 	scan()
+	if b, _ := json.Marshal(mustGet(t, r, "fake:s2")); !strings.Contains(string(b), `"tmux_session":"work"`) {
+		t.Fatalf("a real session goes out without its terminal session: %s", b)
+	}
 	if _, ok := r.Get("fake:pending:%4"); ok {
 		t.Fatal("the placeholder outlived the session it stood for")
 	}
@@ -161,4 +209,13 @@ func TestWindowOfASessionBeingStarted(t *testing.T) {
 			t.Fatalf("a placeholder with no pane: %+v", s)
 		}
 	}
+}
+
+func mustGet(t *testing.T, r *Registry, key string) Session {
+	t.Helper()
+	s, ok := r.Get(key)
+	if !ok {
+		t.Fatalf("no session %s", key)
+	}
+	return s
 }
