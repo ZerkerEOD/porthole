@@ -117,6 +117,24 @@ type (
 		Key string `json:"key"`
 		ID  string `json:"id"`
 	}
+	// RunInputReq is run.input: type into the window of a running command.
+	// With Secret set the text is a password: it is typed only while the
+	// window reads a hidden line, Enter always follows it, and it is never
+	// logged or kept.
+	RunInputReq struct {
+		Key    string `json:"key"`
+		ID     string `json:"id"`
+		Text   string `json:"text"`
+		Enter  bool   `json:"enter"`
+		Secret bool   `json:"secret,omitempty"`
+	}
+	// RunKeysReq is run.keys: press keys in the window of a running
+	// command.
+	RunKeysReq struct {
+		Key  string   `json:"key"`
+		ID   string   `json:"id"`
+		Keys []string `json:"keys"`
+	}
 	// CloseReq is session.close: close the pane the session's agent runs
 	// in ("pane"), the tab that holds it ("tab") or its whole terminal
 	// session ("session").

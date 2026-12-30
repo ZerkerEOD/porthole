@@ -51,10 +51,18 @@ func (c *Client) bin() string {
 }
 
 func (c *Client) run(ctx context.Context, args ...string) (string, error) {
+	return c.runIn(ctx, nil, args...)
+}
+
+// runIn runs tmux with stdin on its standard input, when there is any.
+func (c *Client) runIn(ctx context.Context, stdin []byte, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	full := append(append([]string{}, c.extraArgs...), args...)
 	cmd := exec.CommandContext(ctx, c.bin(), full...)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -181,6 +189,31 @@ func (c *Client) SendText(ctx context.Context, paneID, text string, enter bool) 
 		return err
 	}
 	return nil
+}
+
+// SendSecret implements term.SecretSender. The secret reaches tmux on its
+// standard input, into a buffer that is pasted and deleted in one step:
+// "send-keys" would carry it as an argument, which every user of the
+// machine can read while the command runs.
+func (c *Client) SendSecret(ctx context.Context, paneID, text string) error {
+	if !ValidPaneID(paneID) {
+		return errors.New("tmux: invalid pane id")
+	}
+	if err := term.CheckSecret(text); err != nil {
+		return err
+	}
+	buf := "porthole-s-" + strings.TrimPrefix(paneID, "%")
+	if _, err := c.runIn(ctx, []byte(text), "load-buffer", "-b", buf, "-"); err != nil {
+		return err
+	}
+	if _, err := c.run(ctx, "paste-buffer", "-d", "-b", buf, "-t", paneID); err != nil {
+		// Not pasted, so not deleted either: it must not stay.
+		_, _ = c.run(ctx, "delete-buffer", "-b", buf)
+		return err
+	}
+	time.Sleep(enterPause)
+	_, err := c.run(ctx, "send-keys", "-t", paneID, "Enter")
+	return err
 }
 
 // enterPause is how long typed text needs to settle in a TUI before Enter.

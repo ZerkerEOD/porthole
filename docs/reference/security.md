@@ -108,6 +108,21 @@ the WebSocket a phone can:
   the client;
 - press named keys from a fixed allowlist (Enter, Escape, arrows, C-c and the
   like) or single printable characters, up to 32 per message;
+- type text and press those keys in the window of a command it started
+  with **Run in a window**, while that command runs;
+- give such a command a password. This is the one thing a phone sends that
+  the daemon treats as a secret: it is one line of at most 1024 bytes; the
+  daemon reads the settings of the window's terminal itself and types the
+  password only while that terminal takes a line without showing it (echo
+  off, line mode: what `sudo`, `ssh` and `read -s` set), refusing otherwise;
+  it hands the password to tmux (`load-buffer -`, then `paste-buffer -d`,
+  which deletes the buffer) or Crabitty (`send --paste -`) on standard
+  input, never as an argument, because every user of the machine can read
+  the arguments of a running process; and it writes neither the password
+  nor its length to its log, its run records or anywhere else. The app does
+  not show it, keeps no draft of it and does not send it again by itself.
+  It crosses the network inside the same pinned TLS connection as
+  everything else;
 - answer a pending permission prompt with allow or deny. Where the hooks are
   installed, the daemon holds the hook open while a phone subscribes to that
   session, for `hooks.permission_timeout_s` (default 60), or, when no phone

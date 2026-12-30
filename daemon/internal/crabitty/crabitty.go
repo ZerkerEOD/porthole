@@ -513,6 +513,26 @@ func (c *Client) SendText(ctx context.Context, paneID, text string, enter bool) 
 	return err
 }
 
+// SendSecret implements term.SecretSender. The secret reaches Crabitty on
+// its standard input, as a paste: typed the usual way it would be an
+// argument of the command, which every user of the machine can read while
+// it runs.
+func (c *Client) SendSecret(ctx context.Context, paneID, text string) error {
+	id, err := native(paneID)
+	if err != nil {
+		return err
+	}
+	if err := term.CheckSecret(text); err != nil {
+		return err
+	}
+	if _, err := c.run(ctx, callTimeout, []byte(text), "send", "-t", id, "--json", "--paste", "-"); err != nil {
+		return err
+	}
+	time.Sleep(pastePause)
+	_, err = c.run(ctx, callTimeout, nil, "send", "-t", id, "--json", "--key", "Enter")
+	return err
+}
+
 // typed types one line of text. A lone "-" would be read as "standard
 // input", so it goes as its byte.
 func (c *Client) typed(ctx context.Context, id, text string) error {

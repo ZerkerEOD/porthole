@@ -22,6 +22,15 @@ Daemon:
   in the list. When that fails the daemon's log says so; it used to be
   silent.
 - `/clear` is among the slash commands offered for an OpenCode session.
+- **A command's window can be typed into, and given a password.** **Run in
+  a window** was view-only from the app: a `sudo` or an `ssh` that asked for
+  a password, or for a "yes", could only be answered at the machine. With
+  the app below, the window takes a line of text and the key bar's keys,
+  and a command that is waiting for a password says so on its card. The
+  password is typed only while the window reads a line it does not show; at
+  any other moment the daemon refuses, so it cannot end up on screen, in the
+  saved output or in what is sent to the agent. It is never an argument of a
+  process and never logged.
 - **A long answer arrives whole.** Every block of text sent to the app was
   cut at 16 KB, an answer like a tool's output: a file or a brief asked for
   in one code block came with "(truncated; full text on the machine)" and
@@ -39,6 +48,10 @@ App, next build:
   the agent in another one. The daemon of this release keeps that name from
   the placeholder of a new OpenCode session, so app 1.4 does not jump
   either.
+- The window of a running command has an input row and a working key bar,
+  and **Enter password** on the card and beside the input row. Needs the
+  daemon above; with an older one the window stays view-only. **Run with !**
+  says that it cannot take a password.
 - A session that ran outside every repository can be resumed. The Resume
   screen took its folder from the list of repositories the machine offers
   for new sessions; a session started in your home folder, say, was in none

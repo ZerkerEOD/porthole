@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ZerkerEOD/porthole/daemon/internal/config"
+	"github.com/ZerkerEOD/porthole/daemon/internal/proc"
 	"github.com/ZerkerEOD/porthole/daemon/internal/term"
 	"github.com/ZerkerEOD/porthole/daemon/internal/transcript"
 )
@@ -61,7 +62,15 @@ type Run struct {
 	Device string `json:"device"`
 	// Recovered marks a run the daemon read back from disk after a restart.
 	Recovered bool `json:"recovered,omitempty"`
+	// Wants says what the command is waiting for at its terminal, when the
+	// daemon can tell: "secret" while the window reads a line it does not
+	// show (a password). The prompt for it is written to the terminal and
+	// is not in the output the card shows.
+	Wants string `json:"wants,omitempty"`
 }
+
+// WantsSecret is Run.Wants while the window reads a hidden line.
+const WantsSecret = "secret"
 
 // runState is the registry's bookkeeping for one run.
 type runState struct {
@@ -74,6 +83,8 @@ type runState struct {
 	quit     chan struct{}
 	quitOnce sync.Once
 	kill     *time.Timer // closes the window of a finished run
+	// pid is the process the run's pane started, once it was looked up.
+	pid int
 	// feedSettled is set once feeding the output ended, fed or given up,
 	// so a restart does not try again; feeding guards against two feeds
 	// of one run in this process.
@@ -343,7 +354,147 @@ func (r *Registry) tailRun(key, id string, st *runState) {
 		if r.pollRun(key, id, st) {
 			return
 		}
+		r.pollRunWants(key, id, st)
 	}
+}
+
+// hiddenInput is proc.HiddenInput; a variable so a test can say what a
+// window's terminal is doing.
+var hiddenInput = proc.HiddenInput
+
+// runPID returns the process the run's pane started, looking it up once.
+func (r *Registry) runPID(ctx context.Context, st *runState) int {
+	r.runsMu.Lock()
+	pid, pane := st.pid, st.run.PaneID
+	r.runsMu.Unlock()
+	if pid > 0 || pane == "" {
+		return pid
+	}
+	panes, err := r.tm.ListPanes(ctx)
+	if err != nil {
+		return 0
+	}
+	for _, p := range panes {
+		if p.PaneID == pane && !p.Dead {
+			pid = p.PID
+			break
+		}
+	}
+	r.runsMu.Lock()
+	st.pid = pid
+	r.runsMu.Unlock()
+	return pid
+}
+
+// runReadsSecret reports whether the run's window is reading a line it
+// does not show.
+func (r *Registry) runReadsSecret(ctx context.Context, st *runState) bool {
+	pid := r.runPID(ctx, st)
+	if pid <= 0 {
+		return false
+	}
+	hidden, err := hiddenInput(pid)
+	if err != nil {
+		// The process is gone or its terminal cannot be read: look the
+		// pane up again next time.
+		r.runsMu.Lock()
+		st.pid = 0
+		r.runsMu.Unlock()
+		return false
+	}
+	return hidden
+}
+
+// pollRunWants publishes whether a running command has started or stopped
+// waiting for a password.
+func (r *Registry) pollRunWants(key, id string, st *runState) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	wants := ""
+	if r.runReadsSecret(ctx, st) {
+		wants = WantsSecret
+	}
+	r.runsMu.Lock()
+	if _, ok := r.runs[key][id]; !ok || st.run.State != RunRunning || st.run.Wants == wants {
+		r.runsMu.Unlock()
+		return
+	}
+	st.run.Wants = wants
+	run := st.run
+	r.runsMu.Unlock()
+	if wants != "" {
+		r.log.Info("run waits for a hidden input", "session", key, "id", id)
+	}
+	r.each(func(l Listener) { l.RunUpdated(run) })
+}
+
+// runTarget returns the pane of a run that can be typed into: one that is
+// still running in a window.
+func (r *Registry) runTarget(key, id string) (*runState, string, error) {
+	r.runsMu.Lock()
+	defer r.runsMu.Unlock()
+	st, ok := r.runs[key][id]
+	if !ok {
+		return nil, "", errors.New("unknown run")
+	}
+	if st.run.State != RunRunning || st.run.PaneID == "" {
+		return nil, "", errors.New("the command is no longer running")
+	}
+	return st, st.run.PaneID, nil
+}
+
+// RunInput types text into the window of a running command, and presses
+// Enter after it when enter is set. What is typed is shown there like
+// anything typed at the keyboard: a password goes through RunSecret.
+func (r *Registry) RunInput(ctx context.Context, key, id, text string, enter bool) error {
+	_, pane, err := r.runTarget(key, id)
+	if err != nil {
+		return err
+	}
+	if len(text) > term.MaxText {
+		return errors.New("input too large")
+	}
+	r.log.Info("run input", "session", key, "id", id, "bytes", len(text), "enter", enter)
+	return r.tm.SendText(ctx, pane, text, enter)
+}
+
+// RunKeys presses keys in the window of a running command.
+func (r *Registry) RunKeys(ctx context.Context, key, id string, keys []string) error {
+	_, pane, err := r.runTarget(key, id)
+	if err != nil {
+		return err
+	}
+	if err := term.CheckKeys(keys); err != nil {
+		return err
+	}
+	r.log.Info("run keys", "session", key, "id", id, "keys", keys)
+	return r.tm.SendKeys(ctx, pane, keys)
+}
+
+// ErrNotHidden is RunSecret's refusal: the window is not reading a line it
+// does not show, so what was typed would appear on screen, in the run's
+// saved output, and in what is passed to the agent.
+var ErrNotHidden = errors.New("The window is not asking for a hidden input; nothing was typed.")
+
+// RunSecret types a secret (a password) into the window of a running
+// command and presses Enter. It does so only while the window's terminal
+// reads a hidden line, checked here and not taken from the app's word. The
+// secret is never logged, not even its length, never stored, and never an
+// argument of a process (term.SecretSender).
+func (r *Registry) RunSecret(ctx context.Context, key, id, secret string) error {
+	st, pane, err := r.runTarget(key, id)
+	if err != nil {
+		return err
+	}
+	if err := term.CheckSecret(secret); err != nil {
+		return err
+	}
+	if !r.runReadsSecret(ctx, st) {
+		r.log.Info("run secret refused: the window reads no hidden input", "session", key, "id", id)
+		return ErrNotHidden
+	}
+	r.log.Info("run secret", "session", key, "id", id)
+	return r.tm.SendSecret(ctx, pane, secret)
 }
 
 // pollRun reads the log once, publishes a change, and reports whether the
@@ -404,6 +555,7 @@ func (r *Registry) pollRun(key, id string, st *runState) bool {
 	}
 	if ended {
 		st.run.EndedAt = time.Now()
+		st.run.Wants = ""
 		r.scheduleRunKillLocked(key, id, st)
 	}
 	run := st.run

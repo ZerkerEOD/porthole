@@ -119,6 +119,35 @@ type Backend interface {
 	Resize(ctx context.Context, paneID string, cols, rows int) error
 }
 
+// SecretSender is implemented by a terminal that can type a secret (a
+// password a program in the pane is waiting for) so that it is never an
+// argument of a process: the arguments of every process are readable by
+// every user of the machine for as long as it runs.
+type SecretSender interface {
+	// SendSecret types text, one line, and presses Enter.
+	SendSecret(ctx context.Context, paneID, text string) error
+}
+
+// MaxSecret is the most a secret typed into a pane may be.
+const MaxSecret = 1024
+
+// CheckSecret reports whether text can be typed as a secret: one line of
+// printable characters, not empty and not longer than MaxSecret.
+func CheckSecret(text string) error {
+	if text == "" {
+		return errors.New("nothing to type")
+	}
+	if len(text) > MaxSecret {
+		return errors.New("too long")
+	}
+	for _, r := range text {
+		if r < 0x20 || r == 0x7f {
+			return errors.New("one line of text only")
+		}
+	}
+	return nil
+}
+
 // Follower is implemented by a terminal that can report a pane's screen
 // whenever it changes, which costs less than asking for it over and over.
 type Follower interface {

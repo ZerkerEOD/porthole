@@ -94,7 +94,9 @@ func (s *Server) features(ctx context.Context) map[string]bool {
 	// terminal.close work. Both need a terminal the daemon can drive.
 	// interrupt: session.interrupt works, which stops a turn the way the
 	// session's agent wants it stopped.
-	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true, "close": tmuxOK, "terminals": tmuxOK, "interrupt": true}
+	// run_input: run.input and run.keys work: the window of a running
+	// command can be typed into, and given a password while it reads one.
+	f := map[string]bool{"push": s.cfg.Push.RelayURL != "", "tmux": tmuxOK, "run_detached": tmuxOK, "files_http": true, "close": tmuxOK, "terminals": tmuxOK, "interrupt": true, "run_input": tmuxOK}
 	for _, p := range s.reg.Providers() {
 		// The switches are what apps from before hello.providers read, and
 		// those know the built-in agents only.

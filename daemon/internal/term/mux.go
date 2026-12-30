@@ -117,6 +117,23 @@ func (m *Mux) SendText(ctx context.Context, paneID, text string, enter bool) err
 	return b.SendText(ctx, paneID, text, enter)
 }
 
+// SendSecret types a secret into a pane and presses Enter, without the
+// secret ever being an argument of a process.
+func (m *Mux) SendSecret(ctx context.Context, paneID, text string) error {
+	if err := CheckSecret(text); err != nil {
+		return err
+	}
+	b, err := m.Of(paneID)
+	if err != nil {
+		return err
+	}
+	ss, ok := b.(SecretSender)
+	if !ok {
+		return errors.New("this terminal cannot be given a secret")
+	}
+	return ss.SendSecret(ctx, paneID, text)
+}
+
 // SendKeys presses keys in a pane.
 func (m *Mux) SendKeys(ctx context.Context, paneID string, keys []string) error {
 	b, err := m.Of(paneID)

@@ -657,6 +657,34 @@ func (c *conn) handle(ctx context.Context, m Message) {
 			return
 		}
 		c.reply(m.ID, true, "", nil)
+	case "run.input":
+		var r RunInputReq
+		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" || r.ID == "" {
+			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		var err error
+		if r.Secret {
+			err = reg.RunSecret(ctx, r.Key, r.ID, r.Text)
+		} else {
+			err = reg.RunInput(ctx, r.Key, r.ID, r.Text, r.Enter)
+		}
+		if err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		c.reply(m.ID, true, "", nil)
+	case "run.keys":
+		var r RunKeysReq
+		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" || r.ID == "" {
+			c.reply(m.ID, false, "bad payload", nil)
+			return
+		}
+		if err := reg.RunKeys(ctx, r.Key, r.ID, r.Keys); err != nil {
+			c.reply(m.ID, false, err.Error(), nil)
+			return
+		}
+		c.reply(m.ID, true, "", nil)
 	case "run.dismiss":
 		var r RunKeyReq
 		if err := json.Unmarshal(m.Payload, &r); err != nil || r.Key == "" || r.ID == "" {

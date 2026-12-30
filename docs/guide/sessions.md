@@ -591,6 +591,25 @@ Both actions run with your account on the machine, exactly as typing into
 the terminal would; the daemon logs every run with the device that asked
 and the exit code, and `porthole status` lists the last ten.
 
+**Typing into the window.** With **Open window** on screen, the row under
+it types a line into the command's window and presses Enter, and the key
+bar presses keys there (Enter, Ctrl-C, the arrows, `y`, `n`): enough to
+answer a "yes/no" from `ssh` or to stop a pager. None of it goes to the
+agent, and no draft is kept.
+
+A command that asks for a password (`sudo`, `ssh`) writes its prompt to the
+terminal, not to its output, so the card shows no prompt. The daemon sees
+that the window is reading a line it does not show, and the card says
+**Waiting for a password** with **Enter password**; the key button beside
+the input row opens the same entry. What you type there is hidden, is sent
+once and is kept nowhere. The daemon types it only while the window is
+still reading a hidden line and refuses otherwise, since a password typed
+at any other moment would appear in the window, in the saved output and in
+what is sent to the agent. **Run with !** cannot be given a password at
+all: Claude Code runs that command without a terminal. Use **Run in a
+window** for a command that will ask. How the password travels is in
+[Security](../reference/security.md#what-a-phone-can-do).
+
 Runs are written to disk, so a command that restarts the daemon itself (a
 rebuild followed by `porthole install`) is picked up by the new daemon: it
 finishes the card, sends the output to the session if you asked for it, and
