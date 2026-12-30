@@ -1292,6 +1292,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               run: r,
               onStop: () => _runAction(() => client.stopRun(_key, r.id), 'stop the command'),
               onOpen: controllable && !r.isDone ? () => _openRunWindow(r) : null,
+              onSecret: client.canTypeIntoRuns ? () => _enterRunSecret(r) : null,
               onFullOutput: () => _showRunLog(r),
               onDismiss: () => _runAction(() => client.dismissRun(_key, r.id), 'dismiss the command'),
             ),
@@ -1310,6 +1311,13 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               onSend: _sendFromChat,
               onUpload: _upload,
               anyFile: client.filesHttp,
+            ),
+          if (_terminal && _runPane != null && client.canTypeIntoRuns)
+            RunInputBar(
+              key: ValueKey('runinput-$_key-${_runPane!.id}'),
+              enabled: client.online,
+              onSend: _runType,
+              onSecret: () => _enterRunSecret(_runPane!),
             ),
           if (_terminal && _runPane == null)
             Composer(
@@ -1356,10 +1364,50 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
   }
 
   Widget _terminalBody() => _runPane != null
-      ? TerminalView(screen: _screen, error: _paneError, onRetry: _subscribePane, onKeys: (_) => _viewOnly(), onText: (_, _) => _viewOnly())
+      ? (widget.client.canTypeIntoRuns
+          ? TerminalView(screen: _screen, error: _paneError, onRetry: _subscribePane, onKeys: _runKeys, onText: (t, _) => _runType(t))
+          : TerminalView(screen: _screen, error: _paneError, onRetry: _subscribePane, onKeys: (_) => _viewOnly(), onText: (_, _) => _viewOnly()))
       : TerminalView(screen: _screen, error: _paneError, onRetry: _subscribePane, onKeys: _sendKeys, onText: _typeText);
 
-  void _viewOnly() => _toast('This window is view-only here. Stop the command from its card.');
+  void _viewOnly() => _toast('This window is view-only here: the machine\'s Porthole is too old to type into a command\'s window. Stop the command from its card.');
+
+  /// Presses keys in the window of the command that is shown.
+  Future<void> _runKeys(List<String> keys) async {
+    final run = _runPane;
+    if (run == null) return;
+    try {
+      await widget.client.runKeys(_key, run.id, keys);
+    } catch (e) {
+      _toast('Keys not sent: ${_describe(e)}');
+    }
+  }
+
+  /// Types a line into the window of the command that is shown, with
+  /// Enter. It is shown there; a password goes through [_enterRunSecret].
+  Future<void> _runType(String text) async {
+    final run = _runPane;
+    if (run == null) return;
+    try {
+      await widget.client.runInput(_key, run.id, text);
+    } catch (e) {
+      _toast('Not typed: ${_describe(e)}');
+    }
+  }
+
+  /// Asks for the password [run] is waiting for and gives it to the
+  /// machine, which types it only while the window reads a hidden line.
+  Future<void> _enterRunSecret(Run run) => showRunSecretSheet(
+        context,
+        command: run.command,
+        send: (secret) async {
+          try {
+            await widget.client.runSecret(_key, run.id, secret);
+            return null;
+          } catch (e) {
+            return _describe(e);
+          }
+        },
+      );
 
   /// Above the terminal while it shows a run's window.
   Widget _runWindowStrip(Run r) {
@@ -1896,7 +1944,7 @@ class _RunSheetState extends State<_RunSheet> {
             const SizedBox(height: 10),
             Text(
               bang
-                  ? 'Typed into the session as `!…`; the output lands in the conversation.'
+                  ? 'Typed into the session as `!…`; the output lands in the conversation. A command that asks for a password cannot be answered this way: use Run in a window for it.'
                   : widget.canFeed
                       ? 'Runs in a ${widget.place} next to the session; the output is sent to the session when it finishes.'
                       : 'Runs in a ${widget.place} of its own, in the session\'s folder. This session\'s agent is not in ${widget.controlTerminals}, so the output is shown here and not sent to it.',

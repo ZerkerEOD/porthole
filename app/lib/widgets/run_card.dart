@@ -8,9 +8,12 @@ import '../models.dart';
 /// One command running in a tmux window next to the session: its state,
 /// how long it has run, the last lines of output and what happens to them.
 class RunCard extends StatefulWidget {
-  const RunCard({super.key, required this.run, this.onStop, this.onOpen, this.onDismiss, this.onFullOutput});
+  const RunCard({super.key, required this.run, this.onStop, this.onOpen, this.onDismiss, this.onFullOutput, this.onSecret});
   final Run run;
   final VoidCallback? onStop;
+
+  /// Opens the password entry; offered while the command waits for one.
+  final VoidCallback? onSecret;
 
   /// Shows the run's window; offered only while it runs.
   final VoidCallback? onOpen;
@@ -117,6 +120,19 @@ class _RunCardState extends State<RunCard> {
                   child: SelectableText(lines.join('\n'), style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.3)),
                 ),
               ),
+            if (r.wantsSecret)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, right: 4),
+                child: Row(
+                  key: const ValueKey('run-wants-secret'),
+                  children: [
+                    const Icon(Icons.key, size: 16, color: attentionAmber),
+                    const SizedBox(width: 8),
+                    const Expanded(child: Text('Waiting for a password', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: attentionAmber))),
+                    if (widget.onSecret != null) FilledButton.tonal(onPressed: widget.onSecret, child: const Text('Enter password')),
+                  ],
+                ),
+              ),
             Row(
               children: [
                 Expanded(
@@ -190,3 +206,188 @@ Future<void> showRunLogSheet(BuildContext context, Run run, String text, {bool t
     );
   },
 );
+
+/// Asks for the password a command is waiting for and hands it to [send],
+/// which gives it to the machine. Nothing typed here is shown, suggested,
+/// kept as a draft or left in the field: it goes out once, and the field is
+/// emptied whether or not the machine took it. [send] returns null when it
+/// did and the reason when it did not.
+Future<void> showRunSecretSheet(BuildContext context, {required String command, required Future<String?> Function(String secret) send}) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _RunSecretSheet(command: command, send: send),
+    );
+
+class _RunSecretSheet extends StatefulWidget {
+  const _RunSecretSheet({required this.command, required this.send});
+  final String command;
+  final Future<String?> Function(String secret) send;
+
+  @override
+  State<_RunSecretSheet> createState() => _RunSecretSheetState();
+}
+
+class _RunSecretSheetState extends State<_RunSecretSheet> {
+  final _ctl = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctl.clear();
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final secret = _ctl.text;
+    if (secret.isEmpty || _busy) return;
+    // Out of the field before anything else can go wrong.
+    _ctl.clear();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final refused = await widget.send(secret);
+    if (!mounted) return;
+    if (refused == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = refused;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Enter password', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text('\$ ${widget.command.replaceAll('\n', ' ')}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('run-secret-field'),
+              controller: _ctl,
+              autofocus: true,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              keyboardType: TextInputType.visiblePassword,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _send(),
+              decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Typed into the command\'s window on the machine, and only while it is reading a hidden line. It is not shown, not kept on this phone and not written to any log.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_error!, key: const ValueKey('run-secret-error'), style: TextStyle(color: cs.error)),
+              ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? 'Sending…' : 'Send')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The input row under a command's window: a line of text for it, sent
+/// with Enter, and the way to the password entry. What is typed here is
+/// shown in the window like anything typed at its keyboard, and is not kept
+/// as a draft.
+class RunInputBar extends StatefulWidget {
+  const RunInputBar({super.key, required this.onSend, required this.onSecret, this.enabled = true});
+
+  /// Types the line and presses Enter; an empty line is Enter alone.
+  final Future<void> Function(String text) onSend;
+  final VoidCallback onSecret;
+  final bool enabled;
+
+  @override
+  State<RunInputBar> createState() => _RunInputBarState();
+}
+
+class _RunInputBarState extends State<RunInputBar> {
+  final _ctl = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_busy) return;
+    final text = _ctl.text;
+    _ctl.clear();
+    setState(() => _busy = true);
+    try {
+      await widget.onSend(text);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+        child: Row(children: [
+          IconButton(
+            key: const ValueKey('run-secret-button'),
+            tooltip: 'Enter a password',
+            onPressed: widget.enabled ? widget.onSecret : null,
+            icon: const Icon(Icons.key),
+          ),
+          Expanded(
+            child: TextField(
+              key: const ValueKey('run-input-field'),
+              controller: _ctl,
+              enabled: widget.enabled,
+              autocorrect: false,
+              enableSuggestions: false,
+              minLines: 1,
+              maxLines: 3,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _send(),
+              decoration: InputDecoration(
+                hintText: 'Type into this window',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                filled: true,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+            ),
+          ),
+          IconButton.filled(key: const ValueKey('run-input-send'), onPressed: widget.enabled && !_busy ? _send : null, icon: const Icon(Icons.send)),
+        ]),
+      ),
+    );
+  }
+}

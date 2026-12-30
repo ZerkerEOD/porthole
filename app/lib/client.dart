@@ -1183,6 +1183,22 @@ class DaemonClient extends ChangeNotifier {
 
   Future<void> stopRun(String key, String id) => request('run.stop', {'key': key, 'id': id});
 
+  /// Whether the machine can type into the window of a running command.
+  bool get canTypeIntoRuns => features['run_input'] == true;
+
+  /// Types [text] into the window of a running command, shown there as
+  /// anything typed at its keyboard is.
+  Future<void> runInput(String key, String id, String text, {bool enter = true}) => request('run.input', {'key': key, 'id': id, 'text': text, 'enter': enter});
+
+  /// Presses keys in the window of a running command.
+  Future<void> runKeys(String key, String id, List<String> keys) => request('run.keys', {'key': key, 'id': id, 'keys': keys});
+
+  /// Gives a running command the password it is waiting for. The machine
+  /// types it only while the window reads a line it does not show, and
+  /// refuses otherwise. It is sent once and kept nowhere: no draft, no
+  /// outbox entry, no retry.
+  Future<void> runSecret(String key, String id, String secret) => request('run.input', {'key': key, 'id': id, 'text': secret, 'secret': true});
+
   /// Forgets a finished run here and on the daemon.
   Future<void> dismissRun(String key, String id) async {
     await request('run.dismiss', {'key': key, 'id': id});

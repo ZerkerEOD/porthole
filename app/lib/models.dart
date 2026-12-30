@@ -628,9 +628,18 @@ class Run {
       queued = j['queued'] as bool? ?? false,
       paneId = j['pane_id'] as String? ?? '',
       device = j['device'] as String? ?? '',
-      recovered = j['recovered'] as bool? ?? false;
+      recovered = j['recovered'] as bool? ?? false,
+      wants = j['wants'] as String? ?? '';
 
   final String key, id, command, state, tail, paneId, device;
+
+  /// What the command is waiting for at its terminal, when the machine can
+  /// tell: 'secret' while it reads a line it does not show (a password).
+  /// The prompt for it is not in [tail].
+  final String wants;
+
+  /// The command is waiting for a password.
+  bool get wantsSecret => state == 'running' && wants == 'secret';
 
   /// The exit code once the command has finished; null while running or
   /// when it was stopped before it could report one.
