@@ -39,6 +39,11 @@ App, next build:
   the agent in another one. The daemon of this release keeps that name from
   the placeholder of a new OpenCode session, so app 1.4 does not jump
   either.
+- A session that ran outside every repository can be resumed. The Resume
+  screen took its folder from the list of repositories the machine offers
+  for new sessions; a session started in your home folder, say, was in none
+  of them, and Resume stayed greyed out. It now shows the folder the session
+  ran in and resumes it there. The daemon always allowed this.
 
 ## 0.4.1 (2026-12-28)
 

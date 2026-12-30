@@ -334,6 +334,47 @@ void main() {
   });
 
   group('new session', () {
+    testWidgets('a session that ran outside every repository is resumed in its own folder', (tester) async {
+      final c = _SpawnClient();
+      c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': const [], 'features': {'claude': true}});
+      // The machine offers /work/porthole; this session ran in the home
+      // folder, which is no repository.
+      final old = Session.fromJson({'key': 'claude:abc', 'id': 'abc', 'provider': 'claude', 'title': 'a plan made at home', 'cwd': '/home/me', 'status': 'exited', 'running': false});
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: NewSessionScreen(client: c, resume: old)));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('resume-folder')), findsOneWidget);
+      expect(find.text('/home/me'), findsOneWidget);
+      expect(find.text('Repository'), findsNothing);
+      final resume = find.widgetWithText(FilledButton, 'Resume in tmux');
+      expect(tester.widget<FilledButton>(resume).onPressed, isNotNull, reason: 'it can be resumed');
+      await tester.ensureVisible(resume);
+      await tester.tap(resume);
+      await tester.pump();
+      final sent = c.sent('session.spawn');
+      expect(sent, hasLength(1));
+      expect(sent.single['dir'], '/home/me');
+      expect(sent.single['resume'], 'abc');
+      c.close();
+    });
+
+    testWidgets('a session of a repository the machine offers is resumed there, as before', (tester) async {
+      final c = _SpawnClient();
+      c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': const [], 'features': {'claude': true}});
+      final old = Session.fromJson({'key': 'claude:abc', 'id': 'abc', 'provider': 'claude', 'title': 't', 'cwd': '/work/porthole', 'status': 'exited', 'running': false});
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: NewSessionScreen(client: c, resume: old)));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('resume-folder')), findsNothing);
+      expect(find.text('Repository'), findsOneWidget);
+      final resume = find.widgetWithText(FilledButton, 'Resume in tmux');
+      await tester.ensureVisible(resume);
+      await tester.tap(resume);
+      await tester.pump();
+      expect(c.sent('session.spawn').single['dir'], '/work/porthole');
+      c.close();
+    });
+
     testWidgets('opening a selector puts the keyboard away, and so does a tap beside the fields', (tester) async {
       await _pumpNewSession(tester, {'features': {'claude': true, 'codex': true}});
       final prompt = find.widgetWithText(TextField, 'First prompt (optional)');

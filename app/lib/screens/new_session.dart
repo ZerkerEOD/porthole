@@ -217,8 +217,24 @@ class NewSessionScreenState extends State<NewSessionScreen> {
     }
   }
 
+  /// Where the session runs: the repository picked, or for a resume the
+  /// folder the session ran in. That folder need not be one the machine
+  /// offers for new sessions (it lists repositories; a session started in
+  /// the home folder ran in none), and the machine resumes a session where
+  /// it ran.
+  String get _dir {
+    final cwd = widget.resume?.cwd ?? '';
+    return cwd.isNotEmpty ? cwd : (_repo?.path ?? '');
+  }
+
+  /// The last part of a folder's path, to name it by.
+  static String _folderName(String path) {
+    final parts = path.split('/').where((p) => p.isNotEmpty).toList();
+    return parts.isEmpty ? path : parts.last;
+  }
+
   Future<void> _start() async {
-    if (_repo == null) return;
+    if (_dir.isEmpty) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -239,7 +255,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
       if (mounted) setState(() => _uploading = null);
       final s = await _client.spawn(
         provider: _provider,
-        dir: _repo!.path,
+        dir: _dir,
         resume: widget.resume?.id,
         prompt: _prompt.text.trim(),
         permissionMode: _startMode,
@@ -366,7 +382,17 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                 if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 if (widget.resume == null) _providerPicker(can),
                 const SizedBox(height: 16),
-                if (_repos != null && _repos!.isEmpty) const Text('No repositories found. Set `workspaces` in the daemon config.'),
+                if (widget.resume == null && _repos != null && _repos!.isEmpty) const Text('No repositories found. Set `workspaces` in the daemon config.'),
+                if (widget.resume != null && _repo == null && _dir.isNotEmpty) ...[
+                  // A session that ran outside every repository the machine
+                  // offers is resumed where it ran.
+                  InputDecorator(
+                    key: const ValueKey('resume-folder'),
+                    decoration: const InputDecoration(labelText: 'Folder'),
+                    child: Text(_folderName(_dir), overflow: TextOverflow.ellipsis),
+                  ),
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(_dir, style: Theme.of(context).textTheme.bodySmall)),
+                ] else
                 DropdownButtonFormField<Repo>(
                   onTap: _dropKeyboard,
                   key: ValueKey('repo-${_client.info.id}'),
@@ -483,7 +509,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                 ],
                 const SizedBox(height: 24),
                 FilledButton.icon(
-                  onPressed: _busy || _repo == null || (widget.resume == null && !can.any((p) => p.id == _provider)) ? null : _start,
+                  onPressed: _busy || _dir.isEmpty || (widget.resume == null && !can.any((p) => p.id == _provider)) ? null : _start,
                   icon: const Icon(Icons.play_arrow),
                   label: Text(_uploading ?? '${widget.resume != null ? 'Resume' : 'Start'} in ${_client.terminalLabel(_terminalId)}'),
                 ),
