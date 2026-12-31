@@ -1326,6 +1326,7 @@ class _SessionScreenState extends State<SessionScreen> with WidgetsBindingObserv
               online: client.online,
               skills: _skills,
               hint: 'Type into the terminal',
+              capitalize: false,
               readOnlyHint: 'Read-only: not running in ${widget.client.controlTerminals}',
               initialText: client.composerDrafts[_key] ?? '',
               onChanged: (t) => client.setComposerDraft(_key, t),

@@ -11,7 +11,7 @@ import 'notifications.dart';
 import 'store.dart';
 
 /// The shape of [Notifier.show]; replaced in tests.
-typedef NotifyFn = void Function({required String id, required String title, required String body, String? sessionKey, bool urgent});
+typedef NotifyFn = void Function({required String id, required String title, required String body, String subtitle, String? thread, String? sessionKey, bool urgent});
 
 class AttentionWatcher with WidgetsBindingObserver {
   AttentionWatcher(this.store, {NotifyFn? show, bool Function()? names})
@@ -73,7 +73,7 @@ class AttentionWatcher with WidgetsBindingObserver {
       final k = 'perm:${p.id}';
       if (_seen.add(k) && !quiet) {
         final s = c.sessions[p.sessionKey];
-        _notify(k, 'permission', s?.displayTitle ?? 'Session', c.info.displayName, 'Wants to run ${p.toolName}', p.sessionKey);
+        _notify(k, 'permission', s?.displayTitle ?? 'Session', c, 'Wants to run ${p.toolName}', p.sessionKey);
       }
     }
     for (final s in c.sessions.values) {
@@ -84,11 +84,11 @@ class AttentionWatcher with WidgetsBindingObserver {
       if (!s.spawned && !c.isOpened(s.key)) continue;
       switch (s.status) {
         case 'waiting_input':
-          _notify(s.key, 'input', s.displayTitle, c.info.displayName, 'Waiting for your input', s.key);
+          _notify(s.key, 'input', s.displayTitle, c, 'Waiting for your input', s.key);
         case 'waiting_permission':
           // A hook-backed prompt is announced by the permission path above.
           if (c.permissions.values.any((p) => p.sessionKey == s.key)) continue;
-          _notify(s.key, 'permission', s.displayTitle, c.info.displayName, 'Waiting for a permission approval', s.key);
+          _notify(s.key, 'permission', s.displayTitle, c, 'Waiting for a permission approval', s.key);
       }
     }
     if (_seen.length > 500) _seen.clear();
@@ -98,11 +98,13 @@ class AttentionWatcher with WidgetsBindingObserver {
     }
   }
 
-  void _notify(String id, String kind, String title, String machine, String detail, String sessionKey) {
+  void _notify(String id, String kind, String title, DaemonClient c, String detail, String sessionKey) {
     // In the foreground the UI already shows banners; only notify when the
     // app is not visible.
     if (_foreground) return;
-    final text = liveNoticeText(kind: kind, title: title, machine: machine, detail: detail, names: _names?.call() ?? true);
-    (_show ?? Notifier.instance.show)(id: id, title: text.title, body: text.body, sessionKey: sessionKey, urgent: true);
+    // Stacked under the name the machine's daemon gives it, which is the
+    // name a push carries, so both kinds of notice share a stack.
+    final text = liveNoticeText(kind: kind, title: title, machine: c.info.displayName, daemonName: c.daemonName.isEmpty ? c.info.name : c.daemonName, detail: detail, names: _names?.call() ?? true);
+    (_show ?? Notifier.instance.show)(id: id, title: text.title, body: text.body, subtitle: text.subtitle, thread: text.thread, sessionKey: sessionKey, urgent: true);
   }
 }

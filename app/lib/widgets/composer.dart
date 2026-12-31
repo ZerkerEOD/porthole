@@ -82,7 +82,7 @@ Future<List<LocalFile>> pickAttachments(BuildContext context, {required bool any
 /// Multi-line input with slash-command autocomplete. The text is editable
 /// while the machine is unreachable; only Send waits for the connection.
 class Composer extends StatefulWidget {
-  const Composer({super.key, required this.onSend, required this.skills, this.enabled = true, this.online = true, this.hint = 'Message', this.readOnlyHint = 'Read-only: not running in tmux', this.initialText = '', this.onChanged, this.onUpload, this.anyFile = false});
+  const Composer({super.key, required this.onSend, required this.skills, this.enabled = true, this.online = true, this.hint = 'Message', this.capitalize = true, this.readOnlyHint = 'Read-only: not running in tmux', this.initialText = '', this.onChanged, this.onUpload, this.anyFile = false});
   final Future<void> Function(String text) onSend;
 
   /// Uploads an attached file to the machine and returns its path there;
@@ -98,6 +98,11 @@ class Composer extends StatefulWidget {
   /// says so.
   final bool online;
   final String hint;
+
+  /// Whether the keyboard starts each sentence with a capital, as a message
+  /// field does. Off for the row under the terminal view: what is typed
+  /// there goes into a terminal as it is, a "y" or a password included.
+  final bool capitalize;
 
   /// Shown in place of [hint] when nothing can be typed into the session.
   final String readOnlyHint;
@@ -263,6 +268,7 @@ class ComposerState extends State<Composer> {
                   enabled: widget.enabled,
                   minLines: 1,
                   maxLines: 6,
+                  textCapitalization: widget.capitalize ? TextCapitalization.sentences : TextCapitalization.none,
                   textInputAction: TextInputAction.newline,
                   onChanged: (t) {
                     widget.onChanged?.call(t);

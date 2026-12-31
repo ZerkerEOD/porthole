@@ -303,7 +303,7 @@ class PushService extends ChangeNotifier {
     final kind = n['k'] as String? ?? 'done';
     final text = pushNoticeText(kind: kind, title: n['t'] as String?, machine: n['d'] as String?, names: await NoticePrefs.readNames());
     await Notifier.instance.init();
-    await Notifier.instance.show(id: '${n['s']}', title: text.title, body: text.body, sessionKey: n['s'] as String?, urgent: kind == 'permission' || kind == 'input');
+    await Notifier.instance.show(id: '${n['s']}', title: text.title, body: text.body, subtitle: text.subtitle, thread: text.thread, sessionKey: n['s'] as String?, urgent: kind == 'permission' || kind == 'input');
   }
 
   /// Gives the notification service extension the current keys and the

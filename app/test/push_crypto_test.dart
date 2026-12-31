@@ -53,18 +53,34 @@ void main() {
     expect(cases.length, greaterThan(8));
     for (final c in cases) {
       final t = pushNoticeText(kind: c['kind'] as String, title: c['title'] as String?, machine: c['machine'] as String?, names: c['names'] as bool);
-      expect((t.title, t.body), (c['want_title'], c['want_body']), reason: '$c');
+      expect((t.title, t.subtitle, t.body, t.thread), (c['want_title'], c['want_subtitle'], c['want_body'], c['want_thread']), reason: '$c');
     }
+  });
+
+  test('the sessions of a machine share a stack, and each machine has its own', () {
+    final a = pushNoticeText(kind: 'permission', title: 'One', machine: 'desk', names: true);
+    final b = pushNoticeText(kind: 'done', title: 'Two', machine: 'desk', names: true);
+    final c = pushNoticeText(kind: 'done', title: 'Three', machine: 'attic', names: true);
+    expect(a.thread, b.thread);
+    expect(c.thread, isNot(a.thread));
+    expect((a.subtitle, c.subtitle), ('desk', 'attic'), reason: 'the stack says which machine');
+    // A notice raised while connected lands in the stack a push of that
+    // machine lands in, also when the person gave the machine another name.
+    final live = liveNoticeText(kind: 'input', title: 'One', machine: 'My desk', daemonName: 'desk', detail: 'Waiting for your input', names: true);
+    expect((live.subtitle, live.thread), ('My desk', a.thread));
+    // With names off there is one stack and no machine in it.
+    final off = pushNoticeText(kind: 'done', title: 'One', machine: 'desk', names: false);
+    expect((off.subtitle, off.thread), ('', 'porthole'));
   });
 
   test('with names off nothing in the text comes from the notice', () {
     for (final kind in ['permission', 'input', 'done', 'error']) {
       final t = pushNoticeText(kind: kind, title: 'secret-project', machine: 'office-mac', names: false);
-      expect('${t.title} ${t.body}', isNot(anyOf(contains('secret-project'), contains('office-mac'))));
+      expect('${t.title} ${t.subtitle} ${t.body} ${t.thread}', isNot(anyOf(contains('secret-project'), contains('office-mac'))));
       final live = liveNoticeText(kind: kind, title: 'secret-project', machine: 'office-mac', detail: 'Wants to run secret-tool', names: false);
-      expect('${live.title} ${live.body}', isNot(anyOf(contains('secret'), contains('office-mac'))));
+      expect('${live.title} ${live.subtitle} ${live.body} ${live.thread}', isNot(anyOf(contains('secret'), contains('office-mac'))));
     }
     final on = liveNoticeText(kind: 'permission', title: 'Fix login', machine: 'desk', detail: 'Wants to run Bash', names: true);
-    expect((on.title, on.body), ('Fix login · desk', 'Wants to run Bash'));
+    expect((on.title, on.subtitle, on.body), ('Fix login', 'desk', 'Wants to run Bash'));
   });
 }

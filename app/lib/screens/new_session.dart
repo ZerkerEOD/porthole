@@ -473,7 +473,7 @@ class NewSessionScreenState extends State<NewSessionScreen> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                TextField(controller: _prompt, minLines: 2, maxLines: 6, decoration: const InputDecoration(labelText: 'First prompt (optional)', border: OutlineInputBorder())),
+                TextField(controller: _prompt, minLines: 2, maxLines: 6, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'First prompt (optional)', border: OutlineInputBorder())),
                 if (_canAttach) ...[
                   const SizedBox(height: 8),
                   if (_files.isNotEmpty)

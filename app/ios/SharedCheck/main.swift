@@ -14,7 +14,7 @@ struct Vectors: Decodable { let valid: [Vector]; let invalid: [Bad] }
 struct TextCase: Decodable {
     let kind, title, machine: String
     let names: Bool
-    let want_title, want_body: String
+    let want_title, want_subtitle, want_body, want_thread: String
 }
 struct TextCases: Decodable { let cases: [TextCase] }
 
@@ -74,9 +74,11 @@ check(PushEnvelope.open(sealed: Data(base64URL: vectors.valid[0].sealed)!, key: 
 check(texts.cases.count > 8, "text case count")
 for c in texts.cases {
     let t = NoticeText.push(kind: c.kind, title: c.title, machine: c.machine, names: c.names)
-    check(t == NoticeText(title: c.want_title, body: c.want_body), "text for \(c.kind), names \(c.names): got \(t.title) / \(t.body)")
+    check(t == NoticeText(title: c.want_title, body: c.want_body, subtitle: c.want_subtitle, thread: c.want_thread), "text for \(c.kind), names \(c.names): got \(t.title) / \(t.subtitle) / \(t.body) / \(t.thread)")
 }
-check(NoticeText.push(kind: "done", title: nil, machine: nil, names: true) == NoticeText(title: "Session", body: "finished and is waiting for you"), "nil title and machine")
+check(NoticeText.push(kind: "done", title: nil, machine: nil, names: true) == NoticeText(title: "Session", body: "finished and is waiting for you", subtitle: "", thread: "porthole"), "nil title and machine")
+check(NoticeText.push(kind: "done", title: "a", machine: "desk", names: true).thread != NoticeText.push(kind: "done", title: "a", machine: "attic", names: true).thread, "two machines, two stacks")
+check(NoticeText.push(kind: "done", title: "a", machine: "desk", names: true).thread == NoticeText.push(kind: "input", title: "b", machine: "desk", names: true).thread, "two sessions of a machine, one stack")
 
 // What the app writes for the extension round-trips, and bad keys are dropped.
 let shared = PushShared(keys: [unhex(vectors.valid[0].key).base64EncodedString(), "AAAA", "not base64"], names: false)

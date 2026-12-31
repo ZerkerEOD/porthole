@@ -14,7 +14,7 @@ void main() {
   /// A watcher in the background whose notices land in [shown].
   (AttentionWatcher, List<(String, String)>) watcher() {
     final shown = <(String, String)>[];
-    final w = AttentionWatcher(AppStore(), show: ({required id, required title, required body, sessionKey, urgent = false}) => shown.add((id, body)))..foreground = false;
+    final w = AttentionWatcher(AppStore(), show: ({required id, required title, required body, subtitle = '', thread, sessionKey, urgent = false}) => shown.add((id, body)))..foreground = false;
     return (w, shown);
   }
 
@@ -91,7 +91,11 @@ void main() {
   testWidgets('with session names off a live alert names neither the session nor the machine', (tester) async {
     var names = false;
     final shown = <(String, String)>[];
-    final w = AttentionWatcher(AppStore(), names: () => names, show: ({required id, required title, required body, sessionKey, urgent = false}) => shown.add((title, body)))..foreground = false;
+    final placed = <(String, String)>[];
+    final w = AttentionWatcher(AppStore(), names: () => names, show: ({required id, required title, required body, subtitle = '', thread, sessionKey, urgent = false}) {
+      shown.add((title, body));
+      placed.add((subtitle, thread ?? ''));
+    })..foreground = false;
     final c = FakeClient();
     c.inject('hello', {'name': 'desk', 'version': '1', 'sessions': [session('claude:a')]});
     await c.subscribe('claude:a');
@@ -99,6 +103,7 @@ void main() {
     c.inject('session.upsert', session('claude:a', status: 'waiting_input'));
     w.check(c);
     expect(shown, [('Porthole', 'A session is waiting for your input')]);
+    expect(placed, [('', 'porthole')], reason: 'with names off nothing says which machine, the stack included');
 
     // Turned on again, the next alert carries the names as before.
     names = true;
@@ -107,7 +112,10 @@ void main() {
     c.inject('session.upsert', session('claude:a', status: 'waiting_input'));
     w.check(c);
     expect(shown.last.$2, 'Waiting for your input');
-    expect(shown.last.$1, endsWith(' · desk'));
+    // The machine has its own line and names the stack every session of
+    // that machine goes into.
+    expect(shown.last.$1, isNot(contains('desk')));
+    expect(placed.last, ('desk', 'porthole.machine.desk'));
     expect(shown.last.$1, isNot('Porthole'));
     await tester.pump(const Duration(seconds: 6));
   });

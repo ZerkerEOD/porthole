@@ -41,6 +41,18 @@ Daemon:
 
 App, next build:
 
+- **Notifications stack per machine.** Every session was a notification
+  thread of its own, so the notifications of five waiting sessions were five
+  separate entries and never a group. They now fold into one stack per
+  machine, and the machine has a line of its own under the session's title
+  (it used to trail the title, where a long title cut it off). A newer
+  notification for a session still takes the place of its older one. With
+  **Show session names** off there is one stack and no machine in it.
+- **The keyboard capitalises sentences in the chat box.** No field asked the
+  keyboard for capitals, so on iOS every sentence started in lower case. The
+  message box, the first prompt of a new session and a typed answer or note
+  on a question now ask for them. The row under the terminal view, a
+  command's window and the password entry are left exactly as typed.
 - A session that is waiting for its first message is not taken for another
   agent's session in the same terminal session. The app looked for the real
   session behind such a placeholder by the terminal session's name as well

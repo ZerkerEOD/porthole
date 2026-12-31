@@ -379,6 +379,8 @@ void main() {
       await _pumpNewSession(tester, {'features': {'claude': true, 'codex': true}});
       final prompt = find.widgetWithText(TextField, 'First prompt (optional)');
       await tester.scrollUntilVisible(prompt, 100, scrollable: find.byType(Scrollable).first);
+      // A prompt is prose: the keyboard starts its sentences with a capital.
+      expect(tester.widget<TextField>(prompt).textCapitalization, TextCapitalization.sentences);
       await tester.showKeyboard(prompt);
       await tester.pump();
       expect(tester.testTextInput.isVisible, isTrue);

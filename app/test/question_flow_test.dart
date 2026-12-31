@@ -76,6 +76,8 @@ void main() {
   testWidgets('one page per question, Next gated on an answer, review with Edit', (tester) async {
     final c = await pumpFlow(tester, questionJson(two: true));
     expect(find.text('Question 1 of 2'), findsOneWidget);
+    // A typed answer is prose: the keyboard starts it with a capital.
+    expect(tester.widget<TextField>(otherSingle).textCapitalization, TextCapitalization.sentences);
     expect(find.text('Transport'), findsOneWidget);
     expect(find.text('Select one'), findsOneWidget);
     expect(find.text('Keeps one socket open'), findsOneWidget);

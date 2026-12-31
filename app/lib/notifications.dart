@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'notice_text.dart';
+
 class Notifier {
   Notifier._();
   static final Notifier instance = Notifier._();
@@ -50,7 +52,11 @@ class Notifier {
     return false;
   }
 
-  Future<void> show({required String id, required String title, required String body, String? sessionKey, bool urgent = false}) async {
+  /// Shows a notification. [subtitle] is the line under the title (the
+  /// machine); [thread] is what the phone stacks it with, one stack per
+  /// machine. [id] stays the session, so a newer notice for a session takes
+  /// the place of its older one.
+  Future<void> show({required String id, required String title, required String body, String subtitle = '', String? thread, String? sessionKey, bool urgent = false}) async {
     if (!_ready) return;
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
@@ -60,8 +66,9 @@ class Notifier {
         importance: urgent ? Importance.high : Importance.defaultImportance,
         priority: urgent ? Priority.high : Priority.defaultPriority,
         category: urgent ? AndroidNotificationCategory.alarm : null,
+        subText: subtitle.isEmpty ? null : subtitle,
       ),
-      iOS: DarwinNotificationDetails(threadIdentifier: sessionKey ?? 'porthole', interruptionLevel: urgent ? InterruptionLevel.timeSensitive : InterruptionLevel.active),
+      iOS: DarwinNotificationDetails(subtitle: subtitle.isEmpty ? null : subtitle, threadIdentifier: thread ?? namelessThread, interruptionLevel: urgent ? InterruptionLevel.timeSensitive : InterruptionLevel.active),
     );
     await _plugin.show(id: id.hashCode & 0x7fffffff, title: title, body: body, notificationDetails: details, payload: sessionKey);
   }

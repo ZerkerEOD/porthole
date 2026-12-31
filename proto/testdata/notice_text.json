@@ -1,16 +1,17 @@
 {
-  "comment": "What a notification says for a push notice. The app (app/lib/notice_text.dart) and the iOS notification service extension (app/ios/Shared/NoticeText.swift) must both give exactly these.",
+  "comment": "What a notification says for a push notice, and the stack it goes into (one per machine; one unnamed stack when names are off or the machine is unknown). The app (app/lib/notice_text.dart) and the iOS notification service extension (app/ios/Shared/NoticeText.swift) must both give exactly these.",
   "cases": [
-    {"kind": "permission", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "needs a permission approval"},
-    {"kind": "input", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "is waiting for your input"},
-    {"kind": "done", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "finished and is waiting for you"},
-    {"kind": "error", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "hit an error"},
-    {"kind": "something new", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect · desk", "want_body": "finished and is waiting for you"},
-    {"kind": "done", "title": "", "machine": "desk", "names": true, "want_title": "Session · desk", "want_body": "finished and is waiting for you"},
-    {"kind": "done", "title": "Fix the login redirect", "machine": "", "names": true, "want_title": "Fix the login redirect", "want_body": "finished and is waiting for you"},
-    {"kind": "permission", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_body": "A session needs a permission approval"},
-    {"kind": "input", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_body": "A session is waiting for your input"},
-    {"kind": "done", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_body": "A session finished and is waiting for you"},
-    {"kind": "error", "title": "", "machine": "", "names": false, "want_title": "Porthole", "want_body": "A session hit an error"}
+    {"kind": "permission", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect", "want_subtitle": "desk", "want_body": "needs a permission approval", "want_thread": "porthole.machine.desk"},
+    {"kind": "input", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect", "want_subtitle": "desk", "want_body": "is waiting for your input", "want_thread": "porthole.machine.desk"},
+    {"kind": "done", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect", "want_subtitle": "desk", "want_body": "finished and is waiting for you", "want_thread": "porthole.machine.desk"},
+    {"kind": "error", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect", "want_subtitle": "desk", "want_body": "hit an error", "want_thread": "porthole.machine.desk"},
+    {"kind": "something new", "title": "Fix the login redirect", "machine": "desk", "names": true, "want_title": "Fix the login redirect", "want_subtitle": "desk", "want_body": "finished and is waiting for you", "want_thread": "porthole.machine.desk"},
+    {"kind": "done", "title": "", "machine": "desk", "names": true, "want_title": "Session", "want_subtitle": "desk", "want_body": "finished and is waiting for you", "want_thread": "porthole.machine.desk"},
+    {"kind": "done", "title": "Fix the login redirect", "machine": "", "names": true, "want_title": "Fix the login redirect", "want_subtitle": "", "want_body": "finished and is waiting for you", "want_thread": "porthole"},
+    {"kind": "permission", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_subtitle": "", "want_body": "A session needs a permission approval", "want_thread": "porthole"},
+    {"kind": "input", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_subtitle": "", "want_body": "A session is waiting for your input", "want_thread": "porthole"},
+    {"kind": "done", "title": "Fix the login redirect", "machine": "desk", "names": false, "want_title": "Porthole", "want_subtitle": "", "want_body": "A session finished and is waiting for you", "want_thread": "porthole"},
+    {"kind": "error", "title": "", "machine": "", "names": false, "want_title": "Porthole", "want_subtitle": "", "want_body": "A session hit an error", "want_thread": "porthole"},
+    {"kind": "permission", "title": "Another session", "machine": "attic", "names": true, "want_title": "Another session", "want_subtitle": "attic", "want_body": "needs a permission approval", "want_thread": "porthole.machine.attic"}
   ]
 }

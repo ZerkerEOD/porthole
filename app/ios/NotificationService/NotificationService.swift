@@ -42,11 +42,11 @@ final class NotificationService: UNNotificationServiceExtension {
             log.info("opened: kind \(notice.kind, privacy: .public), names \(shared.names, privacy: .public)")
             let text = NoticeText.push(kind: notice.kind, title: notice.title, machine: notice.machine, names: shared.names)
             content.title = text.title
+            content.subtitle = text.subtitle
             content.body = text.body
-            // One stack per session, the same one the app's own notifications use.
-            if let session = notice.session, !session.isEmpty {
-                content.threadIdentifier = session
-            }
+            // One stack per machine, the same one the app's own
+            // notifications use; the subtitle says which machine.
+            content.threadIdentifier = text.thread
         } else {
             log.info("left as sent: none of \(shared.keyData.count, privacy: .public) key(s) opens it")
         }

@@ -292,6 +292,7 @@ class _QuestionFlowScreenState extends State<QuestionFlowScreen> {
           enabled: enabled,
           minLines: 1,
           maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
           onChanged: (t) {
             setState(() {
               t.isEmpty ? _draft.other.remove(i) : _draft.other[i] = t;
@@ -309,6 +310,7 @@ class _QuestionFlowScreenState extends State<QuestionFlowScreen> {
               enabled: enabled,
               minLines: 1,
               maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
               onChanged: (t) {
                 setState(() => t.isEmpty ? _draft.notes.remove(i) : _draft.notes[i] = t);
                 _save();

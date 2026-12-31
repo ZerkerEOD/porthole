@@ -26,15 +26,26 @@ The app fetches the details from your machine when you open it. See
 
 ## What a notification says
 
-A notification names the session and the machine, and says what it needs:
+A notification names the session, then the machine on a line of its own,
+and says what the session needs:
 
-> **Fix the login redirect · desk**<br>
+> **Fix the login redirect**<br>
+> **desk**<br>
 > needs a permission approval
+
+**One stack per machine.** The phone folds the notifications of a machine
+into one stack; the newest is on top, with the machine on its second line,
+and tapping the stack opens it to one line per session. Two machines make
+two stacks. A session has one notification at a time: a newer one takes the
+place of its older one, so a session that needed an approval and has since
+finished shows "finished", not both. App builds up to 1.4.1 (27) made every
+session a stack of its own, so nothing ever folded together.
 
 **Settings → Show session names in notifications** is on by default. Turn it
 off and a notification says only that a session needs you ("A session needs a
 permission approval"), with no title and no machine, for anyone who can see
-your lock screen. The switch changes what the phone shows; what travels is
+your lock screen; all of them then share one stack, since nothing may say
+which machine one is from. The switch changes what the phone shows; what travels is
 sealed either way. It needs app 1.2.
 
 On iOS a push that arrives while the app is closed is opened by a small
@@ -44,6 +55,12 @@ fixed text, "A session needs your attention":
 - the phone has been restarted and not unlocked since (the key is not
   readable until the first unlock);
 - the app is older than 1.2.
+
+Such a notification is not in its machine's stack either: the phone could
+not read which machine it is from.
+
+On Android the machine is in the notification's header line. Android folds
+the notifications of an app together by itself once there are four.
 
 Tapping a notification opens the session it is about.
 
