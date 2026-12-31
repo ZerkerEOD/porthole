@@ -1271,15 +1271,25 @@ list of phones: the push token travels inside the grant the daemon presents.
 The app fetches the details from your machine when you open it. See
 <a href="../../reference/security/">Security</a> for the relay's place in the model.</p>
 <h2 id="what-a-notification-says">What a notification says<a class="headerlink" href="#what-a-notification-says" title="Permanent link">&para;</a></h2>
-<p>A notification names the session and the machine, and says what it needs:</p>
+<p>A notification names the session, then the machine on a line of its own,
+and says what the session needs:</p>
 <blockquote>
-<p><strong>Fix the login redirect · desk</strong><br>
+<p><strong>Fix the login redirect</strong><br>
+<strong>desk</strong><br>
 needs a permission approval</p>
 </blockquote>
+<p><strong>One stack per machine.</strong> The phone folds the notifications of a machine
+into one stack; the newest is on top, with the machine on its second line,
+and tapping the stack opens it to one line per session. Two machines make
+two stacks. A session has one notification at a time: a newer one takes the
+place of its older one, so a session that needed an approval and has since
+finished shows "finished", not both. App builds up to 1.4.1 (27) made every
+session a stack of its own, so nothing ever folded together.</p>
 <p><strong>Settings → Show session names in notifications</strong> is on by default. Turn it
 off and a notification says only that a session needs you ("A session needs a
 permission approval"), with no title and no machine, for anyone who can see
-your lock screen. The switch changes what the phone shows; what travels is
+your lock screen; all of them then share one stack, since nothing may say
+which machine one is from. The switch changes what the phone shows; what travels is
 sealed either way. It needs app 1.2.</p>
 <p>On iOS a push that arrives while the app is closed is opened by a small
 extension inside the app, on the phone. Two cases still show the relay's own
@@ -1289,6 +1299,10 @@ fixed text, "A session needs your attention":</p>
   readable until the first unlock);</li>
 <li>the app is older than 1.2.</li>
 </ul>
+<p>Such a notification is not in its machine's stack either: the phone could
+not read which machine it is from.</p>
+<p>On Android the machine is in the notification's header line. Android folds
+the notifications of an app together by itself once there are four.</p>
 <p>Tapping a notification opens the session it is about.</p>
 <h2 id="use-the-hosted-relay">Use the hosted relay<a class="headerlink" href="#use-the-hosted-relay" title="Permanent link">&para;</a></h2>
 <p>A hosted relay runs at <code>relay.zerkersec.io</code>. Supporters get a personal relay

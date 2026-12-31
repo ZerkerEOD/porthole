@@ -1819,6 +1819,17 @@ session has not used yet, while a prompt sent from the app runs on the
 recorded one. The line under the title in the app is the recorded one.</p>
 <p>A session OpenCode moved to a worktree stays the session of the window it
 was started in, and is asked about in the folder it moved to.</p>
+<p><strong>The session is the one its window shows.</strong> OpenCode keeps several
+sessions open as tabs in one window, and the daemon reads the row of tabs
+to know which one that window is on. A slash command is typed into the
+window, so it does there what it does at the keyboard. <code>/new</code> and <code>/clear</code>
+leave the session for one that does not exist yet: the app moves to a "New
+OpenCode session" with you, the session you left goes to the history, and
+your next message starts the new one. Switch to another tab at the machine
+and the app's session for that window follows. A window whose tabs cannot
+be read (another view covers them) is taken to be where it was. The row is
+read as OpenCode 2.6 draws it; where the daemon cannot read it at all, it
+works out the session from when each was last active, as before.</p>
 <p><strong>It fronts other services.</strong> A model is named <code>service/model</code>
 (<code>venice/…</code>, <code>openrouter/…</code>, or a provider of your own from
 <code>opencode.jsonc</code>), and the app lists models under the service that runs
@@ -2307,6 +2318,23 @@ to the agent.</p>
 <p>Both actions run with your account on the machine, exactly as typing into
 the terminal would; the daemon logs every run with the device that asked
 and the exit code, and <code>porthole status</code> lists the last ten.</p>
+<p><strong>Typing into the window.</strong> With <strong>Open window</strong> on screen, the row under
+it types a line into the command's window and presses Enter, and the key
+bar presses keys there (Enter, Ctrl-C, the arrows, <code>y</code>, <code>n</code>): enough to
+answer a "yes/no" from <code>ssh</code> or to stop a pager. None of it goes to the
+agent, and no draft is kept.</p>
+<p>A command that asks for a password (<code>sudo</code>, <code>ssh</code>) writes its prompt to the
+terminal, not to its output, so the card shows no prompt. The daemon sees
+that the window is reading a line it does not show, and the card says
+<strong>Waiting for a password</strong> with <strong>Enter password</strong>; the key button beside
+the input row opens the same entry. What you type there is hidden, is sent
+once and is kept nowhere. The daemon types it only while the window is
+still reading a hidden line and refuses otherwise, since a password typed
+at any other moment would appear in the window, in the saved output and in
+what is sent to the agent. <strong>Run with !</strong> cannot be given a password at
+all: Claude Code runs that command without a terminal. Use <strong>Run in a
+window</strong> for a command that will ask. How the password travels is in
+<a href="../../reference/security/#what-a-phone-can-do">Security</a>.</p>
 <p>Runs are written to disk, so a command that restarts the daemon itself (a
 rebuild followed by <code>porthole install</code>) is picked up by the new daemon: it
 finishes the card, sends the output to the session if you asked for it, and

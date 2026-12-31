@@ -958,6 +958,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#041-2026-12-28" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1131,6 +1142,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#041-2026-12-28" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1231,6 +1253,71 @@
 <p>Releases of the daemon are on <a href="https://github.com/ZerkerEOD/porthole/releases">GitHub</a>.
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.</p>
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<p>Daemon:</p>
+<ul>
+<li><strong>OpenCode: <code>/new</code> and <code>/clear</code> from the app start a new session.</strong> The
+  command was typed into OpenCode's window and worked there, but the daemon
+  went on taking the window for the session it had shown: the app stayed on
+  it, and the next message was sent to the session you had just left. The
+  daemon now reads the window's row of tabs. A window on "New session" is
+  shown as a new OpenCode session, the app moves to it, and your next
+  message starts it. Changing tabs at the machine is followed the same way.</li>
+<li><strong>OpenCode: a session started from the app with a model or a mode is
+  opened in its window again.</strong> OpenCode 2.6 searches its session list by
+  title, and the session the daemon has just made has none: the window
+  stayed on "New session" while the session ran. It is now picked by its row
+  in the list. When that fails the daemon's log says so; it used to be
+  silent.</li>
+<li><code>/clear</code> is among the slash commands offered for an OpenCode session.</li>
+<li><strong>A command's window can be typed into, and given a password.</strong> <strong>Run in
+  a window</strong> was view-only from the app: a <code>sudo</code> or an <code>ssh</code> that asked for
+  a password, or for a "yes", could only be answered at the machine. With
+  the app below, the window takes a line of text and the key bar's keys,
+  and a command that is waiting for a password says so on its card. The
+  password is typed only while the window reads a line it does not show; at
+  any other moment the daemon refuses, so it cannot end up on screen, in the
+  saved output or in what is sent to the agent. It is never an argument of a
+  process and never logged.</li>
+<li><strong>A long answer arrives whole.</strong> Every block of text sent to the app was
+  cut at 16 KB, an answer like a tool's output: a file or a brief asked for
+  in one code block came with "(truncated; full text on the machine)" and
+  could not be copied in full. An answer and a prompt now have 256 KB each,
+  for every agent. A tool's output and a model's thinking keep the 16 KB
+  limit. A session that is open in the app shows the full text after
+  <strong>Reload</strong> in its menu, or when it is opened again.</li>
+</ul>
+<p>App, next build:</p>
+<ul>
+<li><strong>Notifications stack per machine.</strong> Every session was a notification
+  thread of its own, so the notifications of five waiting sessions were five
+  separate entries and never a group. They now fold into one stack per
+  machine, and the machine has a line of its own under the session's title
+  (it used to trail the title, where a long title cut it off). A newer
+  notification for a session still takes the place of its older one. With
+  <strong>Show session names</strong> off there is one stack and no machine in it.</li>
+<li><strong>The keyboard capitalises sentences in the chat box.</strong> No field asked the
+  keyboard for capitals, so on iOS every sentence started in lower case. The
+  message box, the first prompt of a new session and a typed answer or note
+  on a question now ask for them. The row under the terminal view, a
+  command's window and the password entry are left exactly as typed.</li>
+<li>A session that is waiting for its first message is not taken for another
+  agent's session in the same terminal session. The app looked for the real
+  session behind such a placeholder by the terminal session's name as well
+  as by its pane, and in a terminal session with several panes it jumped to
+  the agent in another one. The daemon of this release keeps that name from
+  the placeholder of a new OpenCode session, so app 1.4 does not jump
+  either.</li>
+<li>The window of a running command has an input row and a working key bar,
+  and <strong>Enter password</strong> on the card and beside the input row. Needs the
+  daemon above; with an older one the window stays view-only. <strong>Run with !</strong>
+  says that it cannot take a password.</li>
+<li>A session that ran outside every repository can be resumed. The Resume
+  screen took its folder from the list of repositories the machine offers
+  for new sessions; a session started in your home folder, say, was in none
+  of them, and Resume stayed greyed out. It now shows the folder the session
+  ran in and resumes it there. The daemon always allowed this.</li>
+</ul>
 <h2 id="041-2026-12-28">0.4.1 (2026-12-28)<a class="headerlink" href="#041-2026-12-28" title="Permanent link">&para;</a></h2>
 <p>Works with every app version. Update to it if Claude Code on the machine is
 2.1.358 or newer: with an older daemon its approvals do not reach the app as
