@@ -1256,6 +1256,24 @@ Settings, About.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <p>Daemon:</p>
 <ul>
+<li><strong>Claude Code's "Trust this folder?" is a card, not a session stuck at
+  "starting".</strong> Claude Code asks it before it starts in a folder it has not
+  been told to trust, and at every start in the home folder. The daemon took
+  it for something that is not a permission prompt and showed nothing, so a
+  session started from the app in such a folder never got past "starting".
+  It is now put to you on the starting session with its two choices.</li>
+<li><strong>OpenCode: a session whose subagents are at work is working, and what a
+  subagent asks reaches the phone.</strong> A subagent OpenCode runs in the
+  background outlives the turn that started it. The daemon read only the
+  session's own state, so the session showed <strong>ready</strong> and sent its "done"
+  notification while subagents were still running. Worse, a subagent that
+  stopped at a permission prompt showed nothing at all: the prompt was in
+  the session's window only, the session read <strong>ready</strong>, and the subagent
+  waited, in one case from one evening to the next morning. The session is
+  now <strong>working</strong> while a subagent is, its strip lists the subagents with
+  their transcripts, and a subagent's permission prompt or question is
+  shown on the session, marked with the subagent's task, and answered from
+  the app. No app update is needed.</li>
 <li><strong>OpenCode: <code>/new</code> and <code>/clear</code> from the app start a new session.</strong> The
   command was typed into OpenCode's window and worked there, but the daemon
   went on taking the window for the session it had shown: the app stayed on

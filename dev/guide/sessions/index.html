@@ -1750,12 +1750,20 @@ what the CLI reports:</p>
 <td>chosen at start, changed while running; the effort is the model's variant</td>
 </tr>
 <tr>
-<td>Queued messages, <strong>Run with !</strong>, subagents, images in the transcript</td>
+<td>Queued messages, <strong>Run with !</strong>, images in the transcript</td>
 <td>yes</td>
 <td>no</td>
 <td>no</td>
 <td>no</td>
 <td>no</td>
+</tr>
+<tr>
+<td>Subagents</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>yes: which ones work for the session, their transcripts, and <a href="#opencode">what they stop to ask</a></td>
 </tr>
 <tr>
 <td>Attachments, and opening files an agent names by path</td>
@@ -1830,6 +1838,22 @@ and the app's session for that window follows. A window whose tabs cannot
 be read (another view covers them) is taken to be where it was. The row is
 read as OpenCode 2.6 draws it; where the daemon cannot read it at all, it
 works out the session from when each was last active, as before.</p>
+<p><strong>Subagents work for the session, and ask through it.</strong> A subagent OpenCode
+starts is a session of its own. One started in the background outlives the
+turn that started it: the session's own turn ends and OpenCode wakes it when
+the subagent reports back. Until then the session is <strong>working</strong>, with the
+number of subagents, and its strip lists them with their transcripts (see
+<a href="#subagents">Subagents</a>). The notification for the end of the turn waits
+until the last of them is back.</p>
+<p>A subagent that stops at a permission prompt or a question puts it to you
+in the session's window, and stands still until you answer, with everything
+that waits for it. The app shows that request on the session, marked
+<strong>Subagent:</strong> and its task, and the session reads <strong>needs approval</strong>; your
+answer goes to the subagent. The daemon before 0.4.2 looked only at what the
+session itself asked, so a session whose subagent was waiting for you read
+<strong>ready</strong>, for as long as nobody looked at the terminal.</p>
+<p>A record of a subagent that a stopped OpenCode left behind as "running" does
+not count: only work that began under the server that runs now does.</p>
 <p><strong>It fronts other services.</strong> A model is named <code>service/model</code>
 (<code>venice/…</code>, <code>openrouter/…</code>, or a provider of your own from
 <code>opencode.jsonc</code>), and the app lists models under the service that runs
@@ -2116,6 +2140,15 @@ always allow…</strong>, <strong>Yes, and switch to auto mode</strong>, <strong
 what to change</strong>. A plan's card shows the whole plan from the plan file, not
 only the part the dialog has room for. After <strong>Tell Claude what to change</strong>,
 type the change in the message box.</p>
+<p>Before Claude Code starts in a folder it has not been told to trust, it
+asks <strong>Trust this folder?</strong>, and in your home folder it asks at every start
+(its Yes there lasts for that session only). Nothing has started while that
+check is up, so a session started from the app shows it as a card on the
+session that is starting: the folder, what Claude Code says about it, and
+its two choices, <strong>No, exit</strong> and <strong>Yes, I trust this folder</strong>. Trusting a
+folder lets the files in it run code without asking, as it does at the
+keyboard. The daemon before 0.4.2 did not read this check, and such a
+session stayed "starting" until someone answered it at the terminal.</p>
 <p>For Antigravity CLI, a command that needs approval, a question from the model
 and the "Do you trust this folder?" check at the first start in a directory
 each appear as a card. <strong>Deny</strong> presses Esc, which Antigravity treats as
@@ -2394,6 +2427,9 @@ reads those files, so a session with subagents shows a strip under its title:
 "3 agents · 2 working · 190k tokens". Tap it for the list: each agent's type,
 what it was asked to do, how long it has run, tokens in and out, tool uses and
 its last line of output. Open one to read its transcript as it is written.</p>
+<p>OpenCode's subagents are listed the same way, by the agent that ran them
+(Explore, General, or one of your own) and their task, without the token
+and tool counts.</p>
 <p>Subagents run inside the session's own process and have no input of their
 own, so the agent view is read-only. To steer one, message the session;
 <strong>Message the session</strong> on the agent view puts an opening line in the

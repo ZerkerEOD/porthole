@@ -1220,6 +1220,13 @@ using another <code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code> or <code>C
 while it runs;
 add the directory to <code>profiles</code> in config.toml to watch it always. Check
 <code>porthole sessions</code>.</dd>
+<dt><strong>A session started from the app stays "starting"</strong></dt>
+<dd>The agent is waiting at something it asks before it starts. For Claude
+Code that is <strong>Trust this folder?</strong>, asked once for a folder it has not
+seen and at every start in your home folder. From daemon 0.4.2 it is a
+card on the starting session. With an older daemon, open the terminal
+the session was started in on the machine (its session is named
+<code>ph-claude-</code> and an id) and answer it there.</dd>
 <dt><strong>An OpenCode session is missing</strong></dt>
 <dd>OpenCode's sessions are read from <code>~/.local/share/opencode/opencode.db</code>.
 OpenCode started from a wrapper (a sandbox, for one) keeps its database
