@@ -118,6 +118,9 @@ func (f *follower) pump() (fresh []transcript.Event, reset bool, err error) {
 	return fresh, reset, err
 }
 
+// pageTextMax bounds the text of the prompts and answers in one page.
+const pageTextMax = 4 << 20
+
 // page returns up to limit events with Seq < before (before<=0 means latest).
 func (f *follower) page(before int64, limit int) (out []transcript.Event, hasMore bool) {
 	f.mu.Lock()
@@ -143,6 +146,17 @@ func (f *follower) page(before int64, limit int) (out []transcript.Event, hasMor
 	start := end - limit
 	if start < 0 {
 		start = 0
+	}
+	// A prompt or an answer may be a quarter of a megabyte: a page is also
+	// bounded by how much text it carries, newest first, and never empty.
+	// What does not fit is the next page.
+	size := 0
+	for i := end - 1; i >= start; i-- {
+		size += len(f.events[i].Text)
+		if size > pageTextMax && i < end-1 {
+			start = i + 1
+			break
+		}
 	}
 	out = append([]transcript.Event(nil), f.events[start:end]...)
 	hasMore = start > 0 || (len(f.events) > 0 && f.events[0].Seq > 1)

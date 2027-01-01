@@ -207,8 +207,9 @@ func (c *Client) SendSecret(ctx context.Context, paneID, text string) error {
 		return err
 	}
 	if _, err := c.run(ctx, "paste-buffer", "-d", "-b", buf, "-t", paneID); err != nil {
-		// Not pasted, so not deleted either: it must not stay.
-		_, _ = c.run(ctx, "delete-buffer", "-b", buf)
+		// Not pasted, so not deleted either: it must not stay. The
+		// caller's time may be what ran out, so this does not depend on it.
+		_, _ = c.run(context.Background(), "delete-buffer", "-b", buf)
 		return err
 	}
 	time.Sleep(enterPause)
