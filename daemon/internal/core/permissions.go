@@ -237,14 +237,15 @@ func (b *permissionBroker) IsRecovered(id string) bool {
 }
 
 // optionFor maps allow/deny onto a recovered dialog's options: the first
-// "Yes" for allow; "No" for deny, or -1 when the dialog has no plain No (the
-// plan dialog), which the caller answers with Esc.
+// "Yes" for allow; "No" for deny (the folder trust check words it "No,
+// exit"), or -1 when the dialog has no plain No (the plan dialog), which
+// the caller answers with Esc.
 func optionFor(opts []string, behavior string) (int, error) {
 	for i, o := range opts {
 		if behavior == "allow" && strings.HasPrefix(o, "Yes") {
 			return i, nil
 		}
-		if behavior == "deny" && o == "No" {
+		if behavior == "deny" && (o == "No" || o == "No, exit") {
 			return i, nil
 		}
 	}

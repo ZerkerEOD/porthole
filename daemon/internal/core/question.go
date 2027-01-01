@@ -44,7 +44,11 @@ const (
 	dialogFooter = "esc to cancel"
 )
 
-var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+// ansiRe matches what a capture carries besides text: the sequences that
+// style it, and the ones that make a stretch of it a link (an operating
+// system command, ended by a bell or by the string terminator), whose
+// address would otherwise be read as words on the screen.
+var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)")
 
 // stripANSI removes CSI sequences from captured text.
 func stripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }

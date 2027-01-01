@@ -67,6 +67,14 @@ Start with `porthole doctor` and `porthole status` on the machine. Daemon logs: 
     add the directory to `profiles` in config.toml to watch it always. Check
     `porthole sessions`.
 
+**A session started from the app stays "starting"**
+:   The agent is waiting at something it asks before it starts. For Claude
+    Code that is **Trust this folder?**, asked once for a folder it has not
+    seen and at every start in your home folder. From daemon 0.4.2 it is a
+    card on the starting session. With an older daemon, open the terminal
+    the session was started in on the machine (its session is named
+    `ph-claude-` and an id) and answer it there.
+
 **An OpenCode session is missing**
 :   OpenCode's sessions are read from `~/.local/share/opencode/opencode.db`.
     OpenCode started from a wrapper (a sandbox, for one) keeps its database

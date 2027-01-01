@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -211,6 +212,89 @@ func (r *Registry) plansDirs(s Session) []string {
 	return out
 }
 
+// The check the CLI makes before it starts in a folder it has not been told
+// to trust. In the home folder it makes it at every start.
+const (
+	trustTitle = "Trust this folder?"
+	trustTool  = "Trust this folder"
+)
+
+var (
+	trustOptionRe = regexp.MustCompile(`^\s*(❯\s*)?(\S.*\S)\s*$`)
+	learnMoreRe   = regexp.MustCompile(`\s*Learn more\b.*$`)
+)
+
+// parseTrustDialog reads the folder trust check: its title, the folder,
+// what the CLI says about trusting it, and its two choices, which carry no
+// numbers and of which the first, "No, exit", is the one selected. Nothing
+// has started while it is up: a session started from the app stays
+// "starting" until it is answered, so it is put to the person like any
+// other prompt. It is read only with the pointer on the first choice, which
+// is where the keys that answer it count from.
+func parseTrustDialog(lines []string) (d permDialog, ok bool) {
+	footer := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		hs := hints(lines[i])
+		if slices.Contains(hs, "enter to confirm") && slices.Contains(hs, "esc to cancel") {
+			footer = i
+			break
+		}
+	}
+	title := -1
+	for i := footer - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) == trustTitle {
+			title = i
+			break
+		}
+	}
+	if footer < 0 || title < 0 {
+		return d, false
+	}
+	// The choices are the last block of lines above the hints.
+	end := footer - 1
+	for end > title && strings.TrimSpace(lines[end]) == "" {
+		end--
+	}
+	first := end
+	for first-1 > title && strings.TrimSpace(lines[first-1]) != "" {
+		first--
+	}
+	var opts []string
+	for i := first; i <= end; i++ {
+		m := trustOptionRe.FindStringSubmatch(lines[i])
+		if m == nil || (m[1] != "") != (i == first) {
+			return d, false
+		}
+		opts = append(opts, collapse(m[2]))
+	}
+	yes := 0
+	for _, o := range opts {
+		if strings.HasPrefix(o, "Yes") {
+			yes++
+		}
+	}
+	if len(opts) < 2 || len(opts) > 4 || yes != 1 {
+		return d, false
+	}
+	// Between the title and the choices: the folder, then what the CLI
+	// says about it.
+	var said []string
+	for i := title + 1; i < first; i++ {
+		if l := collapse(learnMoreRe.ReplaceAllString(lines[i], "")); l != "" {
+			if d.Detail == "" {
+				d.Detail = l
+				continue
+			}
+			said = append(said, l)
+		}
+	}
+	if d.Detail == "" || len(said) > maxWhyLines {
+		return d, false
+	}
+	d.Tool, d.Prompt, d.Options, d.Description = trustTool, trustTitle, opts, strings.Join(said, " ")
+	return d, true
+}
+
 // selectHints end the key hints of the CLI's other dialogs (a question, the
 // folder trust prompt), which also offer "esc to cancel".
 var selectHints = []string{" to navigate", " to select", " to confirm", " to toggle", " to switch"}
@@ -242,6 +326,9 @@ func parsePermissionDialog(raw []string) (d permDialog, ok bool) {
 	lines := make([]string, len(raw))
 	for i, l := range raw {
 		lines[i] = strings.TrimRight(strings.ReplaceAll(stripANSI(l), " ", " "), " ")
+	}
+	if t, ok := parseTrustDialog(lines); ok {
+		return t, true
 	}
 	footer := -1
 	for i := len(lines) - 1; i >= 0; i-- {

@@ -402,6 +402,16 @@ what to change**. A plan's card shows the whole plan from the plan file, not
 only the part the dialog has room for. After **Tell Claude what to change**,
 type the change in the message box.
 
+Before Claude Code starts in a folder it has not been told to trust, it
+asks **Trust this folder?**, and in your home folder it asks at every start
+(its Yes there lasts for that session only). Nothing has started while that
+check is up, so a session started from the app shows it as a card on the
+session that is starting: the folder, what Claude Code says about it, and
+its two choices, **No, exit** and **Yes, I trust this folder**. Trusting a
+folder lets the files in it run code without asking, as it does at the
+keyboard. The daemon before 0.4.2 did not read this check, and such a
+session stayed "starting" until someone answered it at the terminal.
+
 For Antigravity CLI, a command that needs approval, a question from the model
 and the "Do you trust this folder?" check at the first start in a directory
 each appear as a card. **Deny** presses Esc, which Antigravity treats as

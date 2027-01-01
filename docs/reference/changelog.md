@@ -8,6 +8,12 @@ Settings, About.
 
 Daemon:
 
+- **Claude Code's "Trust this folder?" is a card, not a session stuck at
+  "starting".** Claude Code asks it before it starts in a folder it has not
+  been told to trust, and at every start in the home folder. The daemon took
+  it for something that is not a permission prompt and showed nothing, so a
+  session started from the app in such a folder never got past "starting".
+  It is now put to you on the starting session with its two choices.
 - **OpenCode: a session whose subagents are at work is working, and what a
   subagent asks reaches the phone.** A subagent OpenCode runs in the
   background outlives the turn that started it. The daemon read only the
