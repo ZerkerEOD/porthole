@@ -1,9 +1,7 @@
-- OpenCode sessions: read them, answer their permission requests with OpenCode's own three choices, switch between Build and Plan, and pick a model under the service that runs it.
-- The model has a line of its own under a session's title. Tap it to change the model.
-- Agents of your own: Claude Code run from another home, for instance against your own model server, is listed as its own agent with its name, colour and history.
-- Accounts & usage shows who is signed in to Claude Code, token counts for each agent by day and by model, and a cost where one is known.
-- Code blocks wrap at the edge of the screen. A button on each block, and a switch in Settings, bring back lines that scroll sideways.
-- Working sessions keep their places, and Ready sessions are in the order they finished.
-- A question that can only be answered at the computer opens to read and says so.
-- Interrupt stops a turn through the computer where it can.
-- OpenCode, agents of your own and token counts need daemon 0.4.0 on your computer.
+- Type into a command's window: answer a yes or no, press keys, and enter a password when a command asks for one. The password goes into a hidden field and is typed only while the command is reading a hidden line.
+- Notifications are stacked per computer, with the computer's name on a line of its own.
+- The keyboard starts sentences with a capital in the message box.
+- Resume a session that ran outside your repositories, in the folder it ran in.
+- OpenCode: /new and /clear start a new session and the app follows it. Subagents are listed, keep their session working, and what they ask for appears on the session. Long answers arrive whole.
+- Claude Code's "Trust this folder?" check appears as a card when a session is starting.
+- Typing into a command's window, OpenCode subagents and the trust card need daemon 0.4.2 on your computer.

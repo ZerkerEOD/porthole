@@ -6,6 +6,14 @@ Settings, About.
 
 ## Unreleased
 
+## 0.4.2 (2027-01-01)
+
+Works with every app version. Update to it if you run OpenCode with
+subagents, or start Claude Code sessions from the app in your home folder or
+in folders Claude Code has not seen: with an older daemon a subagent's
+permission prompt does not reach the app, and such a start stays
+"starting". The app changes below arrive with app 1.4.2.
+
 Daemon:
 
 - **Claude Code's "Trust this folder?" is a card, not a session stuck at
@@ -57,7 +65,14 @@ Daemon:
   limit. A session that is open in the app shows the full text after
   **Reload** in its menu, or when it is opened again.
 
-App, next build:
+- From the security review before this release:
+    - A page of a transcript is bounded by the text it carries (4 MB) as
+      well as by its count, now that a prompt or an answer may be 256 KB.
+      What does not fit is the next page.
+    - A password that could not be pasted into a tmux window is dropped
+      from tmux whatever ended the call, a timeout included.
+
+App 1.4.2:
 
 - **Notifications stack per machine.** Every session was a notification
   thread of its own, so the notifications of five waiting sessions were five

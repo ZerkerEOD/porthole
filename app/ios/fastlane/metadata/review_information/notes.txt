@@ -19,7 +19,7 @@ Until a computer is paired, the first screen explains that the app needs the dae
 
 Notification service extension: a push is encrypted end to end between the user's computer and the phone, so the relay sends a generic alert. The extension decrypts it on the device and puts the session's name and what it needs into the alert. It makes no network requests and stores nothing. Settings > "Show session names in notifications" (on by default) turns the names off; the demo shows both with the notification of step 6.
 
-New in 1.4, all of it in the demo: sessions of one more tool (OpenCode) and of an agent the user set up on their own computer; a line under a session's title that shows its model and opens the model list; token counts under Accounts & usage (in the menu beside a machine's name); code blocks that wrap. No new permission, entitlement, purchase or network destination.
+New in 1.4.2: notifications are grouped per computer, with its name on a line of its own; the message box capitalises sentences; a command running on the user's own computer can be typed into, a password through a hidden field, sent only to that computer and never stored (this needs a computer and is not in the demo). No new permission, entitlement, purchase or network destination.
 
 Permissions: camera for scanning the daemon's pairing QR code and taking a photo to attach to a message; photo library for attaching a photo or video; notifications for prompts.
 
