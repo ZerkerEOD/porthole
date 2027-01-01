@@ -149,7 +149,24 @@ type store struct {
 	gen      string
 	sessions map[string]*row
 	order    []*row // newest first
+	// children are the sessions a session started (its subagents), oldest
+	// first, and jobs the background work it is recorded as waiting for.
+	children map[string][]*row
+	jobs     map[string][]job
 }
+
+// job is background work a session started and has not had the result of:
+// a subagent, which is a session of its own (Child), or a shell command.
+// The CLI drops the record when the work reports back, so one that is
+// still there is still expected. It also stays when the server that ran it
+// is gone; see live.
+type job struct {
+	Owner, Child, Kind, Title string
+	Created, Updated          int64 // unix milliseconds
+}
+
+// jobSubagent is the kind of a job that is a subagent.
+const jobSubagent = "subagent"
 
 var (
 	storesMu sync.Mutex
@@ -334,8 +351,56 @@ func (s *store) snapshot() (map[string]*row, []*row, error) {
 		return nil, nil, err
 	}
 	sort.SliceStable(order, func(i, j int) bool { return order[i].lastActive().After(order[j].lastActive()) })
-	s.gen, s.sessions, s.order = gen, sessions, order
+	children := map[string][]*row{}
+	for _, r := range order {
+		if r.ParentID != "" {
+			children[r.ParentID] = append(children[r.ParentID], r)
+		}
+	}
+	for _, c := range children {
+		sort.SliceStable(c, func(i, j int) bool { return c[i].Created < c[j].Created })
+	}
+	s.gen, s.sessions, s.order, s.children, s.jobs = gen, sessions, order, children, readJobs(ctx, s.db, sessions)
 	return sessions, order, nil
+}
+
+// readJobs reads the background work the database records as running. A
+// database from before the CLI kept such records has none, which is not an
+// error: its sessions are read as before.
+func readJobs(ctx context.Context, db *sql.DB, sessions map[string]*row) map[string][]job {
+	rows, err := db.QueryContext(ctx, `select session_id, coalesce(child_session_id,''), kind, coalesce(title,''), time_created, time_updated
+		from job where status = 'running' order by time_created limit ?`, maxJobs)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := map[string][]job{}
+	for rows.Next() {
+		var j job
+		if err := rows.Scan(&j.Owner, &j.Child, &j.Kind, &j.Title, &j.Created, &j.Updated); err != nil {
+			continue
+		}
+		if sessions[j.Owner] == nil || (j.Child != "" && !sessionID.MatchString(j.Child)) {
+			continue
+		}
+		out[j.Owner] = append(out[j.Owner], j)
+	}
+	return out
+}
+
+// maxJobs bounds how many records of background work are read.
+const maxJobs = 500
+
+// family returns the subagents and the background work of every session,
+// as of the last snapshot. Neither map is to be modified.
+func (s *store) family() (all map[string]*row, children map[string][]*row, jobs map[string][]job, err error) {
+	all, _, err = s.snapshot()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return all, s.children, s.jobs, nil
 }
 
 // session returns one session's row.

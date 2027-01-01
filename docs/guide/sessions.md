@@ -23,7 +23,8 @@ what the CLI reports:
 | Multiple-choice questions | answered on the phone for controllable sessions; shown to read for a read-only one | in the terminal view | yes, for controllable sessions | in the terminal view | for any session |
 | Permission mode | chosen at start, changed while running | none | chosen at start, changed while running | chosen at start, changed while running | its agents, Build and Plan: chosen at start, changed while running |
 | Model and effort | chosen at start, changed while running | chosen at start | chosen at start | chosen at start | chosen at start, changed while running; the effort is the model's variant |
-| Queued messages, **Run with !**, subagents, images in the transcript | yes | no | no | no | no |
+| Queued messages, **Run with !**, images in the transcript | yes | no | no | no | no |
+| Subagents | yes | no | no | no | yes: which ones work for the session, their transcripts, and [what they stop to ask](#opencode) |
 | Attachments, and opening files an agent names by path | yes | yes | yes | yes | yes |
 | Account and usage | the login and token counts; allowances with the status line or claude-swap | live rate limits | live limits per model group | live plan quotas, with the GitHub CLI | token counts and the cost OpenCode recorded, by service and model |
 
@@ -89,6 +90,25 @@ and the app's session for that window follows. A window whose tabs cannot
 be read (another view covers them) is taken to be where it was. The row is
 read as OpenCode 2.6 draws it; where the daemon cannot read it at all, it
 works out the session from when each was last active, as before.
+
+**Subagents work for the session, and ask through it.** A subagent OpenCode
+starts is a session of its own. One started in the background outlives the
+turn that started it: the session's own turn ends and OpenCode wakes it when
+the subagent reports back. Until then the session is **working**, with the
+number of subagents, and its strip lists them with their transcripts (see
+[Subagents](#subagents)). The notification for the end of the turn waits
+until the last of them is back.
+
+A subagent that stops at a permission prompt or a question puts it to you
+in the session's window, and stands still until you answer, with everything
+that waits for it. The app shows that request on the session, marked
+**Subagent:** and its task, and the session reads **needs approval**; your
+answer goes to the subagent. The daemon before 0.4.2 looked only at what the
+session itself asked, so a session whose subagent was waiting for you read
+**ready**, for as long as nobody looked at the terminal.
+
+A record of a subagent that a stopped OpenCode left behind as "running" does
+not count: only work that began under the server that runs now does.
 
 **It fronts other services.** A model is named `service/model`
 (`venice/…`, `openrouter/…`, or a provider of your own from
@@ -680,6 +700,10 @@ reads those files, so a session with subagents shows a strip under its title:
 "3 agents · 2 working · 190k tokens". Tap it for the list: each agent's type,
 what it was asked to do, how long it has run, tokens in and out, tool uses and
 its last line of output. Open one to read its transcript as it is written.
+
+OpenCode's subagents are listed the same way, by the agent that ran them
+(Explore, General, or one of your own) and their task, without the token
+and tool counts.
 
 Subagents run inside the session's own process and have no input of their
 own, so the agent view is read-only. To steer one, message the session;

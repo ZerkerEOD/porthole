@@ -132,12 +132,43 @@ func clipAsk(s string) string {
 // Asks implements provider.Remote: the permission requests and the question
 // the session waits on, as its server lists them. Neither is in the
 // database while it is open.
+//
+// What a subagent of the session asks is listed with it: the CLI puts it to
+// the person in the session's own window, and the subagent, with everything
+// that waits for it, stands still until it is answered.
 func (Provider) Asks(ctx context.Context, t provider.Target) ([]provider.Ask, error) {
 	ep, err := endpointOf(t.PID)
 	if err != nil {
 		return nil, err
 	}
-	path, err := sessionPath(t.SessionID, "/permission")
+	out, err := asksOf(ctx, ep, t.SessionID, t.Ref, "")
+	if err != nil {
+		return out, err
+	}
+	dbPath, _, _, _, _, at, _ := workingFor(t.Ref)
+	own := map[string]string{}
+	for i, a := range at {
+		if i >= maxSubagents {
+			break
+		}
+		// One that cannot be asked about leaves the rest as they are.
+		asks, err := asksOf(ctx, ep, a.row.ID, ref(dbPath, a.row.ID), firstNonEmpty(a.row.Title, a.row.Agent, "subagent"))
+		if err != nil {
+			continue
+		}
+		for _, k := range asks {
+			own[k.ID] = a.row.ID
+		}
+		out = append(out, asks...)
+	}
+	noteOwners(t.SessionID, own)
+	return out, nil
+}
+
+// asksOf lists what one session waits on. from names the subagent it is,
+// for a request that is not the session's own.
+func asksOf(ctx context.Context, ep *endpoint, session, sessionRef, from string) ([]provider.Ask, error) {
+	path, err := sessionPath(session, "/permission")
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +177,10 @@ func (Provider) Asks(ctx context.Context, t provider.Target) ([]provider.Ask, er
 	}
 	if err := ep.call(ctx, http.MethodGet, path, nil, &perms); err != nil {
 		return nil, notFoundIsNone(err)
+	}
+	by := ""
+	if from != "" {
+		by = "Subagent: " + from
 	}
 	var out []provider.Ask
 	for _, p := range perms.Data {
@@ -156,10 +191,14 @@ func (Provider) Asks(ctx context.Context, t provider.Target) ([]provider.Ask, er
 		if len(p.Save) > 0 {
 			always += " " + strings.Join(p.Save, ", ") + " in this project"
 		}
-		detail := firstNonEmpty(p.command(t.Ref), strings.Join(p.Resources, "\n"))
-		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: clipAsk(p.Message), Detail: clipAsk(detail), Options: []string{"Allow once", clipAsk(always), "Reject"}, Allow: optionOnce, Deny: optionReject})
+		detail := firstNonEmpty(p.command(sessionRef), strings.Join(p.Resources, "\n"))
+		desc := p.Message
+		if by != "" {
+			desc = strings.TrimSpace(by + "\n" + desc)
+		}
+		out = append(out, provider.Ask{ID: p.ID, Kind: provider.AskKindPermission, Tool: firstNonEmpty(p.Action, "permission"), Description: clipAsk(desc), Detail: clipAsk(detail), Options: []string{"Allow once", clipAsk(always), "Reject"}, Allow: optionOnce, Deny: optionReject})
 	}
-	path, _ = sessionPath(t.SessionID, "/form")
+	path, _ = sessionPath(session, "/form")
 	var forms struct {
 		Data []form `json:"data"`
 	}
@@ -204,13 +243,13 @@ func (Provider) Answer(ctx context.Context, t provider.Target, askID string, a p
 		if a.Option < 0 || a.Option >= len(decisions) {
 			return errors.New("option out of range")
 		}
-		path, err := sessionPath(t.SessionID, "/permission/"+askID+"/reply")
+		path, err := sessionPath(ownerOf(t.SessionID, askID), "/permission/"+askID+"/reply")
 		if err != nil {
 			return err
 		}
 		return gone(ep.call(ctx, http.MethodPost, path, map[string]string{"decision": decisions[a.Option]}, nil))
 	case formID.MatchString(askID):
-		path, err := sessionPath(t.SessionID, "/form/"+askID)
+		path, err := sessionPath(ownerOf(t.SessionID, askID), "/form/"+askID)
 		if err != nil {
 			return err
 		}

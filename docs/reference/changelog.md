@@ -8,6 +8,18 @@ Settings, About.
 
 Daemon:
 
+- **OpenCode: a session whose subagents are at work is working, and what a
+  subagent asks reaches the phone.** A subagent OpenCode runs in the
+  background outlives the turn that started it. The daemon read only the
+  session's own state, so the session showed **ready** and sent its "done"
+  notification while subagents were still running. Worse, a subagent that
+  stopped at a permission prompt showed nothing at all: the prompt was in
+  the session's window only, the session read **ready**, and the subagent
+  waited, in one case from one evening to the next morning. The session is
+  now **working** while a subagent is, its strip lists the subagents with
+  their transcripts, and a subagent's permission prompt or question is
+  shown on the session, marked with the subagent's task, and answered from
+  the app. No app update is needed.
 - **OpenCode: `/new` and `/clear` from the app start a new session.** The
   command was typed into OpenCode's window and worked there, but the daemon
   went on taking the window for the session it had shown: the app stayed on

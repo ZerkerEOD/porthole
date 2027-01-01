@@ -23,6 +23,7 @@ var (
 	_ provider.ModelLister    = Provider{}
 	_ provider.ModelValidator = Provider{}
 	_ provider.ProfileChecker = Provider{}
+	_ provider.SessionExtras  = Provider{}
 )
 
 func (Provider) Name() string              { return Name }
@@ -43,6 +44,7 @@ func (Provider) Caps() provider.Caps {
 		ModelSwitch:      true,
 		EffortSwitch:     true,
 		TranscriptStatus: true,
+		Subagents:        true,
 	}
 }
 

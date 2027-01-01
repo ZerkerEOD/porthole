@@ -42,6 +42,9 @@ type fakeServer struct {
 	w     *sql_DB
 	deaf  bool
 	early int
+	// kids are the requests of other sessions the server has loaded: the
+	// subagents of the fixture session.
+	kids map[string][]permissionRequest
 }
 
 const fxForm = `{"id":"frm_1","sessionID":"SES","title":"Questions","metadata":{"kind":"question"},"fields":[
@@ -70,6 +73,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 		f.mu.Lock()
 		f.calls = append(f.calls, strings.TrimSpace(call))
 		perms, forms := f.perms, f.forms
+		kids := f.kids
 		early := false
 		if listed[r.URL.Path] && f.early > 0 {
 			f.early--
@@ -87,6 +91,20 @@ func newFakeServer(t *testing.T) *fakeServer {
 		}
 		base := "/api/session/" + fxSession
 		write := func(v any) { _ = json.NewEncoder(rw).Encode(v) }
+		for kid, asked := range kids {
+			at := "/api/session/" + kid
+			switch {
+			case r.Method == "GET" && r.URL.Path == at+"/permission":
+				write(map[string]any{"data": asked})
+				return
+			case r.Method == "GET" && r.URL.Path == at+"/form":
+				write(map[string]any{"data": []any{}})
+				return
+			case r.Method == "POST" && strings.HasPrefix(r.URL.Path, at+"/permission/") && strings.HasSuffix(r.URL.Path, "/reply"):
+				rw.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET " + base + "/permission":
 			write(map[string]any{"data": perms})
