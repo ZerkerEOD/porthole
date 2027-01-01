@@ -969,6 +969,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#042-2027-01-01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.4.2 (2027-01-01)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#041-2026-12-28" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1153,6 +1164,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#042-2027-01-01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.4.2 (2027-01-01)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#041-2026-12-28" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1254,6 +1276,12 @@
 The app ships through the App Store and Google Play; its version is shown in
 Settings, About.</p>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h2 id="042-2027-01-01">0.4.2 (2027-01-01)<a class="headerlink" href="#042-2027-01-01" title="Permanent link">&para;</a></h2>
+<p>Works with every app version. Update to it if you run OpenCode with
+subagents, or start Claude Code sessions from the app in your home folder or
+in folders Claude Code has not seen: with an older daemon a subagent's
+permission prompt does not reach the app, and such a start stays
+"starting". The app changes below arrive with app 1.4.2.</p>
 <p>Daemon:</p>
 <ul>
 <li><strong>Claude Code's "Trust this folder?" is a card, not a session stuck at
@@ -1297,15 +1325,27 @@ Settings, About.</p>
   any other moment the daemon refuses, so it cannot end up on screen, in the
   saved output or in what is sent to the agent. It is never an argument of a
   process and never logged.</li>
-<li><strong>A long answer arrives whole.</strong> Every block of text sent to the app was
+<li>
+<p><strong>A long answer arrives whole.</strong> Every block of text sent to the app was
   cut at 16 KB, an answer like a tool's output: a file or a brief asked for
   in one code block came with "(truncated; full text on the machine)" and
   could not be copied in full. An answer and a prompt now have 256 KB each,
   for every agent. A tool's output and a model's thinking keep the 16 KB
   limit. A session that is open in the app shows the full text after
-  <strong>Reload</strong> in its menu, or when it is opened again.</li>
+  <strong>Reload</strong> in its menu, or when it is opened again.</p>
+</li>
+<li>
+<p>From the security review before this release:</p>
+<ul>
+<li>A page of a transcript is bounded by the text it carries (4 MB) as
+  well as by its count, now that a prompt or an answer may be 256 KB.
+  What does not fit is the next page.</li>
+<li>A password that could not be pasted into a tmux window is dropped
+  from tmux whatever ended the call, a timeout included.</li>
 </ul>
-<p>App, next build:</p>
+</li>
+</ul>
+<p>App 1.4.2:</p>
 <ul>
 <li><strong>Notifications stack per machine.</strong> Every session was a notification
   thread of its own, so the notifications of five waiting sessions were five
